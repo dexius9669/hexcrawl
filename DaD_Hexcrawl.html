@@ -312,6 +312,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .lair-rooms > li { padding: .3rem 0; }
     .lair-rooms button { margin: .2rem 0; }
     .gem-groups { margin: .15rem 0 .55rem; padding-left: 1.5rem; }
+    .thing-groups { margin: .4rem 0; padding-left: 1.5rem; }
     .jewelry-appraisal input { width: 7rem; }
     footer { margin-top: 1.75rem; padding-top: .85rem; border-top: 1px solid var(--line); text-align: center; }
     footer a { color: var(--accent); }
@@ -2600,8 +2601,14 @@ function summarizeGems2(gems) {
     return { count: gems.length, bronze, byType };
 }
 
+function addMagic2(summary, item) {
+    if (item.detail?.missing) return;
+    summary.count++;
+    summary.cats[item.cat] = (summary.cats[item.cat] || 0) + 1;
+}
+
 function ledger2(parts) {
-    const L = { bronze: 0, silver: 0, gold: 0, things: { count: 0, bronze: 0, load: 0 }, magic: { count: 0, cats: {} }, jewelry: 0, jewelryGroups: {}, books: 0, valuables: [], unpriced: [], appraisedBronze: 0 };
+    const L = { bronze: 0, silver: 0, gold: 0, things: { count: 0, bronze: 0, load: 0, groups: new Map() }, magic: { count: 0, cats: {} }, jewelry: 0, jewelryGroups: {}, books: 0, valuables: [], unpriced: [], appraisedBronze: 0 };
     const gems = [];
     function addCoins(c) { L.bronze += c.bronze; L.silver += c.silver; L.gold += c.gold; }
     function addJewelry(count, multiplier) {
@@ -2611,20 +2618,30 @@ function ledger2(parts) {
     }
     function addThing(t) {
         L.things.count++;
-        if (t.finalBronze != null) { L.things.bronze += t.finalBronze; L.things.load += t.load || 0; }
-        else L.unpriced.push(t.txt || 'вещь');
-    }
-    function addMagic(m) {
-        if (m.detail?.missing) return;
-        L.magic.count++;
-        L.magic.cats[m.cat] = (L.magic.cats[m.cat] || 0) + 1;
+        if (t.finalBronze == null) {
+            L.unpriced.push(t.txt || 'вещь');
+            return;
+        }
+        const load = t.load || 0;
+        L.things.bronze += t.finalBronze;
+        L.things.load += load;
+        const name = thingName2(t);
+        let group = L.things.groups.get(name);
+        if (!group) {
+            group = { count: 0, bronze: 0, load: 0, kind: t.kind, notes: new Map() };
+            L.things.groups.set(name, group);
+        }
+        group.count++;
+        group.bronze += t.finalBronze;
+        group.load += load;
+        if (t.magicNote) group.notes.set(t.magicNote, (group.notes.get(t.magicNote) || 0) + 1);
     }
     function walkCache(c) {
         if (c.looted) return;
         addCoins(c.coins);
         gems.push(...c.gems);
         c.things.forEach(addThing);
-        c.magic.forEach(addMagic);
+        c.magic.forEach(item => addMagic2(L.magic, item));
         c.children.forEach(walkCache);
     }
     parts.forEach(function (p) {
@@ -2635,13 +2652,13 @@ function ledger2(parts) {
             gems.push(...h.gems);
             addJewelry(h.jewelry, 1);
             if (h.things > 0) L.unpriced.push(h.things + ' прочих ценностей (клад дракона)');
-            h.magic.forEach(addMagic);
+            h.magic.forEach(item => addMagic2(L.magic, item));
             L.books += h.books;
         } else if (p.kind === 'coins') addCoins(p.data);
         else if (p.kind === 'gems') gems.push(...p.data);
         else if (p.kind === 'jewelry') addJewelry(p.count, p.multiplier);
         else if (p.kind === 'thing') addThing(p.data);
-        else if (p.kind === 'magic') addMagic(p.data);
+        else if (p.kind === 'magic') addMagic2(L.magic, p.data);
         else if (p.kind === 'valuable') { L.valuables.push({ txt: p.txt, bronze: p.bronze }); L.appraisedBronze += p.bronze; }
         else if (p.kind === 'unpriced') L.unpriced.push(p.txt);
     });
@@ -3259,12 +3276,28 @@ function gemSummaryHtml2(summary, label = 'Самоцветы') {
         fmtNum(summary.bronze / 100) + ' сер.</b><ul class="gem-groups">' + rows.join('') + '</ul></div>';
 }
 
-function thingLine2(t) {
+function thingName2(t) {
     const detail = t.weapon || t.goods;
-    let html = '<b>' + t.kind + (detail ? ' (' + detail + ')' : '') + '</b>, <b>' + fmtBronze2(t.finalBronze) +
+    return t.kind + (detail ? ' (' + detail + ')' : '');
+}
+
+function thingLine2(t) {
+    let html = '<b>' + thingName2(t) + '</b>, <b>' + fmtBronze2(t.finalBronze) +
         '</b>, нагрузка ' + treasureLoad2(t.load) + (t.kind === 'Мебель' ? ' (несут вдвоём)' : '') + '.';
     if (t.magicNote) html += '<br><span class="muted">' + t.magicNote + '</span>';
     return html;
+}
+
+function thingGroupsHtml2(groups) {
+    const rows = Array.from(groups).sort(([a], [b]) => a.localeCompare(b, 'ru')).map(function ([name, group]) {
+        const notes = Array.from(group.notes, ([note, count]) =>
+            '<br><span class="muted">С этим свойством — ' + fmtNum(count) + '. ' + note + '</span>').join('');
+        return '<li><b>' + name + ' — ' + fmtNum(group.count) + '</b>, всего ' + fmtBronze2(group.bronze) +
+            ', нагрузка ' + treasureLoad2(group.load) + (group.kind === 'Мебель' ? ' (каждую вещь несут вдвоём)' : '') +
+            '.' + notes + '</li>';
+    });
+    return '<details class="enc-cache"><summary>Вещи по видам</summary><ul class="thing-groups">' +
+        rows.join('') + '</ul></details>';
 }
 
 function treasureLoad2(count) {
@@ -3275,6 +3308,13 @@ function treasureLoad2(count) {
 }
 
 function magicLine2(m) { return '<b>' + m.cat + '</b>'; }
+
+function magicSummaryHtml2(summary) {
+    if (!summary.count) return '';
+    const cats = Object.entries(summary.cats).sort(([a], [b]) => a.localeCompare(b, 'ru'))
+        .map(([name, count]) => name + ' (' + fmtNum(count) + ')');
+    return 'Магические предметы: <b>' + fmtNum(summary.count) + '</b> · ' + cats.join(', ') + ' (без оценки).';
+}
 
 function cacheHtml2(c, idx, renderMagic = magicLine2, expand = false) {
     const title = 'Тайник ' + idx;
@@ -3307,7 +3347,11 @@ function hoardHtml2(h, title) {
     if (h.gems.length) lines.push(gemSummaryHtml2(summarizeGems2(h.gems)));
     if (h.jewelry) lines.push('Украшения: <b>' + h.jewelry + '</b> (оценку назначает Рефери).');
     if (h.things) lines.push('Прочие ценности: <b>' + h.things + '</b> (без оценки).');
-    if (h.magic.length) lines.push('Магические предметы (' + h.magic.length + '):<br>' + h.magic.map(magicLine2).join('<br>'));
+    if (h.magic.length) {
+        const summary = { count: 0, cats: {} };
+        h.magic.forEach(item => addMagic2(summary, item));
+        if (summary.count) lines.push(magicSummaryHtml2(summary));
+    }
     if (h.books) lines.push('Книги: <b>' + h.books + '</b>.');
     return '<details class="enc-cache" open><summary>' + title + '</summary><div>' + lines.join('<br>') + '</div></details>';
 }
@@ -3340,10 +3384,8 @@ function ledgerHtml2(L, showSale = true, title = 'Итог по всем тай�
     if (L.gems.count) lines.push(gemSummaryHtml2(L.gems));
     if (L.things.count) lines.push('Прочие вещи: <b>' + L.things.count + '</b>, оценка ' +
         fmtBronze2(L.things.bronze) + ', нагрузка ' + treasureLoad2(L.things.load));
-    if (L.magic.count) {
-        const cats = Object.entries(L.magic.cats).map(function ([name, count]) { return name + ' (' + count + ')'; });
-        lines.push('Магические предметы: ' + cats.join(', ') + ' (без оценки)');
-    }
+    if (L.things.groups.size) lines.push(thingGroupsHtml2(L.things.groups));
+    if (L.magic.count) lines.push(magicSummaryHtml2(L.magic));
     if (L.jewelry) {
         const groups = Object.entries(L.jewelryGroups).map(function ([multiplier, count]) {
             return fmtNum(count) + ' ' + JEWELRY_LABELS2[multiplier];
@@ -4875,16 +4917,9 @@ function lairOverviewHtml2(complex) {
         : '<button type="button" data-lair-loot>Определить добычу</button><div id="lairLootResult"></div>');
 }
 
-function lairLootHtml2(parts, ledger, title) {
-    const details = [];
-    for (const part of parts) {
-        if (part.kind === 'thing') details.push(thingLine2(part.data));
-        if (part.kind === 'magic') details.push(magicLine2(part.data));
-    }
-    const more = details.length ? '<details class="enc-cache"><summary>Вещи и магические находки</summary><div>' +
-        details.join('<br>') + '</div></details>' : '';
+function lairLootHtml2(ledger, title) {
     return '<div class="enc-step" data-lair-appraisal="' + ledger.appraisedBronze + '">' +
-        ledgerHtml2(ledger, false, title, ledger.jewelry > 0) + more + '</div>';
+        ledgerHtml2(ledger, false, title, ledger.jewelry > 0) + '</div>';
 }
 
 function updateLairAppraisal2(input) {
@@ -4915,7 +4950,7 @@ function rollLairLoot2(complex) {
         lair: true, hasKing: Boolean(members['король']), includeTreasury: false
     });
     const personalLedger = ledger2(personal);
-    let html = lairLootHtml2(personal, personalLedger, 'Личное имущество обитателей');
+    let html = lairLootHtml2(personalLedger, 'Личное имущество обитателей');
     if (key === 'Тролль') {
         const treasury = rollTrollTreasury2();
         const treasuryLedger = ledger2(treasury);
@@ -4923,7 +4958,7 @@ function rollLairLoot2(complex) {
             const allGems = ledger2([...personal, ...treasury]).gems;
             html = '<div class="enc-step">' + gemSummaryHtml2(allGems, 'Самоцветы всего') + '</div>' + html;
         }
-        html += lairLootHtml2(treasury, treasuryLedger, 'Общий клад племени') +
+        html += lairLootHtml2(treasuryLedger, 'Общий клад племени') +
             '<p class="muted">Личные сокровища лежат в комнатах и тайниках, общий клад — в кладовой племени.</p>';
     } else if (key === 'Дварф') {
         html += '<p class="muted">У дварфов также есть личные доспехи и оружие. Свойства зачарованного снаряжения определяются по приложению IV.</p>';
