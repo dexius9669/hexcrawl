@@ -134,6 +134,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         background: var(--paper);
         box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .45);
     }
+    .sheet:has(.tab-btn[data-tab="map"].active) { max-width: none; }
     header {
         margin-bottom: 1.25rem;
         padding-bottom: 1rem;
@@ -224,20 +225,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     input[type=checkbox] { accent-color: var(--accent); align-self: center; }
     #rollCounter, #biomeDisplay { color: var(--accent); font-weight: bold; }
 
-    .layout, .roll-layout {
+    .map-layout, .roll-layout {
         display: grid;
         align-items: start;
         gap: 1rem;
     }
-    .layout { grid-template-columns: minmax(0, 1fr) minmax(16rem, 30%); }
+    .map-layout { grid-template-columns: minmax(0, 1fr); }
     .roll-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-    .side { display: grid; gap: 1rem; }
     .canvas-container {
         overflow: auto;
         border: .25rem solid var(--rule);
         background: var(--paper-soft);
     }
     canvas { display: block; cursor: pointer; }
+    .canvas-container canvas { margin-inline: auto; }
     .panel, .enc-output, .step2-box {
         min-width: 0;
         padding: 1rem;
@@ -253,9 +254,23 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         font-size: 1.4rem;
         line-height: 1.2;
     }
-    .info-item { margin-bottom: .6rem; }
+    #hexDetails, .map-legend {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+        gap: .65rem 1rem;
+        align-items: start;
+    }
+    .info-item .info-label { display: block; }
     .info-label, .enc-cache summary { color: var(--accent); font-weight: bold; }
-    .legend-item { display: flex; align-items: center; gap: .5rem; margin-bottom: .25rem; }
+    .hex-color {
+        display: inline-block;
+        width: 1.5rem;
+        height: 1.5rem;
+        border: 1px solid var(--line-strong);
+        border-radius: 4px;
+        vertical-align: middle;
+    }
+    .legend-item { display: flex; align-items: center; gap: .5rem; }
     .lg { display: inline-block; flex: 0 0 2rem; text-align: center; }
     .lg[style] { background: #e2dccb; border-radius: 2px; }
     .legend-note { margin: .75rem 0 0; }
@@ -302,10 +317,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     footer a { color: var(--accent); }
 
     @media (min-width: 761px) {
-        .side, .roll-result-panel { position: sticky; top: 1rem; }
+        .roll-result-panel { position: sticky; top: 1rem; }
     }
     @media (max-width: 760px) {
-        .layout, .roll-layout { grid-template-columns: minmax(0, 1fr); }
+        .roll-layout { grid-template-columns: minmax(0, 1fr); }
         .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .tab-btn { padding-inline: .35rem; }
     }
@@ -330,12 +345,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="controls">
         <label>Биом:
             <select id="rollBiome">
-                <option value="1">Arid or Ocean</option>
-                <option value="2">Tropical</option>
-                <option value="3">Sub Tropical</option>
-                <option value="4" selected>Temperate</option>
-                <option value="5">Sub Arctic</option>
-                <option value="6">Arctic</option>
+                <option value="1">Засушливый или океанический</option>
+                <option value="2">Тропический</option>
+                <option value="3">Субтропический</option>
+                <option value="4" selected>Умеренный</option>
+                <option value="5">Субарктический</option>
+                <option value="6">Арктический</option>
             </select>
         </label>
         <span id="rollOceanWrap" style="display:none;">
@@ -368,12 +383,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="controls">
         <label>Биом:
             <select id="biomeSelect">
-                <option value="1">Arid or Ocean</option>
-                <option value="2">Tropical</option>
-                <option value="3">Sub Tropical</option>
-                <option value="4" selected>Temperate</option>
-                <option value="5">Sub Arctic</option>
-                <option value="6">Arctic</option>
+                <option value="1">Засушливый или океанический</option>
+                <option value="2">Тропический</option>
+                <option value="3">Субтропический</option>
+                <option value="4" selected>Умеренный</option>
+                <option value="5">Субарктический</option>
+                <option value="6">Арктический</option>
             </select>
         </label>
         <span id="oceanWrap" style="display:none;">
@@ -401,17 +416,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <button class="action" id="exportPng">Экспорт PNG</button>
         <button class="action" id="exportMd">Экспорт MD</button>
     </div>
-    <div class="layout">
-        <div class="canvas-container">
+    <div class="map-layout">
+        <div class="canvas-container" role="region" tabindex="0" aria-label="Карта гексов">
             <canvas id="hexCanvas"></canvas>
         </div>
-        <div class="side">
-            <div class="panel">
-                <h3>Информация о гексе</h3>
-                <div id="hexDetails">Нажмите на любой гекс, чтобы увидеть его содержимое.</div>
-            </div>
-            <div class="panel">
-                <h3>Условные обозначения</h3>
+        <div class="panel">
+            <h3>Информация о гексе</h3>
+            <div id="hexDetails" aria-live="polite">Нажмите на любой гекс, чтобы увидеть его содержимое.</div>
+        </div>
+        <div class="panel">
+            <h3>Условные обозначения</h3>
+            <div class="map-legend">
                 <div class="legend-item"><span class="lg" style="color:#c9a06a;">▲</span> Холмы (25–500 фт)</div>
                 <div class="legend-item"><span class="lg" style="color:#b07a3a;">▲</span> Горы (500–3000 фт)</div>
                 <div class="legend-item"><span class="lg" style="color:#8a5a26;">▲▲</span> Высокие горы (3000–5000 фт)</div>
@@ -431,8 +446,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 <div class="legend-item"><span class="lg" style="color:#4aa3ff;">━</span> Река</div>
                 <div class="legend-item"><span class="lg" style="color:#8b2f2f;">━</span> Дорога (основная)</div>
                 <div class="legend-item"><span class="lg" style="color:#000000;">╌</span> Дорога (второстепенная)</div>
-                <div class="legend-note hint">Твердыня (Keep) — короткая башня или укрепление, где размещаются городская милиция, арсенал и тюрьма. Замок (Castle) — замок со свитой.<br>Дороги по CoZ (стр. 14) идут от поселений на 500+ человек (и от торгово-промышленных мест); реки имеют исток и устье.</div>
             </div>
+            <div class="legend-note hint">Твердыня (Keep) — короткая башня или укрепление, где размещаются городская милиция, арсенал и тюрьма. Замок (Castle) — замок со свитой.<br>Дороги по CoZ (стр. 14) идут от поселений на 500+ человек (и от торгово-промышленных мест); реки имеют исток и устье.</div>
         </div>
     </div>
 </section>
@@ -726,7 +741,11 @@ function fmtMapHex(col, row) {
     return String(col + 1).padStart(2, '0') + String(row + 1).padStart(2, '0');
 }
 
-const BIOMES = ["Arid or Ocean", "Tropical", "Sub Tropical", "Temperate", "Sub Arctic", "Arctic"];
+const BIOMES = ['Засушливый', 'Тропический', 'Субтропический', 'Умеренный', 'Субарктический', 'Арктический'];
+
+function biomeLabel(biome, ocean) {
+    return ocean ? 'Океанический' : BIOMES[biome - 1];
+}
 
 function roll(n) { return Math.floor(Math.random() * n) + 1; }
 function rollSum(d, n) { let s = 0; for (let i = 0; i < d; i++) s += roll(n); return s; }
@@ -1030,7 +1049,7 @@ function initMap() {
 
     const biome = parseInt(document.getElementById('biomeSelect').value);
     const ocean = biome === 1 && document.getElementById('oceanToggle').checked;
-    const biomeName = biome === 1 ? (ocean ? 'Ocean' : 'Arid') : BIOMES[biome - 1];
+    const biomeName = biomeLabel(biome, ocean);
     document.getElementById('biomeDisplay').innerText = 'Биом: ' + biomeName;
 
     const hexH = Math.sqrt(3) * HEX;
@@ -1133,7 +1152,7 @@ function displayHexInfo(h) {
     if (t.water) html += '<div class="info-item"><span class="info-label">Вода:</span> ' + t.water + '</div>';
     if (h.settlement) html += '<div class="info-item"><span class="info-label">Население:</span> ' + h.settlement.icon + ' ' + h.settlement.pop + '<br>' + h.settlement.detail + '</div>';
     else html += '<div class="info-item"><span class="info-label">Население:</span> Не заселено</div>';
-    html += '<div style="margin-top:16px"><span class="info-label">Цвет:</span> <span style="display:inline-block;width:24px;height:24px;background:' + t.color + ';border:1px solid #3a3f48;border-radius:4px;vertical-align:middle;"></span></div>';
+    html += '<div class="info-item"><span class="info-label">Цвет:</span> <span class="hex-color" style="background:' + t.color + '"></span></div>';
     document.getElementById('hexDetails').innerHTML = html;
 }
 
@@ -1168,7 +1187,7 @@ document.getElementById('exportPng').addEventListener('click', function () {
 function buildMd() {
     const biome = parseInt(document.getElementById('biomeSelect').value);
     const ocean = biome === 1 && document.getElementById('oceanToggle').checked;
-    const biomeName = biome === 1 ? (ocean ? 'Ocean' : 'Arid') : BIOMES[biome - 1];
+    const biomeName = biomeLabel(biome, ocean);
     const lines = ['# Описание карты — биом: ' + biomeName, ''];
     const settled = [];
     const features = [];
@@ -4658,7 +4677,7 @@ function rollHexFull(biome, ocean) {
         populated = isPopulated(biome, terrain, log);
         if (populated) settlement = generateSettlement(log, settleDieFor('roll'));
     }
-    const biomeName = biome === 1 ? (ocean ? 'Ocean' : 'Arid') : BIOMES[biome - 1];
+    const biomeName = biomeLabel(biome, ocean);
     return { biome: biome, ocean: ocean, biomeName: biomeName, terrain: terrain, populated: populated, settlement: settlement, log: log };
 }
 
@@ -4684,7 +4703,7 @@ function rollLineHtml(log, terrain, populated, settlement) {
 }
 
 function makeEntryHtml(n, res) {
-    return '<div class="history-entry"><h4>' + fmtHex(n) + ' — ' + res.biomeName + (res.ocean ? ' (океан)' : '') + '</h4>' + rollLineHtml(res.log, res.terrain, res.populated, res.settlement) + '</div>';
+    return '<div class="history-entry"><h4>' + fmtHex(n) + ' — ' + res.biomeName + '</h4>' + rollLineHtml(res.log, res.terrain, res.populated, res.settlement) + '</div>';
 }
 
 function loadHistory() {
@@ -4717,7 +4736,7 @@ function rollOneHex() {
     } catch (e) { }
 
     document.getElementById('rollCounter').innerText = 'Гексов: ' + state.counter;
-    document.getElementById('rollResult').innerHTML = '<h4 style="margin:0 0 8px;color:#7aa2cc;">' + fmtHex(state.counter) + ' — ' + res.biomeName + (res.ocean ? ' (океан)' : '') + '</h4>' + rollLineHtml(res.log, res.terrain, res.populated, res.settlement);
+    document.getElementById('rollResult').innerHTML = '<h4 style="margin:0 0 8px;color:#7aa2cc;">' + fmtHex(state.counter) + ' — ' + res.biomeName + '</h4>' + rollLineHtml(res.log, res.terrain, res.populated, res.settlement);
     document.getElementById('rollHistoryList').innerHTML = state.hist.join('');
 }
 
