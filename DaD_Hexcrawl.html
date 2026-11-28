@@ -448,7 +448,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 <div class="legend-item"><span class="lg" style="color:#8b2f2f;">━</span> Дорога (основная)</div>
                 <div class="legend-item"><span class="lg" style="color:#000000;">╌</span> Дорога (второстепенная)</div>
             </div>
-            <div class="legend-note hint">Твердыня (Keep) — короткая башня или укрепление, где размещаются городская милиция, арсенал и тюрьма. Замок (Castle) — замок со свитой.<br>Дороги по CoZ (стр. 14) идут от поселений на 500+ человек (и от торгово-промышленных мест); реки имеют исток и устье.</div>
+            <div class="legend-note hint">Твердыня (Keep) — короткая башня или укрепление, где размещаются городская милиция, арсенал и тюрьма. Замок (Castle) — замок со свитой.<br>Дороги идут от поселений с населением от 500 человек и от торгово-промышленных мест. У рек есть исток и устье.</div>
         </div>
     </div>
 </section>
@@ -547,7 +547,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="enc-note">
         Правила встреч и добычи — «Поиски Славы и Удачи» 2.0: приложение II (обитатели и таблицы встреч, с. 38–63),
         приложение IV (сокровища, с. 118–124), «Исследование Дикой Местности» (с. 35–36), таблица угрозы (с. 27).
-        Карта и поселения генерируются по ZED/DaD. Один дневной к6 решает, была ли встреча (открытая — 6, пересечённая — 5–6,
+        Один дневной к6 решает, была ли встреча (открытая — 6, пересечённая — 5–6,
         труднопроходимая — 4–6); второй бросок 2к6 по столбцу местности определяет обитателя. Соответствие готового гекса столбцу:
         возвышенность с лесом и холмами — «Лесистые холмы», болото — «Болото», высокие пики — «Горы»; обычный лес и чащоба различаются
         густотой, каньон и открытая вода требуют выбора Рефери. Проходимость и условия маршрута указываются вручную.
@@ -752,7 +752,7 @@ function roll(n) { return Math.floor(Math.random() * n) + 1; }
 function rollSum(d, n) { let s = 0; for (let i = 0; i < d; i++) s += roll(n); return s; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
-// Уровень заселения (CoZ, стр. 9): дикость — d2, фронтир — d4, цивилизация — d6
+// Уровень заселения: дикость — d2, фронтир — d4, цивилизация — d6.
 function settleDieFor(which) {
     const el = document.getElementById(which === 'roll' ? 'rollSettleDensity' : 'mapSettleDensity');
     return el ? parseInt(el.value) : 6;
@@ -846,7 +846,7 @@ function assignGlyphs(r) {
 
 function isPopulated(biome, terrain, log) {
     const kind = terrain.kind;
-    if (biome === 6) return false; // Arctic: правила населения в книге нет (CoZ, стр. 9)
+    if (biome === 6) return false; // Для Арктики правила заселения нет.
     if (biome === 1 || biome === 5) { const v = roll(20); if (log) log.push({ d: 20, v: v, k: 'population' }); return v === 1; } // Arid/Subarctic 1/20
     if (kind === 'swamp') { const v = roll(20); if (log) log.push({ d: 20, v: v, k: 'population' }); return v === 1; } // Swamp 1/20
     let chance;
@@ -893,10 +893,10 @@ function fortIcon(base, fort) {
 
 function generateSettlement(log, die) {
     die = die || 6;
-    const r = clamp(roll(die), 1, 6); // CoZ, стр. 9: цивилизация — d6, фронтир — d4, дикость — d2
+    const r = clamp(roll(die), 1, 6);
     if (log) log.push({ d: die, v: r, k: 'settlement' });
     switch (r) {
-        case 1: { // 10–60 разрозненных ферм (CoZ, стр. 10)
+        case 1: { // 10–60 разрозненных ферм.
             const n = subRoll(1, 6, 10, log, 'фермы');
             const b = roll(6); if (log) log.push({ d: 6, v: b, k: 'blockhouse' });
             let block = '';
@@ -1212,7 +1212,7 @@ function buildMd() {
         lines.push('- **Гекс ' + f.h.num + '** — ' + f.txt + '.');
     });
     lines.push('');
-    lines.push('*Unofficial unlicensed product designed for use with Dragons at Dawn and Champions of ZED.*');
+    lines.push('*Unofficial unlicensed product designed for use with Dragons at Dawn and provided at no charge to any user.*');
     return lines.join('\n');
 }
 
@@ -1233,7 +1233,6 @@ function encAdd(label, html) {
 // Правила путешествия, встреч и добычи — «Поиски Славы и Удачи» 2.0:
 // приложение II (обитатели, с. 38–63), приложение IV (сокровища, с. 118–124),
 // «Исследование Дикой Местности» (с. 35–36), таблица угрозы (с. 27).
-// Карта и поселения по-прежнему генерируются по ZED/DaD.
 
 const ENC2_COLS = [
     { id: 'forest', name: 'Лес' },

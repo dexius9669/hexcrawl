@@ -17,7 +17,7 @@ No build, test, lint, typecheck, or git hooks. Files:
 
 ## Rule sources — two, by purpose
 
-- **Map and settlements** ("Броски по таблице", "Генератор карты"): ZED/DaD.
+- **Map and settlements** ("Броски по таблице", "Генератор карты"):
   `DaD.md` is authoritative; never invent biome or settlement rules beyond it.
 - **Travel, encounters and treasure** ("Генератор встреч"): the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants and encounter tables,
@@ -28,8 +28,7 @@ No build, test, lint, typecheck, or git hooks. Files:
   do not commit the book or its exports here. The migration plan
   «Гекскроул — анализ перехода на правила 2.0.md» (same folder) holds the
   control examples and acceptance criteria.
-- The "Путешествие" tab (random direction, getting lost) is still CoZ-based and
-  was deliberately left unchanged by the 2.0 migration.
+- The "Путешествие" tab handles random directions and getting lost.
 - Do not derive encounter rules from `DaD.md`, and do not derive map rules from
   the 2.0 book. The old "all rules from DaD.md" instruction is obsolete.
 
@@ -113,13 +112,13 @@ separate from rendering so they can be tested with forced dice.
   referee picks the inhabitant column and the day's passability; the tab works
   without a map. A road removes movement slowdown only, not the encounter
   threshold.
-- The old CoZ procedures (discovery/evasion percentages, surprise, presence
+- The old procedures (discovery/evasion percentages, surprise, presence
   40–60%, letter treasures A–I, personal pocket change, `LAIR_TYPES`,
   `RESTING`) were removed from the encounter tab by the migration plan, which
   defers them to separate consideration. Do not restore them without a new
   task.
 
-## Map gotchas (ZED/DaD, unchanged)
+## Map gotchas
 
 - UI text is Russian; map creature/terrain labels stay in the book's English,
   encounter names are Russian (2.0 book).
@@ -146,8 +145,8 @@ separate from rendering so they can be tested with forced dice.
   type (🏰/🏯/🧱 override 🏙️/🏘️/🏡/🛖/🌾). Elevated hexes are filled with the
   elevation-tier colour (hills/mountains/tall mountains/grand peaks) and their
   ▲ markers are drawn as outlines (stroke), not solid fills.
-- Roads follow CoZ (p. 14): they run from settlements of 500+ people (and from
-  trade/industry sites); rivers have a source and a mouth.
+- Roads run from settlements of 500+ people and from trade or industry sites.
+  Rivers have a source and a mouth.
 
 ## No build / how to verify
 
@@ -184,5 +183,4 @@ heading parsing:
 Derivative works distributed for free must carry the "Unofficial unlicensed
 product designed for use with Dragons at Dawn…" statement; commercial
 derivatives require Southerwood Publishing approval (see `DaD.md` lines 23–40).
-The HTML `<footer>` carries the required statement (also emitted in the MD
-export) — preserve it on edits.
+Preserve the Dragons at Dawn statement in the Markdown export.
