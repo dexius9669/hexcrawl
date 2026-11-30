@@ -580,15 +580,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 <section id="lairTab" class="tab" style="display:none;" aria-labelledby="lairTitle">
     <div class="panel">
-        <h3 id="lairTitle">Пещерные комплексы фэйри</h3>
+        <h3 id="lairTitle">Логова и убежища</h3>
         <form id="lairForm">
             <div class="controls">
                 <label>Обитатели
                     <select id="lairPeople">
-                        <option value="Гоблин">Гоблины</option>
-                        <option value="Дварф">Дварфы</option>
-                        <option value="Тролль">Тролли</option>
-                        <option value="Чёрный эльф">Свартальвы</option>
+                        <optgroup label="Пещерные комплексы фэйри">
+                            <option value="Гоблин">Гоблины</option>
+                            <option value="Дварф">Дварфы</option>
+                            <option value="Тролль">Тролли</option>
+                            <option value="Чёрный эльф">Свартальвы</option>
+                        </optgroup>
+                        <optgroup label="Логова существ">
+                            <option value="Анаким">Анаким — замок</option>
+                            <option value="Кентавр">Кентавр — стойбище</option>
+                            <option value="Огр">Огр — пещера</option>
+                            <option value="Гуль">Гуль — нора</option>
+                            <option value="Ликантроп">Ликантроп — логово</option>
+                            <option value="Ракшас">Ракшас — логово</option>
+                            <option value="Нага">Нага — подводный дворец</option>
+                            <option value="Циклоп">Циклоп — пещера</option>
+                            <option value="Минотавр">Минотавр — лабиринт</option>
+                            <option value="Грифон">Грифон — гнездо</option>
+                            <option value="Рух">Рух — гнездо</option>
+                            <option value="Тэнгу">Тэнгу — город на деревьях</option>
+                        </optgroup>
                     </select>
                 </label>
                 <div class="controls" id="lairTrollOptions" hidden>
@@ -612,7 +628,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             </div>
         </form>
         <div id="lairResult" class="enc-output"></div>
-        <p class="hint">«Поиски Славы и Удачи», приложение II, «Пещерные комплексы фэйри» и статьи обитателей.</p>
+        <p class="hint">«Поиски Славы и Удачи», приложение II: пещерные комплексы фэйри и статьи обитателей. Для логова существа берите число находящихся внутри, а не встреченных вне.</p>
     </div>
 </section>
 
@@ -1769,7 +1785,7 @@ const BESTIARY2 = {
 </table>
 <p>Предложив гостеприимство, кентавры ждут, что путники проведут у них не меньше 24 часов. Отказ от приглашения и уход раньше срока они считают оскорблением и нападают.</p>`,
         num: { k: 'party' },
-        lair: 'Стойбище: к6 мужчин, 2к6 женщин и 1–8 детей.', tr: { k: 'referee' } },
+        lair: 'Стойбище: к6 мужчин, 2к6 женщин и 1–6 детей.', tr: { k: 'referee' } },
     'Керинейская лань': { w: '5–6', a: '1 (рога)', m: '−1', wt: 6,
         h: `<p>Керинейская лань — любимица многих богов. Она держится в стороне от борьбы света и тьмы. Встречается поодиночке и только в лесу.</p>
 <p><b>Погоня.</b> Лань быстрее обычной лошади. Следы ещё свежие, а самой лани уже не видать. При опасности она уходит в чащу, пока ей оставляют дорогу. Загнанная лань отбивается рогами.</p>
@@ -5011,13 +5027,492 @@ function rollLairLoot2(complex) {
     return html;
 }
 
+
+/* ================= LAIR CARDS · FIRST WAVE ================= */
+
+const ANAKIM_WEAPONS2 = ['двуручный меч', 'двуручный топор', 'боевой молот', 'длинное копьё', 'дубина'];
+const ANAKIM_ARMORS2 = [
+    { name: 'кольчуга, средний доспех', bz: 2, mod: -1 },
+    { name: 'кольчужно-пластинчатый, тяжёлый доспех', bz: 3, mod: 0 },
+    { name: 'латы, сверхтяжёлый доспех', bz: 4, mod: 1 }
+];
+
+function lairCard2(opts) {
+    return {
+        key: opts.key,
+        title: opts.title,
+        members: opts.members || {},
+        rolls: opts.rolls || [],
+        lines: opts.lines || [],
+        loot: opts.loot || null,
+        lootTitle: opts.lootTitle || 'Добыча',
+        lootNote: opts.lootNote || 'Сокровищ по статье нет.'
+    };
+}
+
+function lairCacheParts2(count) {
+    return Array.from({ length: count }, () => ({ kind: 'cache', data: rollCache2(0) }));
+}
+
+function rollAnakimLair2() {
+    const wizardRoll = rollDiceExpr2(2, 6);
+    const wizard = wizardRoll.value >= 7;
+    const weaponRoll = rollDiceExpr2(2, 6);
+    const armorRoll = rollDiceExpr2(2, 6);
+    const weaponEnchanted = weaponRoll.value >= (wizard ? 9 : 11);
+    const armorEnchanted = armorRoll.value >= (wizard ? 7 : 10);
+    const weapon = ANAKIM_WEAPONS2[roll(ANAKIM_WEAPONS2.length) - 1];
+    let weaponBonus = 0;
+    let weaponBonusRoll = null;
+    let weaponExtraRoll = null;
+    if (weaponEnchanted) {
+        weaponBonusRoll = rollDiceExpr2(1, 6);
+        weaponBonus = weaponBonusRoll.value <= 3 ? 0 : weaponBonusRoll.value <= 5 ? 1 : 2;
+        if (weaponBonusRoll.value === 6) {
+            weaponExtraRoll = rollDiceExpr2(1, 6);
+            if (weaponExtraRoll.value === 6) weaponBonus = 3;
+        }
+    }
+    const armor = ANAKIM_ARMORS2[roll(ANAKIM_ARMORS2.length) - 1];
+    let armorBonus = 0;
+    let armorCheck = null;
+    if (armorEnchanted) {
+        armorCheck = rollDiceExpr2(2, 6, 1, armor.mod);
+        const score = clamp(armorCheck.value, 2, 12);
+        armorBonus = score <= 7 ? 0 : score <= 9 ? 1 : score <= 11 ? 2 : 3;
+    }
+    const griffons = rollDiceExpr2(2, 6);
+    const spells = rollDiceExpr2(1, 6);
+    const prisonerRoll = rollDiceExpr2(2, 6);
+    const prisoners = prisonerRoll.value >= 8 ? rollDiceExpr2(1, 6) : null;
+    const weaponText = weaponEnchanted
+        ? 'Зачаровано, боевая прибавка <b>+' + weaponBonus + '</b>' +
+            (weaponBonusRoll ? ' (' + fmtRoll2(weaponBonusRoll) +
+                (weaponExtraRoll ? '; повторный к6 = ' + fmtRoll2(weaponExtraRoll) : '') + ')' : '') + '.'
+        : 'Без зачарования.';
+    const armorText = armorEnchanted
+        ? 'Зачарован, к спасброску от магии <b>+' + armorBonus + '</b>' +
+            (armorCheck ? ' (' + fmtRoll2(armorCheck) + ')' : '') +
+            (armorBonus === 0 ? '; даже +0 означает зачарование' : '') + '.'
+        : 'Без зачарования.';
+    const lines = [
+        'Оружие: <b>' + weapon + '</b> (тяжёлое, подходящее великану; вид можно заменить). ' + weaponText,
+        'Доспех: <b>' + armor.name + '</b> (БЗ +' + armor.bz + '). ' + armorText,
+        wizard ? 'Анаким-колдун: чары тьмы из приложения III; колдует на 2к6 с истощением.'
+            : 'Анаким не колдун.',
+        'В замке живут ' + fmtRoll2(griffons) + ' грифонов. Подступы охраняют ' + fmtRoll2(spells) +
+            ' постоянных чар тьмы; чары выбирает Рефери по приложению III.',
+        prisoners ? 'В замке держат ' + fmtRoll2(prisoners) + ' человеческих пленниц (' + fmtRoll2(prisonerRoll) + ').'
+            : 'Пленниц нет (' + fmtRoll2(prisonerRoll) + ').'
+    ];
+    const hoard = rollDragonHoard2(3, [DRAGON2_INTEREST[11]]);
+    return lairCard2({
+        key: 'Анаким',
+        title: 'Замок анакима',
+        members: { 'анаким': 1, 'грифоны': griffons.value },
+        rolls: [
+            'Колдун · ' + fmtRoll2(wizardRoll) + ' → ' + (wizard ? 'да' : 'нет'),
+            'Оружие зачаровано · ' + fmtRoll2(weaponRoll) + ' → ' + (weaponEnchanted ? 'да' : 'нет'),
+            'Доспех зачарован · ' + fmtRoll2(armorRoll) + ' → ' + (armorEnchanted ? 'да' : 'нет')
+        ],
+        lines: lines,
+        lootTitle: 'Клад замка анакима · взрослый вирм с интересом «Любовь»',
+        loot: () => [{ kind: 'hoard', data: hoard }]
+    });
+}
+
+function rollCentaurLair2() {
+    const men = rollDiceExpr2(1, 6);
+    const women = rollDiceExpr2(2, 6);
+    const children = rollDiceExpr2(1, 6);
+    const groveRoll = rollDiceExpr2(2, 6);
+    const satyrRoll = rollDiceExpr2(2, 6);
+    const nymphRoll = rollDiceExpr2(2, 6);
+    const members = {
+        'кентавры-мужчины': men.value,
+        'кентавры-женщины': women.value,
+        'дети': children.value
+    };
+    const rolls = [
+        'Мужчины · ' + fmtRoll2(men),
+        'Женщины · ' + fmtRoll2(women),
+        'Дети · ' + fmtRoll2(children)
+    ];
+    const lines = [];
+    if (groveRoll.value >= 8) {
+        const grove = rollDiceExpr2(1, 6);
+        members['гамадриады'] = grove.value;
+        rolls.push('Роща гамадриад · ' + fmtRoll2(groveRoll) + ' → да, дубов ' + fmtRoll2(grove));
+        lines.push('Стойбище в роще гамадриад: ' + grove.value + ' дубов, по нимфе в каждом.');
+    } else {
+        rolls.push('Роща гамадриад · ' + fmtRoll2(groveRoll) + ' → нет');
+    }
+    if (satyrRoll.value >= 2 && satyrRoll.value <= 7) {
+        const satyrs = rollDiceExpr2(1, 6);
+        members['сатиры'] = satyrs.value;
+        rolls.push('Сатиры · ' + fmtRoll2(satyrRoll) + ' → да, ' + fmtRoll2(satyrs));
+        lines.push('Вместе с кентаврами пируют ' + satyrs.value + ' сатиров.');
+    } else {
+        rolls.push('Сатиры · ' + fmtRoll2(satyrRoll) + ' → нет');
+    }
+    if (nymphRoll.value >= 4 && nymphRoll.value <= 5) {
+        const nymphs = rollDiceExpr2(1, 3);
+        members['нимфы'] = nymphs.value;
+        rolls.push('Нимфы · ' + fmtRoll2(nymphRoll) + ' → да, ' + fmtRoll2(nymphs));
+        lines.push('В окрестностях ' + nymphs.value + ' нимф; вид зависит от местности. Число — по статье «Нимфа».');
+    } else {
+        rolls.push('Нимфы · ' + fmtRoll2(nymphRoll) + ' → нет');
+    }
+    const reaction = rollDiceExpr2(2, 6);
+    const normal = reaction.value <= 5 ? 'нападают' : reaction.value <= 8 ? 'пропускают путников' : 'шумно зовут в гости';
+    lines.push('Реакция · ' + fmtRoll2(reaction) + ' → ' + normal + '. Если среди путников есть человеческая женщина: 2–3 нападают, 4–6 пропускают, 7 — дополнительный к6 (1–3 нападают, 4–6 пропускают), 8–12 зовут в гости. Приглашение обязывает провести у них не меньше 24 часов.');
+    const cache = rollCache2(0);
+    return lairCard2({
+        key: 'Кентавр',
+        title: 'Стойбище кентавров',
+        members,
+        rolls,
+        lines,
+        lootTitle: 'Добыча стойбища',
+        loot: () => [{ kind: 'cache', data: cache }]
+    });
+}
+
+function rollOgreLair2() {
+    const total = rollDiceExpr2(1, 10, 1, 10);
+    const femaleRoll = rollDiceExpr2(1, 10);
+    const females = Math.min(total.value, femaleRoll.value);
+    let bronze = 0;
+    let earners = 0;
+    for (let i = 0; i < total.value; i++) {
+        const check = rollDiceExpr2(2, 6);
+        if (check.value >= 11) {
+            bronze += rollDiceExpr2(1, 10).value;
+            earners++;
+        }
+    }
+    return lairCard2({
+        key: 'Огр',
+        title: 'Логово огров',
+        members: { 'огры-самцы': total.value - females, 'самки': females },
+        rolls: [
+            'Численность · ' + fmtRoll2(total),
+            'Самки · ' + fmtRoll2(femaleRoll) + ' → ' + females +
+                (femaleRoll.value > total.value ? ' (ограничено численностью)' : '')
+        ],
+        lines: [
+            'Всего ' + total.value + ' огров, из них ' + females + ' самок.',
+            'Самки примерно на пятую часть мельче и сообразительнее самцов; боевые показатели у них те же.',
+            'Вне логова встречаются 1–4 самца.',
+            'Личная добыча: 1–10 бронзы на 11–12 за каждого; выпало ' + earners +
+                ' раз, всего <b>' + fmtNum(bronze) + ' бронзы</b>.'
+        ],
+        lootTitle: 'Личная добыча огров',
+        loot: () => [{ kind: 'coins', data: { bronze, silver: 0, gold: 0 } }]
+    });
+}
+
+function rollGhoulLair2() {
+    const countRoll = rollDiceExpr2(2, 6);
+    const count = countRoll.value * 10;
+    const ifritRoll = rollDiceExpr2(1, 6);
+    const ifrit = ifritRoll.value === 1;
+    let bronze = 0;
+    for (let i = 0; i < count; i++) bronze += rollDiceExpr2(1, 6).value;
+    const hoard = rollDragonHoard2(1);
+    const members = { 'гули': count };
+    if (ifrit) members['ифрит'] = 1;
+    return lairCard2({
+        key: 'Гуль',
+        title: 'Логово гулей',
+        members,
+        rolls: [
+            'Численность · ' + fmtRoll2(countRoll) + '×10 = ' + count,
+            'Ифрит · ' + fmtRoll2(ifritRoll) + ' → ' + (ifrit ? 'командует' : 'нет'),
+            'Личная бронза · ' + fmtNum(bronze) + ' (по к6 за каждого)'
+        ],
+        lines: [
+            'В пещере или норе живут ' + count + ' гулей. У каждого 1–6 бронзовых монет.',
+            'В логове хранится один клад джинна, равный основному кладу юного вирма.',
+            ifrit ? 'Ифрит командует гулями.' : 'Командира-ифрита нет.',
+            'Соль убивает гуля без спасброска; железо и сталь наносят двойные ранения.'
+        ],
+        lootTitle: 'Добыча логова гулей',
+        loot: () => [
+            { kind: 'coins', data: { bronze, silver: 0, gold: 0 } },
+            { kind: 'hoard', data: hoard }
+        ]
+    });
+}
+
+function rollLycanthropeLair2() {
+    const countRoll = rollDiceExpr2(1, 20);
+    const count = countRoll.value;
+    let bronze = 0;
+    for (let i = 0; i < count; i++) bronze += 10 * rollDiceExpr2(1, 10).value;
+    return lairCard2({
+        key: 'Ликантроп',
+        title: 'Логово ликантропов',
+        members: { 'ликантропы': count },
+        rolls: [
+            'Взрослые · ' + fmtRoll2(countRoll),
+            'Бронза · ' + fmtNum(bronze) + ' (10–100 за каждого)'
+        ],
+        lines: [
+            'В логове 1–20 взрослых; при себе они сокровищ не носят.',
+            'В человеческом облике — обычные ранения и атаки; в зверином — волк (1–2), медведь (3–4), лев (5–6).',
+            'Обычное оружие наносит половину урона; серебро — полную силу.'
+        ],
+        lootTitle: 'Добыча логова ликантропов',
+        loot: () => [{ kind: 'coins', data: { bronze, silver: 0, gold: 0 } }]
+    });
+}
+
+function rollRakshasaLair2() {
+    const base = rollDiceExpr2(1, 6);
+    const count = base.value * 3;
+    const bigWounds = 9 + d3_2();
+    const hoard = rollDragonHoard2(1);
+    return lairCard2({
+        key: 'Ракшас',
+        title: 'Логово ракшасов',
+        members: { 'ракшасы': count },
+        rolls: [
+            'Обычная численность · ' + fmtRoll2(base) + ', в логове ×3 = ' + count,
+            'Крупный ракшас · ' + bigWounds + ' ранений'
+        ],
+        lines: [
+            'Один из ракшасов вдвое крупнее обычного и выдерживает ' + bigWounds + ' ранений.',
+            'В логове спрятан один клад джинна.',
+            'Ядовитые ногти: спасбросок от яда 2к6−1, при дневном свете +1.'
+        ],
+        lootTitle: 'Клад джинна в логове ракшасов',
+        loot: () => [{ kind: 'hoard', data: hoard }]
+    });
+}
+
+function rollNagaLair2() {
+    const countRoll = rollDiceExpr2(1, 6);
+    const count = countRoll.value;
+    const hoards = Array.from({ length: count }, () => rollDragonHoard2(1));
+    const gems = [];
+    const lines = [];
+    for (let i = 0; i < count; i++) {
+        const wounds = 7 + roll(2) - 1;
+        const silver = wounds * 1000;
+        gems.push({
+            kind: 'valuable',
+            txt: 'камень наги №' + (i + 1) + ' (' + wounds + ' ранений)',
+            bronze: silver * 100
+        });
+        lines.push('Нага №' + (i + 1) + ': ' + wounds + ' ранений, камень во лбу — ' + fmtNum(silver) + ' сер.');
+    }
+    return lairCard2({
+        key: 'Нага',
+        title: 'Подводный дворец наг',
+        members: { 'наги': count },
+        rolls: ['Численность · ' + fmtRoll2(countRoll)],
+        lines: [
+            'В дворце живут ' + count + ' наг; на каждую приходится один клад джинна.',
+            ...lines,
+            'Яд: 3–4 дозы; после укуса спасбросок от яда 2к6−1.'
+        ],
+        lootTitle: 'Сокровища подводного дворца',
+        loot: () => [...hoards.map(h => ({ kind: 'hoard', data: h })), ...gems]
+    });
+}
+
+function rollMinotaurLair2() {
+    const check = rollDiceExpr2(2, 6);
+    const hasCache = check.value === 4 || check.value === 5;
+    const cache = hasCache ? rollCache2(0) : null;
+    return lairCard2({
+        key: 'Минотавр',
+        title: 'Логово минотавра',
+        members: { 'минотавр': 1 },
+        rolls: ['Обыск · ' + fmtRoll2(check) + ' → ' + (hasCache ? 'один бросок по таблице сокровищ' : 'ценностей нет')],
+        lines: [
+            'В своём логове минотавр нападает сразу; вне логова на 7+ голоден.',
+            'Ценности — случайные остатки пожитков жертв.'
+        ],
+        lootTitle: 'Остатки пожитков жертв',
+        loot: () => hasCache ? [{ kind: 'cache', data: cache }] : []
+    });
+}
+
+function rollCyclopsLair2() {
+    const sheepRoll = rollDiceExpr2(1, 10);
+    const sheep = sheepRoll.value * 10;
+    const caches = [rollCache2(0), rollCache2(0)];
+    return lairCard2({
+        key: 'Циклоп',
+        title: 'Логово циклопа',
+        members: { 'циклоп': 1, 'овцы': sheep },
+        rolls: ['Овцы · ' + fmtRoll2(sheepRoll) + '×10 = ' + sheep],
+        lines: [
+            'Пещера на побережье или в горах; стадо держится в пещере.',
+            'Каждая овца стоит 3 бронзовые монеты; всего стадо — ' + fmtNum(sheep * 3) + ' бронзы.',
+            'Помимо стада, у циклопа добыча на два броска по таблице сокровищ.'
+        ],
+        lootTitle: 'Добыча логова циклопа',
+        loot: () => [
+            ...caches.map(c => ({ kind: 'cache', data: c })),
+            { kind: 'valuable', txt: 'стадо овец (' + sheep + ' голов)', bronze: sheep * 3 }
+        ]
+    });
+}
+
+function rollGriffonLair2() {
+    const base = d3_2();
+    const count = base * 2;
+    const mineRoll = rollDiceExpr2(2, 6);
+    const mine = mineRoll.value === 4 || mineRoll.value === 5;
+    const cacheCount = rollDiceExpr2(1, 6);
+    const caches = lairCacheParts2(cacheCount.value);
+    return lairCard2({
+        key: 'Грифон',
+        title: 'Гнездо грифонов',
+        members: { 'грифоны': count },
+        rolls: [
+            'к3 = ' + base + ', в гнезде ×2 = ' + count,
+            'Рудник · ' + fmtRoll2(mineRoll) + ' → ' + (mine ? 'гнездо у входа в рудник' : 'без рудника'),
+            'Добыча · ' + fmtRoll2(cacheCount) + ' бросков'
+        ],
+        lines: [
+            'Гнездо в лесу или горах; на открытой равнине грифоны не гнездятся.',
+            mine ? 'Гнездо устроено прямо у входа в рудник.' : 'Гнездо без рудника.',
+            'Заметив лошадей или приблизившись к гнезду, грифоны нападают сразу; иначе — на 7+ (2к6).'
+        ],
+        lootTitle: 'Добыча гнезда грифонов',
+        loot: () => caches
+    });
+}
+
+function rollRukhLair2() {
+    const stageRoll = rollDiceExpr2(2, 6);
+    let stage;
+    let parents;
+    let eggs = 0;
+    let young = 0;
+    if (stageRoll.value <= 7) {
+        stage = 'взрослая птица у гнезда';
+        parents = 1;
+    } else if (stageRoll.value <= 9) {
+        stage = 'яйца';
+        parents = 2;
+        eggs = d3_2();
+    } else if (stageRoll.value === 10) {
+        stage = 'новорождённые птенцы';
+        parents = 2;
+        young = 1 + roll(2) - 1;
+    } else if (stageRoll.value === 11) {
+        stage = 'оперившиеся птенцы';
+        parents = 2;
+        young = 1 + roll(2) - 1;
+    } else {
+        stage = 'подросшие птенцы';
+        parents = 0;
+        young = 1 + roll(2) - 1;
+    }
+    const gemRoll = rollDiceExpr2(2, 6);
+    let gemCount = 0;
+    if (gemRoll.value >= 6 && gemRoll.value <= 8) gemCount = roll(6);
+    else if (gemRoll.value >= 9) gemCount = rollSum(2, 6);
+    const gems = Array.from({ length: gemCount }, () => rollGem2());
+    const members = { 'рухи': parents };
+    if (eggs) members['яйца'] = eggs;
+    if (young) members['птенцы'] = young;
+    const lines = [
+        'Стадия гнезда: <b>' + stage + '</b>.',
+        eggs ? 'В гнезде ' + eggs + ' яиц; одна птица сидит на кладке, другая охотится не дальше шести минут полёта.' : '',
+        young ? 'В гнезде ' + young + ' птенцов.' : '',
+        parents === 0 ? 'Родители улетели; птенцы уже предоставлены себе.' : '',
+        'Добыча в гнезде: 2к6 = ' + gemRoll.value + ' → ' + (gemCount ? gemCount + ' самоцветов' : 'самоцветов нет') + '.'
+    ].filter(Boolean);
+    return lairCard2({
+        key: 'Рух',
+        title: 'Гнездо руха',
+        members,
+        rolls: ['Стадия · ' + fmtRoll2(stageRoll), 'Клад · ' + fmtRoll2(gemRoll)],
+        lines,
+        lootTitle: 'Самоцветы в гнезде руха',
+        loot: () => [{ kind: 'gems', data: gems }]
+    });
+}
+
+function rollTenguLair2() {
+    const countRoll = rollDiceExpr2(1, 10);
+    const count = countRoll.value * 40;
+    const squads = rollDiceExpr2(1, 6);
+    return lairCard2({
+        key: 'Тэнгу',
+        title: 'Город тэнгу',
+        members: { 'тэнгу-воины': count },
+        rolls: [
+            'Воины · ' + fmtRoll2(countRoll) + '×40 = ' + count,
+            'Отряды подкрепления · ' + fmtRoll2(squads)
+        ],
+        lines: [
+            'Город на деревьях; дома на высоте 9–24 м. Гости поднимаются по лестнице или на подъёмнике.',
+            'В городе ' + count + ' воинов. В начале встречи к6 = ' + squads.value +
+                ' отрядов подкрепления; первый прилетает через три минуты, следующие — каждые три минуты; в каждом 11–20 воинов.',
+            'Снаряжение: кожаный доспех (+1 к БЗ), копьё и лук (+1 к БА). С луком на месте тэнгу может выстрелить дважды за раунд.'
+        ],
+        lootNote: 'Сокровищ в статье нет; город на деревьях.'
+    });
+}
+
+const LAIR_CARD_BUILDERS2 = {
+    'Анаким': rollAnakimLair2,
+    'Кентавр': rollCentaurLair2,
+    'Огр': rollOgreLair2,
+    'Гуль': rollGhoulLair2,
+    'Ликантроп': rollLycanthropeLair2,
+    'Ракшас': rollRakshasaLair2,
+    'Нага': rollNagaLair2,
+    'Циклоп': rollCyclopsLair2,
+    'Минотавр': rollMinotaurLair2,
+    'Грифон': rollGriffonLair2,
+    'Рух': rollRukhLair2,
+    'Тэнгу': rollTenguLair2
+};
+
+function rollLairCard2(key) {
+    const build = LAIR_CARD_BUILDERS2[key];
+    return build ? build() : null;
+}
+
+function lairCardHtml2(card) {
+    if (!card) return '<p class="muted">Логово не выбрано.</p>';
+    const members = lairMembersHtml2(card.members);
+    let population = members ? members + '.' : 'Численность определяет Рефери.';
+    if (card.rolls.length) {
+        population += '<details class="enc-cache"><summary>Броски населения и спутников</summary><div>' +
+            card.rolls.join('<br>') + '</div></details>';
+    }
+    let html = encAdd(card.title, population);
+    if (card.lines.length) html += encAdd('Особенности', card.lines.join('<br>'));
+    if (card.loot) {
+        html += encAdd('Добыча', '<button type="button" data-lair-card-loot>Определить добычу</button><div id="lairLootResult"></div>');
+    } else {
+        html += encAdd('Добыча', card.lootNote);
+    }
+    return html;
+}
+
+function rollLairCardLoot2(card) {
+    const parts = typeof card.loot === 'function' ? card.loot() : [];
+    const ledger = ledger2(parts);
+    return lairLootHtml2(ledger, card.lootTitle);
+}
+
 function initLairs2() {
     const form = document.getElementById('lairForm');
     const people = document.getElementById('lairPeople');
     const trollOptions = document.getElementById('lairTrollOptions');
     const dwarfOptions = document.getElementById('lairDwarfOptions');
     const result = document.getElementById('lairResult');
-    let complex;
+    let current = null;
 
     people.addEventListener('change', () => {
         trollOptions.hidden = people.value !== 'Тролль';
@@ -5025,29 +5520,43 @@ function initLairs2() {
     });
     form.addEventListener('submit', event => {
         event.preventDefault();
-        complex = rollLairComplex2(people.value, {
-            readyLarge: document.getElementById('lairTrollSize').value === 'large',
-            king: document.getElementById('lairTrollKing').checked,
-            dwarfSize: document.getElementById('lairDwarfSize').value
-        });
-        result.innerHTML = lairOverviewHtml2(complex);
+        if (LAIR_CARD_BUILDERS2[people.value]) {
+            current = { kind: 'card', data: rollLairCard2(people.value) };
+            result.innerHTML = lairCardHtml2(current.data);
+        } else {
+            current = {
+                kind: 'complex',
+                data: rollLairComplex2(people.value, {
+                    readyLarge: document.getElementById('lairTrollSize').value === 'large',
+                    king: document.getElementById('lairTrollKing').checked,
+                    dwarfSize: document.getElementById('lairDwarfSize').value
+                })
+            };
+            result.innerHTML = lairOverviewHtml2(current.data);
+        }
     });
     result.addEventListener('input', event => {
         if (event.target.hasAttribute('data-jewelry-base')) updateLairAppraisal2(event.target);
     });
     result.addEventListener('click', event => {
         const button = event.target.closest('button');
-        if (!button || !complex) return;
+        if (!button || !current) return;
         if (button.hasAttribute('data-lair-loot')) {
-            document.getElementById('lairLootResult').innerHTML = rollLairLoot2(complex);
+            if (current.kind !== 'complex') return;
+            document.getElementById('lairLootResult').innerHTML = rollLairLoot2(current.data);
+            button.disabled = true;
+        } else if (button.hasAttribute('data-lair-card-loot')) {
+            if (current.kind !== 'card') return;
+            document.getElementById('lairLootResult').innerHTML = rollLairCardLoot2(current.data);
             button.disabled = true;
         } else if (button.dataset.lairHall) {
-            const room = complex.rooms.get(button.dataset.lairHall);
-            const { dice, count } = discoverTrollHall2(complex, room);
+            if (current.kind !== 'complex') return;
+            const room = current.data.rooms.get(button.dataset.lairHall);
+            const { dice, count } = discoverTrollHall2(current.data, room);
             button.nextElementSibling.innerHTML = dice
                 ? ' Бросок · ' + fmtRoll2(dice) + ' → троллей в пещере: <b>' + count + '</b>.'
                 : ' Пещера пуста.';
-            document.getElementById('lairReserve').textContent = fmtNum(complex.available['тролли']);
+            document.getElementById('lairReserve').textContent = fmtNum(current.data.available['тролли']);
             button.disabled = true;
         }
     });
