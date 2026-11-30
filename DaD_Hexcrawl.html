@@ -484,7 +484,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 </select>
             </label>
             <span id="encPassInfo" class="hint"></span>
-            <label><input type="checkbox" id="encRoad"> По дороге <span class="muted">(труднопроходимая → пересечённая)</span></label>
+            <label id="encRoadWrap"><input type="checkbox" id="encRoad"> По дороге <span class="muted">(труднопроходимая → пересечённая)</span></label>
         </span>
         <span id="encManualWrap" style="display:none;">
             <label>Кто встретился: <input type="text" id="encManualName" style="width:220px;" placeholder="местная встреча Рефери"></label>
@@ -3173,7 +3173,7 @@ const PASS2 = [
 ];
 const TERRAIN_PASS2 = {
     open: 'open', desert: 'open', coast: 'open',
-    forest: 'broken', woodedHills: 'broken', hills: 'broken', rivers: 'broken',
+    forest: 'broken', woodedHills: 'broken', hills: 'broken', rivers: 'open',
     thickets: 'difficult', jungle: 'difficult', mountains: 'difficult', swamp: 'difficult'
 };
 function encPassFor2(terrain, road) {
@@ -3183,10 +3183,20 @@ function encPassFor2(terrain, road) {
 }
 function syncEncPassInfo2() {
     const terrain = document.getElementById('encTerrain').value;
-    const road = document.getElementById('encRoad').checked;
+    const roadEl = document.getElementById('encRoad');
+    const roadWrap = document.getElementById('encRoadWrap');
     const info = document.getElementById('encPassInfo');
-    if (terrain === 'manual') { info.textContent = ''; return; }
-    const pass = encPassFor2(terrain, road);
+    if (terrain === 'manual') {
+        info.textContent = '';
+        roadWrap.style.display = 'none';
+        roadEl.checked = false;
+        return;
+    }
+    const base = encPassFor2(terrain, false);
+    const showRoad = base.id === 'difficult';
+    roadWrap.style.display = showRoad ? '' : 'none';
+    if (!showRoad) roadEl.checked = false;
+    const pass = encPassFor2(terrain, roadEl.checked);
     info.textContent = 'Проходимость: ' + pass.name.toLowerCase() + ' — ' + pass.txt + '.';
 }
 function travelSpeed2(methodId, passId, road) {
