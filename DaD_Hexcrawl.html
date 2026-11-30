@@ -611,6 +611,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                             <option value="Ифрит">Ифрит — пещера</option>
                             <option value="Джинн">Джинн — пещера или замок</option>
                         </optgroup>
+                        <optgroup label="Замки">
+                            <option value="Эльф">Эльф — замок</option>
+                        </optgroup>
                         <optgroup label="Справочные карточки">
                             <option value="Гидра">Гидра — логово</option>
                             <option value="Гиппогриф">Гиппогриф — гнездо</option>
@@ -3584,6 +3587,29 @@ function rollCaveTribeSize2() {
     return rollDiceExpr2(3, 6, 10);
 }
 
+// Эльфийский отряд: отдельно для замка и для встречи вне замка.
+function rollElfParty2(castle) {
+    const sum = rollSum(2, 6);
+    const rows = [
+        ['Охотничий отряд', () => roll(6), () => rollSum(2, 6) <= 3 ? 1 : 0],
+        ['Знатные охотники', () => rollSum(2, 10), d3_2],
+        ['Малый набег', () => 10 * roll(6), () => roll(6)],
+        ['Знатные налётчики', () => 10 * rollSum(2, 6), () => rollSum(2, 6)],
+        ['Малое войско', () => 50 * roll(10), () => roll(10)],
+        ['Королевское войско', () => 100 * (3 + roll(7)), () => 3 + roll(7)]
+    ];
+    const extra = (castle ? sum === 6 : sum >= 11) ? roll(6) : null;
+    let index;
+    if (castle) index = sum <= 4 ? 1 : sum === 5 ? 2 : sum > 6 ? 5 : extra <= 3 ? 3 : extra <= 5 ? 4 : 5;
+    else index = sum <= 6 ? 0 : sum <= 9 ? 1 : sum === 10 ? 2 : extra <= 3 ? 3 : extra <= 5 ? 4 : 5;
+    const row = rows[index];
+    const count = row[1]();
+    const mages = Math.min(count, row[2]());
+    const princes = index === 5 ? d3_2() : index >= 3 ? 1 : 0;
+    const master = index === 5 ? 1 : 0;
+    return { count, mages, princes, master, rowName: row[0], sum, extra, castle };
+}
+
 // Состав отрядов по таблицам приложения II. Запоминаем результат для обоих шагов встречи.
 function faeParty2(key) {
     let sum = rollSum(2, 6);
@@ -3645,26 +3671,22 @@ function faeParty2(key) {
     } else {
         const castleRoll = sum;
         const castle = enc2State.context ? castleRoll >= 8 : castleRoll === 2 || castleRoll === 12;
-        sum = rollSum(2, 6);
-        const rows = [
-            ['Охотничий отряд', () => roll(6), () => rollSum(2, 6) <= 3 ? 1 : 0],
-            ['Знатные охотники', () => rollSum(2, 10), d3_2],
-            ['Малый набег', () => 10 * roll(6), () => roll(6)],
-            ['Знатные налётчики', () => 10 * rollSum(2, 6), () => rollSum(2, 6)],
-            ['Малое войско', () => 50 * roll(10), () => roll(10)],
-            ['Королевское войско', () => 100 * (3 + roll(7)), () => 3 + roll(7)]
-        ];
-        const extra = (castle ? sum === 6 : sum >= 11) ? roll(6) : null;
-        let index;
-        if (castle) index = sum <= 4 ? 1 : sum === 5 ? 2 : sum > 6 ? 5 : extra <= 3 ? 3 : extra <= 5 ? 4 : 5;
-        else index = sum <= 6 ? 0 : sum <= 9 ? 1 : sum === 10 ? 2 : extra <= 3 ? 3 : extra <= 5 ? 4 : 5;
-        const row = rows[index];
-        const count = row[1]();
-        const mages = Math.min(count, row[2]());
-        const princes = index === 5 ? d3_2() : index >= 3 ? 1 : 0;
-        const composition = 'Маги: ' + mages + (princes ? ', принцы: ' + princes : '') + (index === 5 ? ', мастер: 1' : '');
-        return { value: count, hint: 'Замок: 2к6 = ' + castleRoll + ' → ' + (castle ? 'найден' : 'встреча вне замка') +
-            '. Отряд: 2к6 = ' + sum + (extra == null ? '' : ', к6 = ' + extra) + ' · ' + row[0] + '. ' + composition + '.' };
+        const party = rollElfParty2(castle);
+        const composition = 'Маги: ' + party.mages +
+            (party.princes ? ', принцы: ' + party.princes : '') +
+            (party.master ? ', мастер: 1' : '');
+        return {
+            value: party.count,
+            hint: 'Замок: 2к6 = ' + castleRoll + ' → ' + (castle ? 'найден' : 'встреча вне замка') +
+                '. Отряд: 2к6 = ' + party.sum + (party.extra == null ? '' : ', к6 = ' + party.extra) +
+                ' · ' + party.rowName + '. ' + composition + '.',
+            lair: castle,
+            lairContext: castle ? {
+                kind: 'card', key: 'Эльф', count: party.count,
+                mages: party.mages, princes: party.princes, master: party.master,
+                rowName: party.rowName, sum: party.sum, extra: party.extra
+            } : null
+        };
     }
     if (key === 'Дварф') {
         title += ' · ' + (sum <= 4 ? 'Охота' : sum <= 6 ? 'Знатная охота' : sum <= 8 ? 'Дозор' : sum <= 10 ? 'Стража' : sum === 11 ? 'Войско' : 'Великое войско');
@@ -6045,6 +6067,88 @@ function rollDjinnLair2(context) {
 }
 
 
+function rollElfSword2() {
+    const die = roll(6);
+    let bonus = die <= 3 ? 0 : die <= 5 ? 1 : 2;
+    let extra = null;
+    if (die === 6) {
+        extra = roll(6);
+        if (extra === 6) bonus = 3;
+    }
+    return {
+        title: 'Эльфийский зачарованный меч',
+        lines: ['Из цветного металла; боевая прибавка <b>+' + bonus + '</b> к ранениям при попадании' +
+            (extra == null ? ' (к6 = ' + die + ').' : ' (к6 = 6, повторный к6 = ' + extra + ').')]
+    };
+}
+
+function rollElfExtraItem2() {
+    const kind = roll(3);
+    if (kind === 1) return rollArmor2(true);
+    return rollCharm2(kind === 2);
+}
+
+function elfNobleEquipment2(label, master) {
+    const sword = rollElfSword2();
+    const armor = rollArmor2(true);
+    let text = '<b>' + label + '.</b> ' + sword.title + ': ' + sword.lines.join(' ') +
+        ' ' + armor.title + ': ' + armor.lines.join(' ');
+    if (master) {
+        const items = [rollElfExtraItem2(), rollElfExtraItem2()];
+        text += ' Два магических предмета: ' + items.map(function (item) {
+            return item.title + ' — ' + item.lines.join(' ');
+        }).join('; ') + '.';
+    }
+    return text;
+}
+
+function rollElfCastleLair2(context) {
+    let party;
+    if (context && context.count != null) {
+        party = {
+            count: context.count,
+            mages: context.mages || 0,
+            princes: context.princes || 0,
+            master: Boolean(context.master),
+            rowName: context.rowName || 'гарнизон замка',
+            sum: context.sum,
+            extra: context.extra
+        };
+    } else {
+        party = rollElfParty2(true);
+    }
+    const lines = [
+        'Гарнизон, если эльфы ещё не выступили в поход.',
+        'Отряд: ' + party.rowName + '. Всего ' + party.count + ' эльфов, включая магов и знатных.',
+        'Маги: ' + party.mages + '. Принцы: ' + party.princes + '. Мастер: ' + (party.master ? 'есть' : 'нет') + '.'
+    ];
+    const equipment = [];
+    for (let i = 1; i <= party.princes; i++) equipment.push(elfNobleEquipment2('Принц ' + i, false));
+    if (party.master) equipment.push(elfNobleEquipment2('Мастер', true));
+    if (equipment.length) {
+        const nobles = party.princes + (party.master ? 1 : 0);
+        lines.push('<details class="enc-cache"><summary>Снаряжение знатных эльфов · ' + nobles +
+            '</summary><div>' + equipment.join('<br>') + '</div></details>');
+    } else {
+        lines.push('Знатных эльфов с личным снаряжением в этом гарнизоне нет.');
+    }
+    const rolls = [
+        context ? 'Гарнизон из встречи: <b>' + party.count + '</b>' :
+            'Гарнизон · 2к6 = ' + party.sum + (party.extra == null ? '' : ', к6 = ' + party.extra) + ' → ' + party.rowName,
+        'Маги · ' + party.mages,
+        'Принцы · ' + party.princes,
+        'Мастер · ' + (party.master ? 'есть' : 'нет')
+    ];
+    return lairCard2({
+        key: 'Эльф',
+        title: 'Эльфийский замок',
+        members: { 'эльфы': party.count },
+        rolls,
+        lines,
+        lootNote: 'Сокровища замка — по Приложению IV; число тайников определяет Рефери. Личное снаряжение знатных эльфов показано выше.'
+    });
+}
+
 function rollHydraLair2() {
     return lairCard2({
         key: 'Гидра',
@@ -6161,6 +6265,7 @@ const LAIR_CARD_BUILDERS2 = {
     'Трау': rollTrauLair2,
     'Ифрит': rollIfritLair2,
     'Джинн': rollDjinnLair2,
+    'Эльф': rollElfCastleLair2,
     'Гидра': rollHydraLair2,
     'Гиппогриф': rollHippogriffLair2,
     'Гамадриада': rollHamadryadLair2,
