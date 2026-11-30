@@ -298,8 +298,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .history-entry h4 { margin: 0 0 .35rem; }
     #rollResult h4 { color: var(--accent) !important; }
     .rline { margin: .2rem 0; }
-    #travelTab .panel + .panel { margin-top: 1rem; }
-    #travelTab .enc-output { background: var(--paper); }
+    .travel-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 0 0 1rem; }
+    .travel-block { min-width: 0; padding: .85rem; border: 1px solid var(--line); background: var(--paper-soft); }
+    .travel-block h4 { margin: 0 0 .5rem; color: var(--accent); font-size: 1.05rem; line-height: 1.2; }
+    .travel-block .controls { margin-bottom: 0; }
+    .travel-output { margin-top: .55rem; padding: .55rem .65rem; border: 1px solid var(--line); background: var(--paper); min-height: 2.4em; }
+    @media (max-width: 760px) { .travel-tools { grid-template-columns: 1fr; } }
     #treasureForm .controls { margin-bottom: .75rem; }
     #treasureForm [hidden] { display: none; }
     #treasureForm input[type=number] { width: 6.5em; }
@@ -341,7 +345,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <button class="tab-btn" data-tab="encounter">Генератор встреч</button>
     <button class="tab-btn" data-tab="lair">Логова</button>
     <button class="tab-btn" data-tab="treasure">Сокровища</button>
-    <button class="tab-btn" data-tab="travel">Путешествие</button>
 </nav>
 
 <section id="rollTab" class="tab">
@@ -491,6 +494,35 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </span>
         <button class="action" id="encButton">Определить встречу</button>
     </div>
+
+    <div class="travel-tools">
+        <div class="travel-block">
+            <h4>Случайное направление</h4>
+            <div class="controls">
+                <button class="action" id="dirButton">Бросить направление</button>
+                <button class="tool-btn" id="lairPlaceButton">Разместить логово в гексе</button>
+            </div>
+            <div id="dirResult" class="travel-output">Нажмите кнопку, чтобы бросить направление.</div>
+        </div>
+        <div class="travel-block">
+            <h4>Проверка направления</h4>
+            <div class="controls">
+                <label>Местность:
+                    <select id="lostTerrain">
+                        <option value="clear">Открытая местность</option>
+                        <option value="woods">Лес</option>
+                        <option value="river">Река</option>
+                        <option value="swamp">Болото или джунгли</option>
+                        <option value="mountains">Горы</option>
+                        <option value="desert">Пустыня</option>
+                    </select>
+                </label>
+                <button class="action" id="lostButton">Проверить направление</button>
+            </div>
+            <div id="lostResult" class="travel-output">Выберите местность и запустите проверку направления.</div>
+        </div>
+    </div>
+
     <details class="enc-tools">
         <summary>Создать дракона вручную</summary>
         <div class="controls">
@@ -683,35 +715,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
 </section>
 
-<section id="travelTab" class="tab" style="display:none;">
-    <div class="panel">
-        <h3>Случайное направление</h3>
-        <div class="controls">
-            <button class="action" id="dirButton">Бросить направление</button>
-            <button class="tool-btn" id="lairPlaceButton">Разместить логово в гексе</button>
-        </div>
-        <div id="dirResult" class="enc-output">Нажмите кнопку, чтобы бросить направление.</div>
-    </div>
-
-    <div class="panel">
-        <h3>Проверка ориентации</h3>
-        <div class="controls">
-            <label>Местность:
-                <select id="lostTerrain">
-                    <option value="clear">Открытая местность</option>
-                    <option value="woods">Лес</option>
-                    <option value="river">Река</option>
-                    <option value="swamp">Болото или джунгли</option>
-                    <option value="mountains">Горы</option>
-                    <option value="desert">Пустыня</option>
-                </select>
-            </label>
-            <label><input type="checkbox" id="lostIds"> Есть ориентир/карта/проводник (нет броска)</label>
-            <button class="action" id="lostButton">Проверить</button>
-        </div>
-        <div id="lostResult" class="enc-output">Выберите местность и запустите проверку.</div>
-    </div>
-</section>
 
 <footer>
     «Поиски славы и удачи» (FKR) — <a href="https://t.me/pcspeoplestoo">https://t.me/pcspeoplestoo</a>
@@ -4738,10 +4741,6 @@ const LOST = {
 
 function lostHandler() {
     const out = document.getElementById('lostResult');
-    if (document.getElementById('lostIds').checked) {
-        out.innerHTML = 'Есть ориентир/карта/проводник — броска нет, группа идёт в нужном направлении.';
-        return;
-    }
     const threshold = LOST[document.getElementById('lostTerrain').value];
     out.innerHTML = roll(6) <= threshold
         ? 'Отряд заблудился. Фактическое направление — <b>' + rollDirection() + '</b>.'

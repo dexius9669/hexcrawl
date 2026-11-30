@@ -8,9 +8,9 @@ No build, test, lint, typecheck, or git hooks. Files:
   (Daniel Hugh Boggs, 2011), ~7,555 lines. Source of truth **for map and
   settlement generation only** (see "Rule sources" below).
 - `DaD_Hexcrawl.html` — a single-file, dependency-free generator (open directly
-  in a browser). Four tabs: "Броски по таблице" (single-hex roll log),
-  "Генератор карты" (map), "Генератор встреч" (wilderness encounters),
-  "Путешествие" (direction / getting lost).
+  in a browser). Five tabs: "Броски по таблице" (single-hex roll log),
+  "Генератор карты" (map), "Генератор встреч" (wilderness encounters and a
+  compact travel block for direction / getting lost), "Логова", "Сокровища".
 - `index.html` — redirect to `DaD_Hexcrawl.html`. The book references both the
   redirect and the HTML file name directly; keep both paths working.
 - `progress.md` — status log; record durable state there.
@@ -28,7 +28,7 @@ No build, test, lint, typecheck, or git hooks. Files:
   do not commit the book or its exports here. The migration plan
   «Гекскроул — анализ перехода на правила 2.0.md» (same folder) holds the
   control examples and acceptance criteria.
-- The "Путешествие" tab handles random directions and getting lost.
+- The encounter tab includes a compact travel block for random directions and getting lost.
 - Do not derive encounter rules from `DaD.md`, and do not derive map rules from
   the 2.0 book. The old "all rules from DaD.md" instruction is obsolete.
 
