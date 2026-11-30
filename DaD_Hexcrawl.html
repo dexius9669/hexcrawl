@@ -4897,7 +4897,7 @@ function enc2Continue() {
     } else {
         steps.push(encAdd('Логово', 'В статье логово не описано — определяет Рефери. <span class="muted">Ориентир с. 27: обычные для местности существа — 50% и выше в логове, самые опасные и редкие — около 15%.</span>'));
     }
-    if (st.info.kind === 'creature' && RANDOM_LAIR_BUTTON_KEYS2.includes(st.info.key)) {
+    if ((st.info.kind === 'creature' || st.info.kind === 'human') && RANDOM_LAIR_BUTTON_KEYS2.includes(st.info.key)) {
         steps.push(encAdd('Случайное место для логова',
             '<button type="button" class="tool-btn" onclick="enc2RandomLair(this)">Создать место</button>' +
             '<div id="encRandomLairOut"></div>'));
@@ -5349,7 +5349,7 @@ const RANDOM_LAIR_TYPES2 = [
     { id: 7, name: 'Место погребения', detail: 'Только для нежити: могильник или место погребения.' }
 ];
 
-const RANDOM_LAIR_BUTTON_KEYS2 = ['Вампир', 'Ликантроп', 'Гидра', 'Минотавр', 'Василиск'];
+const RANDOM_LAIR_BUTTON_KEYS2 = ['Вампир', 'Ликантроп', 'Гидра', 'Минотавр', 'Василиск', 'Разбойники', 'Повстанцы', 'Налётчики'];
 
 function rollRange2(min, max) {
     return min + roll(max - min + 1) - 1;
