@@ -312,8 +312,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     #treasureResult { margin-top: 1rem; overflow-wrap: anywhere; }
     #treasureResult:empty { display: none; }
     #lairForm [hidden], #lairResult:empty { display: none; }
+    #lairTab .panel + .panel { margin-top: 1rem; }
     #lairTrollOptions { margin: 0; }
-    #lairResult { margin-top: 1rem; overflow-wrap: anywhere; }
+    #lairResult, #randomLairPlaceResult { margin-top: 1rem; overflow-wrap: anywhere; }
+    #randomLairPlaceResult:empty { display: none; }
     .lair-rooms { margin: .4rem 0; padding-left: 1.8rem; }
     .lair-rooms > li { padding: .3rem 0; }
     .lair-rooms button { margin: .2rem 0; }
@@ -650,6 +652,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </form>
         <div id="lairResult" class="enc-output"></div>
         <p class="hint">«Поиски Славы и Удачи», приложение II: пещерные комплексы фэйри и статьи обитателей. Для логова существа берите число находящихся внутри, а не встреченных вне.</p>
+    </div>
+
+    <div class="panel" id="randomLairPanel">
+        <h3>Случайное место для логова</h3>
+        <div class="controls">
+            <label><input type="checkbox" id="randomLairUndead"> Нежить</label>
+            <button class="action" type="button" id="randomLairPlaceButton">Создать место</button>
+        </div>
+        <div id="randomLairPlaceResult" class="enc-output"></div>
     </div>
 </section>
 
@@ -4886,6 +4897,11 @@ function enc2Continue() {
     } else {
         steps.push(encAdd('Логово', 'В статье логово не описано — определяет Рефери. <span class="muted">Ориентир с. 27: обычные для местности существа — 50% и выше в логове, самые опасные и редкие — около 15%.</span>'));
     }
+    if (st.info.kind === 'creature' && RANDOM_LAIR_BUTTON_KEYS2.includes(st.info.key)) {
+        steps.push(encAdd('Случайное место для логова',
+            '<button type="button" class="tool-btn" onclick="enc2RandomLair(this)">Создать место</button>' +
+            '<div id="encRandomLairOut"></div>'));
+    }
     // Добыча.
     const basis = enc2El('encTreasureBasis').value;
     const parts = [];
@@ -5319,6 +5335,148 @@ function rollLairLoot2(complex) {
     return html;
 }
 
+
+/* ================= RANDOM LAIR PLACE ================= */
+
+const RANDOM_LAIR_TYPES2 = [
+    { id: 1, name: 'Промышленные или коммерческие постройки',
+        detail: 'Лесопилка, шахта, плавильня, гончарня, стеклодувня, солеварня, каменоломня, таверна, ярмарочная площадь, торговый пост и т. п.' },
+    { id: 2, name: 'Храм', detail: 'Святилище или храм; 1–3 этажа и подземелье.' },
+    { id: 3, name: 'Пещера', detail: 'Естественная пещера или система ходов.' },
+    { id: 4, name: 'Замок или крепость', detail: 'Ранее неизвестный замок или крепость.' },
+    { id: 5, name: 'Ферма', detail: 'Жилая ферма с хозяйственными постройками.' },
+    { id: 6, name: 'Башня Пользователя Магии', detail: 'Башня волшебника с подземельем.' },
+    { id: 7, name: 'Место погребения', detail: 'Только для нежити: могильник или место погребения.' }
+];
+
+const RANDOM_LAIR_BUTTON_KEYS2 = ['Вампир', 'Гидра', 'Василиск'];
+
+function rollRange2(min, max) {
+    return min + roll(max - min + 1) - 1;
+}
+
+function randomLairType2(id) {
+    const base = RANDOM_LAIR_TYPES2.find(type => type.id === id) || RANDOM_LAIR_TYPES2[2];
+    const result = { id: base.id, name: base.name, detail: base.detail };
+    let buildings = null;
+    let rooms = null;
+    let towers = null;
+    let floors = null;
+    let passages = null;
+    let undergroundLevels = null;
+    let graves = null;
+    if (id === 1) {
+        buildings = rollRange2(2, 12);
+        rooms = 0;
+        for (let i = 0; i < buildings; i++) rooms += rollRange2(1, 6);
+        passages = rollRange2(1, 12);
+        undergroundLevels = rollRange2(1, 2);
+    } else if (id === 2) {
+        rooms = rollRange2(2, 24);
+        floors = rollRange2(1, 3);
+        passages = rollRange2(1, 6);
+        undergroundLevels = rollRange2(1, 4);
+    } else if (id === 3) {
+        passages = rollRange2(3, 30);
+        undergroundLevels = rollRange2(1, 4);
+    } else if (id === 4) {
+        rooms = rollRange2(4, 24);
+        towers = rollRange2(1, 6);
+        floors = rollRange2(1, 6);
+        passages = rollRange2(2, 12);
+        undergroundLevels = rollRange2(1, 4);
+    } else if (id === 5) {
+        buildings = rollRange2(1, 6);
+        rooms = 0;
+        for (let i = 0; i < buildings; i++) rooms += rollRange2(1, 6);
+        floors = rollRange2(1, 4);
+        passages = rollRange2(0, 3);
+        undergroundLevels = passages > 0 ? 1 : 0;
+    } else if (id === 6) {
+        rooms = rollRange2(3, 18);
+        floors = rollRange2(2, 7);
+        passages = rollRange2(3, 30);
+        undergroundLevels = rollRange2(0, 3);
+    } else if (id === 7) {
+        graves = rollRange2(1, 100);
+        passages = rollRange2(1, 12);
+        undergroundLevels = rollRange2(1, 3);
+    }
+    result.buildings = buildings;
+    result.rooms = rooms;
+    result.towers = towers;
+    result.floors = floors;
+    result.passages = passages;
+    result.undergroundLevels = undergroundLevels;
+    result.graves = graves;
+    return result;
+}
+
+function mergeRandomLairTypes2(types) {
+    const fields = ['buildings', 'rooms', 'towers', 'floors', 'passages', 'undergroundLevels', 'graves'];
+    const merged = new Map();
+    for (const type of types) {
+        if (!merged.has(type.id)) merged.set(type.id, { ...type, copies: 0 });
+        const item = merged.get(type.id);
+        item.copies++;
+        for (const field of fields) {
+            if (type[field] != null) item[field] = (item[field] || 0) + type[field];
+        }
+    }
+    return Array.from(merged.values());
+}
+
+function rollRandomLairPlace2(options = {}) {
+    const undead = Boolean(options.undead);
+    const face = roll(8);
+    if (undead && face === 7) {
+        return { kind: 'single', components: 1, undead, types: [randomLairType2(7)] };
+    }
+    if (face === 7 || face === 8) {
+        const countRoll = roll(6);
+        const components = countRoll <= 2 ? 2 : countRoll <= 4 ? 3 : 4;
+        const types = [];
+        for (let i = 0; i < components; i++) {
+            const id = undead ? rollRange2(1, 7) : rollRange2(1, 6);
+            types.push(randomLairType2(id));
+        }
+        return { kind: 'combination', components, undead, types: mergeRandomLairTypes2(types) };
+    }
+    return { kind: 'single', components: 1, undead, types: [randomLairType2(face)] };
+}
+
+function randomLairCountsHtml2(type) {
+    const parts = [];
+    if (type.buildings != null) parts.push('Строений: <b>' + type.buildings + '</b>');
+    if (type.rooms != null) parts.push('Комнат: <b>' + type.rooms + '</b>');
+    if (type.towers != null) parts.push('Башен: <b>' + type.towers + '</b>');
+    if (type.floors != null) parts.push('Этажей: <b>' + type.floors + '</b>');
+    if (type.graves != null) parts.push('Могил: <b>' + type.graves + '</b>');
+    if (type.passages != null) parts.push('Переходов: <b>' + type.passages + '</b>');
+    if (type.undergroundLevels != null) parts.push('Подземных уровней: <b>' + type.undergroundLevels + '</b>');
+    return parts.join(' · ');
+}
+
+function randomLairPlaceHtml2(place) {
+    let html = encAdd('Случайное место для логова',
+        place.kind === 'combination'
+            ? 'Комбинация мест: <b>' + place.components + '</b>.'
+            : 'Место: <b>' + place.types[0].name + '</b>.');
+    for (const type of place.types) {
+        const label = type.name + (type.copies > 1 ? ' ×' + type.copies : '');
+        html += encAdd(label, type.detail + '<br>' + randomLairCountsHtml2(type));
+    }
+    html += encAdd('Оговорка', 'Если место не подходит существу, считайте его заброшенным или лежащим в руинах. Добыча здесь не генерируется: используйте шаг «Добыча» встречи или статью.');
+    return html;
+}
+
+function enc2RandomLair(button) {
+    const out = document.getElementById('encRandomLairOut');
+    if (!out) return;
+    const undead = Boolean(enc2State && enc2State.info && enc2State.info.key === 'Вампир');
+    out.innerHTML = randomLairPlaceHtml2(rollRandomLairPlace2({ undead }));
+    if (button) button.disabled = true;
+}
 
 /* ================= LAIR CARDS · FIRST WAVE ================= */
 
@@ -6374,6 +6532,14 @@ function initLairs2() {
             button.disabled = true;
         }
     });
+    const randomButton = document.getElementById('randomLairPlaceButton');
+    const randomUndead = document.getElementById('randomLairUndead');
+    const randomResult = document.getElementById('randomLairPlaceResult');
+    if (randomButton && randomUndead && randomResult) {
+        randomButton.addEventListener('click', () => {
+            randomResult.innerHTML = randomLairPlaceHtml2(rollRandomLairPlace2({ undead: randomUndead.checked }));
+        });
+    }
 }
 
 /* ================= INIT ================= */
