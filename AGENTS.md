@@ -19,6 +19,10 @@ No build, test, lint, typecheck, or git hooks. Files:
 
 - **Map and settlements** ("Броски по таблице", "Генератор карты"):
   `DaD.md` is authoritative; never invent biome or settlement rules beyond it.
+  Hex-internal placement is a separate presentation aid: the CoZ section
+  «Детали гекса» (`CoZ_книга.md` lines 831–873, source outside this repo)
+  supplies the edge + d6-miles procedure and the 7-subhex overlay. It does not
+  add terrain or population rules.
 - **Travel, encounters and treasure** ("Генератор встреч"): the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants and encounter tables,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
@@ -123,15 +127,44 @@ separate from rendering so they can be tested with forced dice.
 
 ## Map gotchas
 
-- UI text is Russian; map creature/terrain labels stay in the book's English,
-  encounter names are Russian (2.0 book).
+- UI text is Russian; generated settlement names use the fantasy-English
+  syllable generator; encounter names are Russian (2.0 book).
+- **Hex scale is a deliberate house rule: 6 miles edge-to-edge**, not the
+  book's 5 miles. `lairPlaceHandler` rolls 1d6 miles from the chosen edge and
+  6 means the opposite edge; this is correct and must not be "fixed" to
+  `6 = 0`. The map tab's «По книге» button uses the same rule; d12 gives
+  half-mile steps (0.5–6, 12 = opposite edge). The UI and Markdown export
+  state `1 гекс = 6 миль`.
+- The map tab is a paper/pastel drawing: warm paper, ink outlines, vector
+  terrain symbols (trees, hill arcs, peaks, swamp, canyon, waves), no emoji.
+  Settlement type and fortification are separate vector glyphs; a castle/keep/
+  wall badge no longer replaces the settlement icon. The legend is generated
+  from the same glyph functions and sits under the map at full width.
+- Map size is 5×5 minimum and default, up to 50×50. The canvas is a viewport
+  with zoom (about 20–600 %), pan, and fit; `view = {zoom, panX, panY}` and
+  `mapPointFromEvent` convert screen to map coordinates. Click, draw, and drag
+  all use map coordinates.
+- Each hex has 7 subhexes (center + 6 around; each ≈2 miles across for a
+  6-mile hex). Detail mode draws the overlay; manual drags snap to subhex
+  centers unless Shift is held. «По книге» places the exact rolled point and
+  does not snap. A hex may hold several objects; settlements are one object
+  kind among lairs, ruins, caves, camps, wells/oases, landmarks and notes.
+- Map state (terrain, object positions, lines, detail/snap flags) autosaves to
+  `localStorage` under `dadMapStateV2` and can be exported/imported as JSON.
+  Regenerating a map with manual work asks for confirmation. PNG and Markdown
+  exports include object positions; the PNG omits the subhex grid and selection
+  handles.
+- `generateSettlement` returns `type` (`farm`/`hamlet`/`village`/`city`/
+  `cityLarge`) and `fort`, not an emoji. The roll log uses the population text
+  and a `[замок]`/`[твердыня]`/`[стена]` suffix; do not restore `settlement.icon`.
 - `DaD.md` lines ~310–1007 hold the map pipeline: STEP 1 physiographics (biome
   d6, terrain d10, elevation d12), STEP 2 population (settlement table d6).
   The STEP 3 encounter pipeline in `DaD.md` is no longer used by the tool.
 - Non-rulebook presentation features (not in `DaD.md`, don't treat as rules):
   the syllable-based settlement-name generator (cities + castles, fantasy-
   English flavour), the manual river/road drawing tools, the hex numbering
-  scheme (`%02d%02d` column+row), and the PNG/MD export buttons.
+  scheme (`%02d%02d` column+row), the subhex overlay, object drag-and-drop, and
+  the PNG/MD/JSON export buttons.
 - Settlement ranges (e.g. "4–40 hamlets") are sub-rolled to concrete numbers
   via dice (4–40 → 4d10, 20–80 farmsteads → 2d4×10, 2–10 villages → 2d5,
   10–60 farmsteads → 1d6×10, city populations → 1dN×1000), mirroring the lair
@@ -143,11 +176,11 @@ separate from rendering so they can be tested with forced dice.
   unpopulated. The Ocean variant of biome 1 has no separate sea table in the
   book — it reuses the Arid d10 terrain (Hills / Hills and Canyons / Open
   Country / Deep Canyon) with islands on a water roll of 1; non-island hexes
-  are drawn as blue water.
-- Map hexes show a defence icon with priority castle > keep > wall > settlement
-  type (🏰/🏯/🧱 override 🏙️/🏘️/🏡/🛖/🌾). Elevated hexes are filled with the
-  elevation-tier colour (hills/mountains/tall mountains/grand peaks) and their
-  ▲ markers are drawn as outlines (stroke), not solid fills.
+  are drawn as water with wave strokes, islands as pastel land blobs.
+- Elevated hexes are filled with the elevation-tier pastel
+  (hills/mountains/tall mountains/grand peaks); the peak/hill glyphs are ink
+  outlines, not solid fills. Settlements are placed inside the hex with the
+  edge + d6-miles procedure rather than always at the center.
 - Roads run from settlements of 500+ people and from trade or industry sites.
   Rivers have a source and a mouth.
 
@@ -164,6 +197,13 @@ faces; the pure treasure/dragon/travel functions can also be enumerated
 exhaustively (the migration plan's averages: 104.514 bronze, 123.426 silver,
 1.493 gold, 0.697 gems, 0.066 things, 0.033 magic per original cache roll with
 one level of additional caches). Keep such test scripts out of the repo.
+
+For the map, `bootMap()` can be called in the same stub context to exercise
+generation, subhex geometry, drag helpers, JSON round-trip and exports. Compare
+`genTerrain`/`generateSettlement` against the previous revision with the same
+forced `roll` queue to prove the generation rules did not change; use
+Playwright/Firefox screenshots for the canvas itself (5×5, detail grid, zoom,
+drag, book placement, ocean/arctic, mobile).
 
 ## OCR gotchas — grep/parse carefully
 
@@ -186,4 +226,6 @@ heading parsing:
 Derivative works distributed for free must carry the "Unofficial unlicensed
 product designed for use with Dragons at Dawn…" statement; commercial
 derivatives require Southerwood Publishing approval (see `DaD.md` lines 23–40).
-Preserve the Dragons at Dawn statement in the Markdown export.
+Preserve the Dragons at Dawn statement in the Markdown export. The CoZ
+«Детали гекса» procedure is implemented as a referee placement aid only; no
+CoZ text is embedded in the HTML.
