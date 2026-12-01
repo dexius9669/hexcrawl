@@ -75,12 +75,13 @@ separate from rendering so they can be tested with forced dice.
   columns; an empty river result is a bug.
 - Single-face d6 ranges are written `[n, n]`, not `[n]`.
 - Encounter count is computed and shown **immediately** by "Определить
-  встречу" (a "Численность" step with source and dice faces); the step-2 field
-  remains for referee correction (marked; leaders and treasure use the
-  corrected value). Two outcomes: (1) the article states a number explicitly
-  (fixed, article dice, or an article range) → take it from the article;
-  (2) no explicit number → the threat table (p. 27), wilderness column, by the
-  article's wounds. Narrative-singular prose is NOT an explicit number:
+  встречу" (a "Численность" step with its source); the step-2 field remains for
+  referee correction (marked; leaders and treasure use the corrected value).
+  After a successful "Определить логово и добычу" the step-1 copy is removed, so
+  the log states the number once. Two outcomes: (1) the article states a
+  number explicitly (fixed, article dice, or an article range) → take it from
+  the article; (2) no explicit number → the threat table (p. 27), wilderness
+  column, by the article's wounds. Narrative-singular prose is NOT an explicit number:
   crocodile, gorgon, leshy, cyclops, anakim, baku, etc. use the
   threat table. Keep 1 only for explicit solitary clauses ("бродит один",
   "встречаются поодиночке", …); hydra 1, ghoul 1 outside lair / 20–120 in lair,
@@ -97,6 +98,11 @@ separate from rendering so they can be tested with forced dice.
   its source (article, range, table), never the faces.
 - Dwarves, trolls, faeries and elves use their own 2d6 party tables. An explicit
   oryx or wingless lindwurm result fixes that form; swamp 6 is always goblins.
+- Inline lairs take the population from the encounter and must not repeat the
+  "Броски населения и спутников" block or roll their own treasure check (dryad,
+  nymph, sphinx); the encounter's "Добыча" step is the single treasure source.
+  The "Логова" tab keeps the full roll log. Correcting the number does not
+  recompute dependent composition yet.
 - Imported AiF bestiary prices use the silver standard: AiF gold amounts are
   expressed in silver, AiF silver amounts in bronze. Creature hoards and their
   ledger entries use the same units. Keep the book’s Appendix IV cache as written.
