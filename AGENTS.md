@@ -40,8 +40,10 @@ Hardcoded JS data tables (names Russian, matching the 2.0 book):
   weights 1,2,3,4,5,6,5,4,3,2,1 of 36). Cell kinds: `one`, `pair` (d6 1–3/4–6),
   `d6` (stated ranges), `cond` (referee choice), `sub`
   (conditional replacement on d6 4–6).
-- `BESTIARY2` — per-article cards: wounds, attacks, morale, habits, number
-  rules (`num`), lair text, treasure basis (`tr`). `ENC2_ALIAS` maps cell names
+- `BESTIARY2` — per-article cards: wounds, attacks, morale, threat tier
+  (`wt`), number rules (`num`), lair text, treasure basis (`tr`). Rules prose
+  is not stored: the card shows generated facts only.
+  `ENC2_ALIAS` maps cell names
   to articles/variants. `THREAT2` — general threat table (p. 27) fallback.
   `RANGE2_DICE` — author's clean-dice map for article ranges; `d3_2`,
   `rollDiceExpr2`, `fmtRoll2` — dice helpers (d3 = ceil(d6/2)).
