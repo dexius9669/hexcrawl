@@ -233,15 +233,104 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         align-items: start;
         gap: 1rem;
     }
-    .map-layout { grid-template-columns: minmax(0, 1fr); }
+    .map-layout { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
     .roll-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
     .canvas-container {
-        overflow: auto;
+        position: relative;
+        height: clamp(420px, 70vh, 900px);
+        overflow: hidden;
         border: .25rem solid var(--rule);
-        background: var(--paper-soft);
+        background: #f4efe3;
     }
     canvas { display: block; cursor: pointer; }
-    .canvas-container canvas { margin-inline: auto; }
+    .canvas-container canvas {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        cursor: grab;
+        touch-action: none;
+    }
+    .canvas-container canvas.is-dragging { cursor: grabbing; }
+    .map-side { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+    .map-meta { margin-top: -.35rem; color: var(--muted); font-size: .9rem; }
+    .map-toolbar { gap: .45rem .75rem; }
+    .map-toolbar .tool-btn { padding: .3rem .6rem; }
+    .toolbar-sep {
+        width: 1px;
+        align-self: stretch;
+        min-height: 1.4rem;
+        background: var(--line);
+    }
+    .toolbar-break { flex-basis: 100%; height: 0; }
+    .zoom-label { min-width: 3.2em; text-align: center; color: var(--muted); }
+    .map-scale-hint { color: var(--muted); font-size: .85rem; }
+    #hexDetails { grid-template-columns: minmax(0, 1fr); }
+    .map-legend-panel { grid-column: 1 / -1; }
+    .map-legend { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+    .legend-icon {
+        width: 2rem;
+        height: 2rem;
+        flex: 0 0 2rem;
+        background: #f4efe3;
+        border: 1px solid #8d897d;
+        border-radius: 3px;
+    }
+    .map-objects .object-add {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .45rem .6rem;
+        align-items: center;
+    }
+    .map-objects .object-add select { max-width: 100%; }
+    .map-objects .precise { font-size: .78rem; color: var(--muted); }
+    .placement-note { min-height: 1.2em; margin: .55rem 0 0; color: var(--gold); font-size: .9rem; }
+    .obj-row {
+        display: flex;
+        gap: .5rem;
+        align-items: flex-start;
+        padding: .45rem 0;
+        border-bottom: 1px solid var(--line);
+        cursor: pointer;
+    }
+    .obj-row:last-child { border-bottom: 0; }
+    .obj-row.selected { background: rgba(250, 204, 142, .08); }
+    .obj-row .obj-main { flex: 1 1 auto; min-width: 0; }
+    .obj-row .obj-name { color: var(--ink); }
+    .obj-row .obj-pos { display: block; color: var(--muted); font-size: .82rem; }
+    .obj-dot {
+        flex: 0 0 .7rem;
+        width: .7rem;
+        height: .7rem;
+        margin-top: .35rem;
+        border: 1px solid var(--line-strong);
+        border-radius: 50%;
+    }
+    .obj-row .obj-del {
+        flex: 0 0 auto;
+        padding: .05rem .4rem;
+        border: 0;
+        color: var(--muted);
+        font-size: 1.1rem;
+        line-height: 1.2;
+    }
+    .object-editor {
+        display: grid;
+        gap: .45rem;
+        margin-top: .75rem;
+        padding-top: .75rem;
+        border-top: 1px solid var(--line);
+    }
+    .object-editor textarea {
+        width: 100%;
+        min-height: 3.5em;
+        padding: .3rem .4rem;
+        border: 1px solid var(--line-strong);
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        resize: vertical;
+    }
+    .object-editor .obj-meta { color: var(--muted); font-size: .85rem; }
     .panel, .enc-output, .step2-box {
         min-width: 0;
         padding: 1rem;
@@ -328,10 +417,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     @media (min-width: 761px) {
         .roll-result-panel { position: sticky; top: 1rem; }
     }
+    @media (max-width: 980px) {
+        .map-layout { grid-template-columns: minmax(0, 1fr); }
+        .canvas-container { height: min(68vh, 620px); }
+    }
     @media (max-width: 760px) {
         .roll-layout { grid-template-columns: minmax(0, 1fr); }
         .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .tab-btn { padding-inline: .35rem; }
+    }
+    @media (max-width: 480px) {
+        .map-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .legend-item { font-size: .82rem; align-items: flex-start; }
+        .legend-icon { flex: 0 0 1.5rem; width: 1.5rem; height: 1.5rem; }
     }
 </style>
 </head>
@@ -409,53 +507,72 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                 <option value="6" selected>Цивилизация (d6)</option>
             </select>
         </label>
-        <label>Ширина: <input type="number" id="mapWidth" min="10" max="50" value="15"></label>
-        <label>Высота: <input type="number" id="mapHeight" min="10" max="50" value="10"></label>
-        <button class="action" onclick="initMap()">Генерировать карту</button>
-        <span id="biomeDisplay"></span>
+        <label>Ширина: <input type="number" id="mapWidth" min="5" max="50" value="5"></label>
+        <label>Высота: <input type="number" id="mapHeight" min="5" max="50" value="5"></label>
+        <button class="action" onclick="initMap()">Сгенерировать карту</button>
     </div>
-    <div class="controls">
-        <label>Инструменты:</label>
+    <div class="controls map-meta">
+        <span id="biomeDisplay"></span>
+        <span class="map-scale-hint">1 гекс = 6 миль</span>
+    </div>
+    <div class="controls map-toolbar">
+        <label>Инструмент:</label>
+        <button class="tool-btn active" id="toolSelect">Выбор</button>
         <button class="tool-btn" id="toolRiver">Река</button>
         <button class="tool-btn" id="toolRoadMain">Дорога (осн.)</button>
         <button class="tool-btn" id="toolRoadMinor">Дорога (втор.)</button>
         <button class="tool-btn" id="toolErase">Стереть</button>
-        <button class="tool-btn btn-clear" id="toolClear">Очистить реки/дороги</button>
-        <button class="action" id="exportPng">Экспорт PNG</button>
-        <button class="action" id="exportMd">Экспорт MD</button>
+        <button class="tool-btn btn-clear" id="toolClear">Очистить линии</button>
+        <span class="toolbar-break" aria-hidden="true"></span>
+        <span class="toolbar-sep" aria-hidden="true"></span>
+        <button class="tool-btn" id="zoomOut" title="Уменьшить">−</button>
+        <span class="zoom-label" id="zoomLabel">100%</span>
+        <button class="tool-btn" id="zoomIn" title="Увеличить">+</button>
+        <button class="tool-btn" id="zoomFit">Вписать</button>
+        <label><input type="checkbox" id="detailToggle"> Детализация</label>
+        <label><input type="checkbox" id="snapToggle" checked> Привязка</label>
+        <span class="toolbar-sep" aria-hidden="true"></span>
+        <button class="action" id="exportPng">PNG</button>
+        <button class="action" id="exportMd">MD</button>
+        <button class="tool-btn" id="exportJson">JSON</button>
+        <button class="tool-btn" id="importJsonButton">Импорт</button>
+        <input type="file" id="importJson" accept=".json,application/json" style="display:none">
     </div>
     <div class="map-layout">
         <div class="canvas-container" role="region" tabindex="0" aria-label="Карта гексов">
             <canvas id="hexCanvas"></canvas>
         </div>
-        <div class="panel">
-            <h3>Информация о гексе</h3>
-            <div id="hexDetails" aria-live="polite">Нажмите на любой гекс, чтобы увидеть его содержимое.</div>
-        </div>
-        <div class="panel">
-            <h3>Условные обозначения</h3>
-            <div class="map-legend">
-                <div class="legend-item"><span class="lg" style="color:#c9a06a;">▲</span> Холмы (25–500 фт)</div>
-                <div class="legend-item"><span class="lg" style="color:#b07a3a;">▲</span> Горы (500–3000 фт)</div>
-                <div class="legend-item"><span class="lg" style="color:#8a5a26;">▲▲</span> Высокие горы (3000–5000 фт)</div>
-                <div class="legend-item"><span class="lg" style="color:#6a4526;">▲▲▲</span> Великие пики (5000+ фт)</div>
-                <div class="legend-item"><span class="lg" style="color:#3fa34d;">●</span> Леса</div>
-                <div class="legend-item"><span class="lg" style="color:#3fa34d;">●</span><span class="lg" style="color:#b07a3a;">▲</span> Возвышенность и леса</div>
-                <div class="legend-item"><span class="lg" style="color:#5aa0a0;">≈</span> Топкое болото</div>
-                <div class="legend-item"><span class="lg" style="color:#4aa3ff;">◉</span> Оазис / колодец (остров)</div>
-                <div class="legend-item"><span class="lg" style="color:#b07a3a;">∨</span> Глубокий каньон</div>
-                <div class="legend-item"><span class="lg">🏰</span> Замок</div>
-                <div class="legend-item"><span class="lg">🏯</span> Твердыня</div>
-                <div class="legend-item"><span class="lg">🧱</span> Стена</div>
-                <div class="legend-item"><span class="lg">🏙️</span> Город</div>
-                <div class="legend-item"><span class="lg">🏡</span> Деревня</div>
-                <div class="legend-item"><span class="lg">🛖</span> Хутора</div>
-                <div class="legend-item"><span class="lg">🌾</span> Фермы</div>
-                <div class="legend-item"><span class="lg" style="color:#4aa3ff;">━</span> Река</div>
-                <div class="legend-item"><span class="lg" style="color:#8b2f2f;">━</span> Дорога (основная)</div>
-                <div class="legend-item"><span class="lg" style="color:#000000;">╌</span> Дорога (второстепенная)</div>
+        <div class="map-side">
+            <div class="panel">
+                <h3>Гекс</h3>
+                <div id="hexDetails" aria-live="polite">Нажмите на любой гекс, чтобы увидеть его содержимое.</div>
             </div>
-            <div class="legend-note hint">Твердыня (Keep) — короткая башня или укрепление, где размещаются городская милиция, арсенал и тюрьма. Замок (Castle) — замок со свитой.<br>Дороги идут от поселений с населением от 500 человек и от торгово-промышленных мест. У рек есть исток и устье.</div>
+            <div class="panel map-objects">
+                <h3>Объекты</h3>
+                <div class="object-add">
+                    <select id="objectType" aria-label="Тип объекта">
+                        <option value="lair">Логово</option>
+                        <option value="ruin">Руины</option>
+                        <option value="cave">Пещера</option>
+                        <option value="camp">Лагерь</option>
+                        <option value="well">Колодец / оазис</option>
+                        <option value="landmark">Приметное место</option>
+                        <option value="note">Заметка</option>
+                        <option value="settlement">Поселение</option>
+                    </select>
+                    <button class="tool-btn" id="addObjectButton">Добавить</button>
+                    <button class="tool-btn" id="placeBookButton">По книге</button>
+                    <label class="precise"><input type="checkbox" id="placePrecise"> d12, ½ мили</label>
+                </div>
+                <div id="placementNote" class="placement-note"></div>
+                <div id="objectList"></div>
+                <div id="objectEditor"></div>
+            </div>
+        </div>
+        <div class="panel map-legend-panel">
+            <h3>Условные обозначения</h3>
+            <div class="map-legend" id="mapLegend"></div>
+            <div class="legend-note hint">Твердыня (Keep) — короткая башня или укрепление, где размещаются городская милиция, арсенал и тюрьма. Замок (Castle) — замок со свитой.<br>Дороги идут от поселений с населением от 500 человек и от торгово-промышленных мест. У рек есть исток и устье.<br>Масштаб: 1 гекс = 6 миль; 1d6 миль от края, 6 — противоположный край.</div>
         </div>
     </div>
 </section>
@@ -774,16 +891,117 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 const canvas = document.getElementById('hexCanvas');
 const ctx = canvas.getContext('2d');
 const HEX = 34;
-let hexes = [];
-const baseCanvas = document.createElement('canvas');
-const DRAW_STYLES = {
-    river: { color: '#4aa3ff', width: 3, dash: [] },
-    roadMain: { color: '#8b2f2f', width: 5, dash: [] },
-    roadMinor: { color: '#000000', width: 2, dash: [6, 4] }
+const MAP_MILES = 6;
+const MAP_STATE_KEY = 'dadMapStateV2';
+const MAP_DIRECTIONS = ['Север', 'Северо-Восток', 'Юго-Восток', 'Юг', 'Юго-Запад', 'Северо-Запад'];
+const MAP_DIR_VECTORS = [
+    { x: 0, y: -1 },
+    { x: 0.5, y: -Math.sqrt(3) / 2 },
+    { x: 0.5, y: Math.sqrt(3) / 2 },
+    { x: 0, y: 1 },
+    { x: -0.5, y: Math.sqrt(3) / 2 },
+    { x: -0.5, y: -Math.sqrt(3) / 2 }
+];
+const IN_RADIUS = HEX * Math.sqrt(3) / 2;
+const MILES_PER_PX = (MAP_MILES / 2) / IN_RADIUS;
+const PX_PER_MILE = IN_RADIUS / (MAP_MILES / 2);
+const SUBHEX_R = HEX / 3;
+const SUBHEX_RING = HEX / Math.sqrt(3);
+
+const MAP_PALETTE = {
+    paper: '#f4efe3',
+    ink: '#2c2a25',
+    inkSoft: '#6d6558',
+    grid: '#8d897d',
+    open: '#f1ebd9',
+    woods: '#d7e3cc',
+    hills: '#ead9bd',
+    mountains: '#ddd2c4',
+    highMountains: '#cfc3b8',
+    peaks: '#f6f2e9',
+    swamp: '#cfe0dc',
+    desert: '#efe2c8',
+    arctic: '#e8eef0',
+    canyon: '#d9c5ae',
+    water: '#d8e6ea',
+    waterDeep: '#c9dde3',
+    accentGold: '#b99a5f',
+    accentBrick: '#a66a5a',
+    accentBlue: '#6f8f9d',
+    accentStone: '#8a7a66',
+    paperGlass: 'rgba(244,239,227,.86)'
 };
-let drawTool = null;
+
+const MAP_OBJECT_TYPES = {
+    settlement: { label: 'Поселение', color: MAP_PALETTE.accentGold },
+    lair: { label: 'Логово', color: MAP_PALETTE.accentBrick },
+    ruin: { label: 'Руины', color: MAP_PALETTE.accentStone },
+    cave: { label: 'Пещера', color: MAP_PALETTE.inkSoft },
+    camp: { label: 'Лагерь', color: MAP_PALETTE.accentBrick },
+    well: { label: 'Колодец / оазис', color: MAP_PALETTE.accentBlue },
+    landmark: { label: 'Приметное место', color: MAP_PALETTE.accentStone },
+    note: { label: 'Заметка', color: MAP_PALETTE.accentGold }
+};
+
+const SETTLEMENT_TYPE_LABELS = {
+    farm: 'Фермы',
+    hamlet: 'Хутора',
+    village: 'Деревня',
+    city: 'Город',
+    cityLarge: 'Большой город'
+};
+
+const DRAW_STYLES = {
+    river: { color: '#6f8f9d', width: 2.2, dash: [] },
+    roadMain: { color: '#7a5b45', width: 2.8, dash: [] },
+    roadMinor: { color: '#5b5148', width: 1.5, dash: [5, 4] }
+};
+
+const LEGEND_ITEMS = [
+    { key: 'hills', label: 'Холмы (25–500 фт)' },
+    { key: 'mountains', label: 'Горы (500–3000 фт)' },
+    { key: 'highMountains', label: 'Высокие горы (3000–5000 фт)' },
+    { key: 'peaks', label: 'Великие пики (5000+ фт)' },
+    { key: 'woods', label: 'Леса' },
+    { key: 'elevatedWoods', label: 'Возвышенность и леса' },
+    { key: 'swamp', label: 'Топкое болото' },
+    { key: 'oasis', label: 'Оазис / колодец' },
+    { key: 'canyon', label: 'Глубокий каньон' },
+    { key: 'ocean', label: 'Океан / вода' },
+    { key: 'castle', label: 'Замок' },
+    { key: 'keep', label: 'Твердыня' },
+    { key: 'wall', label: 'Стена' },
+    { key: 'city', label: 'Город' },
+    { key: 'village', label: 'Деревня' },
+    { key: 'hamlet', label: 'Хутора' },
+    { key: 'farm', label: 'Фермы' },
+    { key: 'lair', label: 'Логово' },
+    { key: 'ruin', label: 'Руины' },
+    { key: 'cave', label: 'Пещера' },
+    { key: 'camp', label: 'Лагерь' },
+    { key: 'well', label: 'Колодец' },
+    { key: 'landmark', label: 'Приметное место' },
+    { key: 'note', label: 'Заметка' },
+    { key: 'river', label: 'Река' },
+    { key: 'roadMain', label: 'Дорога (основная)' },
+    { key: 'roadMinor', label: 'Дорога (второстепенная)' }
+];
+
+let hexes = [];
 let mapFeatures = [];
+let mapMeta = { biome: 4, ocean: false, width: 5, height: 5, density: 6 };
+let view = { zoom: 1, panX: 0, panY: 0, dpr: 1, cssW: 0, cssH: 0, initialized: false };
+let drawTool = null;
 let drawing = null;
+let selectedHex = null;
+let selectedObject = null;
+let dragState = null;
+let panState = null;
+let objectSeq = 1;
+let saveTimer = null;
+let placementNote = '';
+let detailMode = false;
+let snapSubhex = true;
 
 function fmtNum(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 
@@ -800,6 +1018,40 @@ function biomeLabel(biome, ocean) {
 function roll(n) { return Math.floor(Math.random() * n) + 1; }
 function rollSum(d, n) { let s = 0; for (let i = 0; i < d; i++) s += roll(n); return s; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+}
+
+function hexNoise(col, row, i) {
+    const n = Math.sin((col + 1) * 127.1 + (row + 1) * 311.7 + (i + 1) * 74.7) * 43758.5453;
+    return n - Math.floor(n);
+}
+
+function settlementTypeLabel(s) {
+    return SETTLEMENT_TYPE_LABELS[s && s.type] || 'Поселение';
+}
+
+function fortLabel(fort) {
+    if (fort === 'castle') return 'замок';
+    if (fort === 'keep') return 'твердыня';
+    if (fort === 'wall') return 'стена';
+    return '';
+}
+
+function objectTypeLabel(o) {
+    if (o.kind === 'settlement') return settlementTypeLabel(o);
+    return MAP_OBJECT_TYPES[o.kind] ? MAP_OBJECT_TYPES[o.kind].label : 'Объект';
+}
+
+function fmtMiles(m) {
+    const v = Math.round(m * 10) / 10;
+    const txt = Number.isInteger(v) ? String(v) : v.toFixed(1).replace('.', ',');
+    const unit = v === 1 ? 'миля' : (v > 0 && v < 5 ? 'мили' : 'миль');
+    return txt + ' ' + unit;
+}
 
 // Уровень заселения: дикость — d2, фронтир — d4, цивилизация — d6.
 function settleDieFor(which) {
@@ -825,32 +1077,53 @@ function createHexPath(x, y, size) {
     return path;
 }
 
-const ELEVATION_COLORS = { 1: '#c9a06a', 2: '#b07a3a', 3: '#8a5a26', 4: '#6a4526' };
+function centerOf(col, row) {
+    const hexH = Math.sqrt(3) * HEX;
+    return { x: HEX * 1.5 * col + HEX, y: HEX * Math.sqrt(3) * (row + 0.5 * (col & 1)) + hexH / 2 };
+}
+
+function terrainFill(t) {
+    if (t.ocean && t.water !== 'Остров') return MAP_PALETTE.waterDeep;
+    if (t.isSwamp) return MAP_PALETTE.swamp;
+    if (t.isElevated) {
+        const tiers = [MAP_PALETTE.hills, MAP_PALETTE.mountains, MAP_PALETTE.highMountains, MAP_PALETTE.peaks];
+        return tiers[clamp((t.elevTier || 1) - 1, 0, 3)];
+    }
+    if (t.isWooded) return MAP_PALETTE.woods;
+    if (t.name === 'Глубокий каньон') return MAP_PALETTE.canyon;
+    if (t.biome === 1) return MAP_PALETTE.desert;
+    if (t.biome === 6) return MAP_PALETTE.arctic;
+    return MAP_PALETTE.open;
+}
 
 function genTerrain(biome, ocean, log) {
     const t = roll(10);
     if (log) log.push({ d: 10, v: t, k: 'terrain' });
-    const r = { name: '', color: '#3a4048', kind: 'open', isWooded: false, isElevated: false, isSwamp: false, isOpen: true, water: '', elevation: '', elevTier: 0, icon: '', iconColor: '', icon2: '', icon2Color: '', iconStroke: false, icon2Stroke: false };
+    const r = {
+        name: '', color: MAP_PALETTE.open, kind: 'open', isWooded: false, isElevated: false,
+        isSwamp: false, isOpen: true, water: '', elevation: '', elevTier: 0,
+        biome: biome, ocean: !!ocean
+    };
 
     if (biome === 1) {
-        if (t <= 2) { r.name = 'Холмы'; r.color = '#8a6a48'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
-        else if (t <= 6) { r.name = 'Холмы и каньоны'; r.color = '#7d5f3f'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
-        else if (t <= 8) { r.name = 'Открытая местность'; r.color = '#9a8a5a'; r.kind = 'open'; }
-        else { r.name = 'Глубокий каньон'; r.color = '#5a3a24'; r.kind = 'open'; r.isOpen = false; }
+        if (t <= 2) { r.name = 'Холмы'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
+        else if (t <= 6) { r.name = 'Холмы и каньоны'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
+        else if (t <= 8) { r.name = 'Открытая местность'; r.kind = 'open'; }
+        else { r.name = 'Глубокий каньон'; r.kind = 'open'; r.isOpen = false; }
         const w = roll(10); if (log) log.push({ d: 10, v: w, k: 'water' });
         r.water = ocean ? (w === 1 ? 'Остров' : 'Открытая вода') : (w === 1 ? 'Колодец или оазис' : 'Нет источника воды');
     } else if (biome === 6) {
-        if (t <= 2) { r.name = 'Возвышенность'; r.color = '#5a5f68'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
-        else if (t <= 6) { r.name = 'Возвышенность и озёра/ледники'; r.color = '#3d5a68'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
-        else if (t === 7) { r.name = 'Открытая местность'; r.color = '#3a4048'; r.kind = 'open'; }
-        else if (t === 8) { r.name = 'Открытая местность с озёрами'; r.color = '#2f4a58'; r.kind = 'open'; }
-        else { r.name = 'Топкое болото'; r.color = '#3d4a52'; r.kind = 'swamp'; r.isSwamp = true; r.isOpen = false; }
+        if (t <= 2) { r.name = 'Возвышенность'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
+        else if (t <= 6) { r.name = 'Возвышенность и озёра/ледники'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
+        else if (t === 7) { r.name = 'Открытая местность'; r.kind = 'open'; }
+        else if (t === 8) { r.name = 'Открытая местность с озёрами'; r.kind = 'open'; }
+        else { r.name = 'Топкое болото'; r.kind = 'swamp'; r.isSwamp = true; r.isOpen = false; }
     } else {
-        if (t <= 2) { r.name = 'Леса'; r.color = '#2f6b33'; r.kind = 'wooded'; r.isWooded = true; r.isOpen = false; }
-        else if (t <= 4) { r.name = 'Возвышенность'; r.color = '#5a4a3a'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
-        else if (t <= 6) { r.name = 'Возвышенность и леса'; r.color = '#43562e'; r.kind = 'elevatedWooded'; r.isElevated = true; r.isWooded = true; r.isOpen = false; }
-        else if (t <= 9) { r.name = 'Открытая местность (мало деревьев/холмов)'; r.color = '#4f6324'; r.kind = 'open'; }
-        else { r.name = 'Топкое болото'; r.color = '#24413f'; r.kind = 'swamp'; r.isSwamp = true; r.isOpen = false; }
+        if (t <= 2) { r.name = 'Леса'; r.kind = 'wooded'; r.isWooded = true; r.isOpen = false; }
+        else if (t <= 4) { r.name = 'Возвышенность'; r.kind = 'elevated'; r.isElevated = true; r.isOpen = false; }
+        else if (t <= 6) { r.name = 'Возвышенность и леса'; r.kind = 'elevatedWooded'; r.isElevated = true; r.isWooded = true; r.isOpen = false; }
+        else if (t <= 9) { r.name = 'Открытая местность (мало деревьев/холмов)'; r.kind = 'open'; }
+        else { r.name = 'Топкое болото'; r.kind = 'swamp'; r.isSwamp = true; r.isOpen = false; }
     }
 
     if (r.isElevated && biome !== 1) {
@@ -862,35 +1135,8 @@ function genTerrain(biome, ocean, log) {
         else { r.elevation = 'Великие пики (5000+ футов)'; r.elevTier = 4; }
     }
 
-    if (r.isElevated) r.color = ELEVATION_COLORS[r.elevTier || 1];
-
-    assignGlyphs(r);
-
-    if (ocean && r.water !== 'Остров') {
-        r.color = '#1b5e9e';
-        r.icon = ''; r.iconColor = ''; r.icon2 = ''; r.icon2Color = ''; r.iconStroke = false; r.icon2Stroke = false;
-    }
-
+    r.color = terrainFill(r);
     return r;
-}
-
-function assignGlyphs(r) {
-    r.icon = ''; r.iconColor = ''; r.icon2 = ''; r.icon2Color = ''; r.iconStroke = false; r.icon2Stroke = false;
-    if (r.isElevated) {
-        const tier = r.elevTier || 1;
-        if (tier === 1) { r.icon = '▲'; r.iconColor = '#c9a06a'; }
-        else if (tier === 2) { r.icon = '▲'; r.iconColor = '#b07a3a'; }
-        else if (tier === 3) { r.icon = '▲▲'; r.iconColor = '#8a5a26'; }
-        else { r.icon = '▲▲▲'; r.iconColor = '#6a4526'; }
-        r.iconStroke = true;
-    }
-    if (r.isWooded) {
-        if (r.icon) { r.icon2 = r.icon; r.icon2Color = r.iconColor; r.icon2Stroke = r.iconStroke; }
-        r.icon = '●'; r.iconColor = '#3fa34d'; r.iconStroke = 'outline';
-    }
-    if (r.isSwamp) { r.icon = '≈'; r.iconColor = '#5aa0a0'; r.icon2 = ''; r.icon2Color = ''; r.iconStroke = false; r.icon2Stroke = false; }
-    if (r.water === 'Колодец или оазис' || r.water === 'Остров') { r.icon = '◉'; r.iconColor = '#4aa3ff'; r.icon2 = ''; r.icon2Color = ''; r.iconStroke = false; r.icon2Stroke = false; }
-    if (r.name === 'Глубокий каньон') { r.icon = '∨'; r.iconColor = '#b07a3a'; r.icon2 = ''; r.icon2Color = ''; r.iconStroke = false; r.icon2Stroke = false; }
 }
 
 function isPopulated(biome, terrain, log) {
@@ -933,13 +1179,6 @@ function plural(n, forms) {
     return forms[2];
 }
 
-function fortIcon(base, fort) {
-    if (fort === 'castle') return '🏰';
-    if (fort === 'keep') return '🏯';
-    if (fort === 'wall') return '🧱';
-    return base;
-}
-
 function generateSettlement(log, die) {
     die = die || 6;
     const r = clamp(roll(die), 1, 6);
@@ -950,14 +1189,14 @@ function generateSettlement(log, die) {
             const b = roll(6); if (log) log.push({ d: 6, v: b, k: 'blockhouse' });
             let block = '';
             if (b <= 2) { const bl = roll(3); block = 'Есть ' + bl + ' ' + plural(bl, ['запертый блокгауз', 'запертых блокгауза', 'запертых блокгаузов']) + ' с припасами.'; }
-            return { icon: '🌾', fort: 'none', pop: n + ' ' + plural(n, ['разрозненная изолированная ферма', 'разрозненные изолированные фермы', 'разрозненных изолированных ферм']) + ' (по 1–20 чел.)', detail: block, name: null, castleNames: [] };
+            return { type: 'farm', fort: 'none', pop: n + ' ' + plural(n, ['разрозненная изолированная ферма', 'разрозненные изолированные фермы', 'разрозненных изолированных ферм']) + ' (по 1–20 чел.)', detail: block, name: null, castleNames: [] };
         }
         case 2: { // 4–40 открытых хуторов
             const n = subRoll(4, 10, 1, log, 'открытые хутора');
             const c = roll(6); if (log) log.push({ d: 6, v: c, k: 'castle' });
             const castleTxt = c <= 3 ? 'Замок «' + genName() + '» со свитой.' : '';
             const fort = c <= 3 ? 'castle' : 'none';
-            return { icon: fortIcon('🛖', fort), fort: fort, pop: n + ' ' + plural(n, ['открытый хутор', 'открытых хутора', 'открытых хуторов']) + ' (по 10–100 чел.)', detail: castleTxt, name: null, castleNames: [] };
+            return { type: 'hamlet', fort: fort, pop: n + ' ' + plural(n, ['открытый хутор', 'открытых хутора', 'открытых хуторов']) + ' (по 10–100 чел.)', detail: castleTxt, name: null, castleNames: [] };
         }
         case 3:
         case 4: { // 2–10 деревень
@@ -969,7 +1208,7 @@ function generateSettlement(log, die) {
             const parts = ['Оборона: ' + def];
             if (castleTxt) parts.push(castleTxt);
             const fort = c <= 2 ? 'castle' : ((d <= 4 || (d >= 9 && d <= 10)) ? 'keep' : (d <= 8 ? 'wall' : 'none'));
-            return { icon: fortIcon('🏡', fort), fort: fort, pop: n + ' ' + plural(n, ['деревня', 'деревни', 'деревень']) + ' (по 100–1000 чел.)', detail: parts.join('. ') + '.', name: null, castleNames: [] };
+            return { type: 'village', fort: fort, pop: n + ' ' + plural(n, ['деревня', 'деревни', 'деревень']) + ' (по 100–1000 чел.)', detail: parts.join('. ') + '.', name: null, castleNames: [] };
         }
         case 5: { // Огороженный город 1 000 – 10 000
             const population = 1000 + 1000 * (roll(10) - 1);
@@ -984,7 +1223,7 @@ function generateSettlement(log, die) {
             if (castleTxt) parts.push(castleTxt);
             const fort = c4 === 1 ? 'castle' : (d <= 4 ? 'keep' : (d <= 10 ? 'wall' : 'none'));
             const name = genName();
-            return { icon: fortIcon('🏘️', fort), fort: fort, pop: 'Огороженный город «' + name + '» (' + fmtNum(population) + ' чел.)', detail: parts.join('. ') + '.', name: name, castleNames: [] };
+            return { type: 'city', fort: fort, pop: 'Огороженный город «' + name + '» (' + fmtNum(population) + ' чел.)', detail: parts.join('. ') + '.', name: name, castleNames: [] };
         }
         default: { // Огороженный город 10 000 – 20 000
             const population = 10000 + 1000 * (roll(11) - 1);
@@ -1001,74 +1240,756 @@ function generateSettlement(log, die) {
             else { const n = subRoll(2, 4, 10, log, 'фермы'); mix = n + ' ' + plural(n, ['разрозненная ферма', 'разрозненные фермы', 'разрозненных ферм']); }
             const fort = (c <= 3) ? 'castle' : (k !== 7 ? 'keep' : 'none');
             const name = genName();
-            return { icon: fortIcon('🏙️', fort), fort: fort, pop: 'Огороженный город «' + name + '» (' + fmtNum(population) + ' чел.)', detail: 'Твердыня (Keep): ' + keep + '. Замки: ' + castleTxt + '. Окружение: ' + mix + '.', name: name, castleNames: [] };
+            return { type: 'cityLarge', fort: fort, pop: 'Огороженный город «' + name + '» (' + fmtNum(population) + ' чел.)', detail: 'Твердыня (Keep): ' + keep + '. Замки: ' + castleTxt + '. Окружение: ' + mix + '.', name: name, castleNames: [] };
         }
     }
 }
 
-function centerOf(col, row) {
-    const hexH = Math.sqrt(3) * HEX;
-    return { x: HEX * 1.5 * col + HEX, y: HEX * Math.sqrt(3) * (row + 0.5 * (col & 1)) + hexH / 2 };
+function newObjectId() {
+    return 'o' + (objectSeq++);
 }
 
-function drawGlyph(c, ch, color, mode, x, y) {
-    if (mode === 'outline') {
-        c.fillStyle = color; c.fillText(ch, x, y);
-        c.strokeStyle = '#1f242c'; c.lineWidth = 1; c.strokeText(ch, x, y);
-    } else if (mode) {
-        c.strokeStyle = '#1f242c'; c.lineWidth = 1; c.strokeText(ch, x, y);
-    } else {
-        c.fillStyle = color; c.fillText(ch, x, y);
+function makeSettlementObject(s, h, edge, miles, point) {
+    const o = {
+        id: newObjectId(), kind: 'settlement', type: s.type, fort: s.fort,
+        pop: s.pop, detail: s.detail, name: s.name, castleNames: s.castleNames || [],
+        note: '', u: 0, v: 0, edge: edge, miles: miles, manual: false
+    };
+    setObjectLocal(h, o, point.x, point.y);
+    return o;
+}
+
+function objectPoint(h, o) {
+    return { x: h.x + o.u * HEX, y: h.y + o.v * HEX };
+}
+
+function setObjectLocal(h, o, x, y) {
+    o.u = (x - h.x) / HEX;
+    o.v = (y - h.y) / HEX;
+}
+
+function pointInHex(h, x, y) {
+    const dx = Math.abs(x - h.x), dy = Math.abs(y - h.y);
+    return dx <= HEX && dy <= IN_RADIUS && dx / HEX + dy / (HEX * Math.sqrt(3)) <= 1;
+}
+
+function findHexAt(x, y) {
+    for (let i = 0; i < hexes.length; i++) {
+        const h = hexes[i];
+        if (Math.abs(x - h.x) > HEX || Math.abs(y - h.y) > IN_RADIUS) continue;
+        if (pointInHex(h, x, y)) return h;
     }
+    return null;
 }
 
-function drawTerrainLayer(c, scale) {
-    c.clearRect(0, 0, c.canvas.width, c.canvas.height);
-    c.save();
-    c.scale(scale, scale);
-    hexes.forEach(function (h) {
-        c.fillStyle = h.terrain.color;
-        c.fill(h.path);
-        c.strokeStyle = '#3a3f48';
-        c.lineWidth = 1;
-        c.stroke(h.path);
+function clampToHex(h, x, y) {
+    const dx = x - h.x, dy = y - h.y;
+    const k = Math.max(
+        Math.abs(dx) / HEX,
+        Math.abs(dy) / IN_RADIUS,
+        Math.abs(dx) / HEX + Math.abs(dy) / (HEX * Math.sqrt(3))
+    );
+    if (k <= 0.96) return { x: x, y: y };
+    return { x: h.x + dx * 0.96 / k, y: h.y + dy * 0.96 / k };
+}
 
-        const t = h.terrain;
-        if (t.icon) {
-            c.font = "14px 'Segoe UI', Arial, sans-serif";
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            if (t.icon2) {
-                drawGlyph(c, t.icon2, t.icon2Color, t.icon2Stroke, h.x, h.y + 8);
-                drawGlyph(c, t.icon, t.iconColor, t.iconStroke, h.x, h.y - 8);
-            } else {
-                drawGlyph(c, t.icon, t.iconColor, t.iconStroke, h.x, h.y);
-            }
-        }
-        if (h.settlement) {
-            c.font = "20px 'Segoe UI', Arial, sans-serif";
-            c.textAlign = 'center';
-            c.textBaseline = 'middle';
-            c.fillText(h.settlement.icon, h.x, h.y + (t.icon ? 15 : 0));
-        }
-        c.font = "9px 'Segoe UI', Arial, sans-serif";
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillStyle = '#8a93a3';
-        c.fillText(h.num, h.x, h.y + HEX * 0.62);
+function subhexCenters(h) {
+    const out = [{ x: h.x, y: h.y, dir: -1 }];
+    for (let i = 0; i < 6; i++) {
+        out.push({ x: h.x + SUBHEX_RING * MAP_DIR_VECTORS[i].x, y: h.y + SUBHEX_RING * MAP_DIR_VECTORS[i].y, dir: i });
+    }
+    return out;
+}
+
+function nearestSubhex(h, x, y) {
+    const centers = subhexCenters(h);
+    let best = centers[0], bestD = Infinity;
+    centers.forEach(function (c) {
+        const d = (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y);
+        if (d < bestD) { bestD = d; best = c; }
     });
+    return { x: best.x, y: best.y, index: best.dir + 2 };
+}
+
+function nearestEdge(h, x, y) {
+    const dx = x - h.x, dy = y - h.y;
+    let best = 0, bestProj = -Infinity;
+    for (let i = 0; i < 6; i++) {
+        const d = MAP_DIR_VECTORS[i];
+        const proj = dx * d.x + dy * d.y;
+        if (proj > bestProj) { bestProj = proj; best = i; }
+    }
+    const miles = clamp((IN_RADIUS - bestProj) * MILES_PER_PX, 0, MAP_MILES);
+    return { edge: best, miles: miles };
+}
+
+function bookPoint(h, edge, miles) {
+    const d = MAP_DIR_VECTORS[edge];
+    const edgeX = h.x + d.x * IN_RADIUS;
+    const edgeY = h.y + d.y * IN_RADIUS;
+    return {
+        x: edgeX - d.x * miles * PX_PER_MILE,
+        y: edgeY - d.y * miles * PX_PER_MILE
+    };
+}
+
+function objectPositionText(h, o) {
+    const p = objectPoint(h, o);
+    const centerMiles = Math.hypot(p.x - h.x, p.y - h.y) * MILES_PER_PX;
+    const sub = nearestSubhex(h, p.x, p.y).index;
+    let edgeTxt;
+    if (o.edge != null && o.miles != null) {
+        edgeTxt = MAP_DIRECTIONS[o.edge] + ', ' + fmtMiles(o.miles) + ' от края';
+    } else {
+        const ne = nearestEdge(h, p.x, p.y);
+        edgeTxt = 'ближайший край ' + MAP_DIRECTIONS[ne.edge] + ', ' + fmtMiles(ne.miles);
+    }
+    return fmtMiles(centerMiles) + ' от центра; ' + edgeTxt + '; субгекс ' + sub;
+}
+
+function mapBounds() {
+    return {
+        w: (mapMeta.width * 1.5 + 0.5) * HEX,
+        h: mapMeta.height * Math.sqrt(3) * HEX + Math.sqrt(3) * HEX / 2
+    };
+}
+
+function resizeCanvas() {
+    const container = canvas.parentElement;
+    const rect = container.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) {
+        view.cssW = 0;
+        view.cssH = 0;
+        return false;
+    }
+    const oldW = view.cssW;
+    const oldH = view.cssH;
+    const dpr = window.devicePixelRatio || 1;
+    const pw = Math.round(rect.width * dpr);
+    const ph = Math.round(rect.height * dpr);
+    if (canvas.width !== pw) canvas.width = pw;
+    if (canvas.height !== ph) canvas.height = ph;
+    canvas.style.width = rect.width + 'px';
+    canvas.style.height = rect.height + 'px';
+    view.dpr = dpr;
+    view.cssW = rect.width;
+    view.cssH = rect.height;
+    if (oldW > 0 && oldH > 0) {
+        view.panX += (view.cssW - oldW) / 2;
+        view.panY += (view.cssH - oldH) / 2;
+    }
+    return true;
+}
+
+function fitMapView() {
+    if (!view.cssW || !view.cssH) return;
+    const b = mapBounds();
+    const pad = 28;
+    const z = Math.min((view.cssW - pad * 2) / b.w, (view.cssH - pad * 2) / b.h);
+    view.zoom = clamp(z, 0.2, 6);
+    view.panX = (view.cssW - b.w * view.zoom) / 2;
+    view.panY = (view.cssH - b.h * view.zoom) / 2;
+    view.initialized = true;
+    updateZoomLabel();
+}
+
+function updateZoomLabel() {
+    const el = document.getElementById('zoomLabel');
+    if (el) el.textContent = Math.round(view.zoom * 100) + '%';
+}
+
+function mapPointFromEvent(e) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    return { x: (sx - view.panX) / view.zoom, y: (sy - view.panY) / view.zoom, sx: sx, sy: sy };
+}
+
+function visibleMapRect() {
+    const x0 = -view.panX / view.zoom;
+    const y0 = -view.panY / view.zoom;
+    const x1 = (view.cssW - view.panX) / view.zoom;
+    const y1 = (view.cssH - view.panY) / view.zoom;
+    return { x0: x0 - HEX * 2, y0: y0 - HEX * 2, x1: x1 + HEX * 2, y1: y1 + HEX * 2 };
+}
+
+function hexInRect(h, r) {
+    return h.x + HEX >= r.x0 && h.x - HEX <= r.x1 && h.y + IN_RADIUS >= r.y0 && h.y - IN_RADIUS <= r.y1;
+}
+
+function objectRadius(o) {
+    return o.kind === 'settlement' ? HEX * 0.36 : HEX * 0.25;
+}
+
+/* ================= MAP SYMBOLS ================= */
+
+function drawTree(c, x, y, s, kind, seed, lw) {
+    c.save();
+    c.translate(x, y);
+    c.rotate((seed - 0.5) * 0.16);
+    c.strokeStyle = MAP_PALETTE.ink;
+    c.fillStyle = MAP_PALETTE.woods;
+    c.lineWidth = Math.max(0.45, 0.8 * lw);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(0, s * 0.55);
+    c.lineTo(0, s * 0.05);
+    c.stroke();
+    if (kind === 'pine') {
+        for (let i = 0; i < 3; i++) {
+            const yy = -s * 0.55 + i * s * 0.22;
+            const w = s * (0.26 + i * 0.07);
+            c.beginPath();
+            c.moveTo(-w, yy + s * 0.18);
+            c.lineTo(0, yy);
+            c.lineTo(w, yy + s * 0.18);
+            c.stroke();
+        }
+    } else {
+        for (let i = 0; i < 3; i++) {
+            const ox = i === 0 ? -s * 0.13 : (i === 1 ? s * 0.13 : 0);
+            const oy = i === 2 ? -s * 0.36 : -s * 0.2;
+            const r = i === 2 ? s * 0.25 : s * 0.22;
+            c.beginPath();
+            c.arc(ox, oy, r, 0, Math.PI * 2);
+            c.fill();
+            c.stroke();
+        }
+    }
     c.restore();
 }
 
-function drawFeaturesLayer(c, scale, features) {
+function drawHillGlyph(c, x, y, s, seed, lw) {
     c.save();
-    c.scale(scale, scale);
+    c.strokeStyle = MAP_PALETTE.ink;
+    c.lineWidth = Math.max(0.45, 0.9 * lw);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(x - s * 0.5, y + s * 0.2);
+    c.quadraticCurveTo(x - s * 0.2, y - s * 0.35, x, y - s * 0.05);
+    c.quadraticCurveTo(x + s * 0.2, y - s * 0.35, x + s * 0.5, y + s * 0.2);
+    c.stroke();
+    for (let i = 0; i < 3; i++) {
+        const hx = x - s * 0.18 + i * s * 0.18;
+        c.beginPath();
+        c.moveTo(hx, y + s * 0.17);
+        c.lineTo(hx + s * 0.08, y + s * 0.02);
+        c.stroke();
+    }
+    c.restore();
+}
+
+function drawPeakGlyph(c, x, y, s, tier, seed, lw) {
+    const fill = tier >= 3 ? MAP_PALETTE.peaks : MAP_PALETTE.mountains;
+    c.save();
+    c.strokeStyle = MAP_PALETTE.ink;
+    c.fillStyle = fill;
+    c.lineWidth = Math.max(0.45, 0.9 * lw);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(x - s * 0.5, y + s * 0.35);
+    c.lineTo(x, y - s * 0.55);
+    c.lineTo(x + s * 0.5, y + s * 0.35);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(x, y - s * 0.55);
+    c.lineTo(x - s * 0.08, y + s * 0.35);
+    c.stroke();
+    if (tier >= 3) {
+        c.beginPath();
+        c.moveTo(x - s * 0.13, y - s * 0.27);
+        c.lineTo(x, y - s * 0.55);
+        c.lineTo(x + s * 0.13, y - s * 0.27);
+        c.stroke();
+    }
+    for (let i = 0; i < 2; i++) {
+        c.beginPath();
+        c.moveTo(x + s * 0.08 + i * s * 0.1, y + s * 0.05);
+        c.lineTo(x + s * 0.16 + i * s * 0.1, y + s * 0.22);
+        c.stroke();
+    }
+    c.restore();
+}
+
+function drawSwampGlyph(c, x, y, s, seed, lw) {
+    c.save();
+    c.strokeStyle = MAP_PALETTE.inkSoft;
+    c.lineWidth = Math.max(0.45, 0.9 * lw);
+    c.lineCap = 'round';
+    for (let row = 0; row < 3; row++) {
+        const yy = y - s * 0.18 + row * s * 0.2;
+        c.beginPath();
+        for (let i = 0; i <= 4; i++) {
+            const xx = x - s * 0.42 + i * s * 0.21;
+            const dy = (i % 2 === 0 ? -1 : 1) * s * 0.045;
+            if (i === 0) c.moveTo(xx, yy + dy);
+            else c.lineTo(xx, yy + dy);
+        }
+        c.stroke();
+    }
+    for (let i = 0; i < 3; i++) {
+        const xx = x - s * 0.25 + i * s * 0.25;
+        c.beginPath();
+        c.moveTo(xx, y + s * 0.28);
+        c.lineTo(xx, y - s * 0.1);
+        c.moveTo(xx, y - s * 0.1);
+        c.lineTo(xx - s * 0.06, y - s * 0.2);
+        c.moveTo(xx, y - s * 0.1);
+        c.lineTo(xx + s * 0.06, y - s * 0.2);
+        c.stroke();
+    }
+    c.restore();
+}
+
+function drawCanyonGlyph(c, x, y, s, seed, lw) {
+    c.save();
+    c.strokeStyle = MAP_PALETTE.ink;
+    c.lineWidth = Math.max(0.45, 0.9 * lw);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(x - s * 0.42, y - s * 0.38);
+    c.lineTo(x - s * 0.08, y - s * 0.08);
+    c.lineTo(x - s * 0.24, y + s * 0.1);
+    c.lineTo(x + s * 0.1, y + s * 0.24);
+    c.lineTo(x + s * 0.36, y + s * 0.4);
+    c.stroke();
+    for (let i = 0; i < 3; i++) {
+        const xx = x - s * 0.2 + i * s * 0.18;
+        c.beginPath();
+        c.moveTo(xx, y + s * 0.05);
+        c.lineTo(xx + s * 0.08, y + s * 0.18);
+        c.stroke();
+    }
+    c.restore();
+}
+
+function drawWavesGlyph(c, x, y, s, seed, lw) {
+    c.save();
+    c.strokeStyle = '#7d9ba5';
+    c.lineWidth = Math.max(0.45, 0.9 * lw);
+    c.lineCap = 'round';
+    for (let row = 0; row < 3; row++) {
+        const yy = y - s * 0.2 + row * s * 0.2;
+        c.beginPath();
+        for (let i = 0; i <= 5; i++) {
+            const xx = x - s * 0.5 + i * s * 0.2;
+            const dy = (i % 2 === 0 ? -1 : 1) * s * 0.035;
+            if (i === 0) c.moveTo(xx, yy + dy);
+            else c.lineTo(xx, yy + dy);
+        }
+        c.stroke();
+    }
+    c.restore();
+}
+
+function drawOasisGlyph(c, x, y, s, lw) {
+    c.save();
+    c.strokeStyle = MAP_PALETTE.accentBlue;
+    c.fillStyle = MAP_PALETTE.water;
+    c.lineWidth = Math.max(0.45, 0.9 * lw);
+    c.beginPath();
+    c.arc(x, y, s * 0.24, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    for (let i = 0; i < 2; i++) {
+        c.beginPath();
+        c.arc(x, y, s * (0.34 + i * 0.12), Math.PI * 0.15, Math.PI * 0.85);
+        c.stroke();
+    }
+    c.restore();
+}
+
+function drawLakeGlyph(c, x, y, s, lw) {
+    c.save();
+    c.fillStyle = MAP_PALETTE.water;
+    c.strokeStyle = '#7d9ba5';
+    c.lineWidth = Math.max(0.45, 0.9 * lw);
+    c.beginPath();
+    c.moveTo(x - s * 0.35, y);
+    c.bezierCurveTo(x - s * 0.3, y - s * 0.28, x + s * 0.1, y - s * 0.3, x + s * 0.32, y - s * 0.08);
+    c.bezierCurveTo(x + s * 0.38, y + s * 0.14, x + s * 0.05, y + s * 0.3, x - s * 0.2, y + s * 0.18);
+    c.bezierCurveTo(x - s * 0.34, y + s * 0.1, x - s * 0.38, y + s * 0.04, x - s * 0.35, y);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.restore();
+}
+
+function drawIslandGlyph(c, x, y, s, lw) {
+    c.save();
+    c.strokeStyle = MAP_PALETTE.ink;
+    c.lineWidth = Math.max(0.45, 0.9 * lw);
+    c.beginPath();
+    c.moveTo(x - s * 0.42, y);
+    c.bezierCurveTo(x - s * 0.38, y - s * 0.3, x - s * 0.1, y - s * 0.38, x + s * 0.1, y - s * 0.26);
+    c.bezierCurveTo(x + s * 0.36, y - s * 0.16, x + s * 0.4, y + s * 0.1, x + s * 0.18, y + s * 0.27);
+    c.bezierCurveTo(x - s * 0.04, y + s * 0.4, x - s * 0.32, y + s * 0.2, x - s * 0.42, y);
+    c.closePath();
+    c.stroke();
+    c.restore();
+}
+
+function drawHouseGlyph(c, x, y, w, h, roof) {
+    c.fillStyle = MAP_PALETTE.paper;
+    c.strokeStyle = MAP_PALETTE.ink;
+    c.lineWidth = 0.7;
+    c.fillRect(x - w / 2, y - h / 2, w, h);
+    c.strokeRect(x - w / 2, y - h / 2, w, h);
+    c.beginPath();
+    c.moveTo(x - w * 0.62, y - h / 2);
+    c.lineTo(x, y - h / 2 - roof);
+    c.lineTo(x + w * 0.62, y - h / 2);
+    c.closePath();
+    c.fillStyle = MAP_PALETTE.accentBrick;
+    c.fill();
+    c.stroke();
+}
+
+function drawFortBadge(c, x, y, s, fort, lw) {
+    if (!fort || fort === 'none') return;
+    c.save();
+    c.strokeStyle = MAP_PALETTE.ink;
+    c.fillStyle = MAP_PALETTE.paper;
+    c.lineWidth = Math.max(0.4, 0.8 * lw);
+    c.lineCap = 'round';
+    if (fort === 'castle') {
+        c.fillRect(x - s * 0.5, y - s * 0.3, s, s * 0.75);
+        c.strokeRect(x - s * 0.5, y - s * 0.3, s, s * 0.75);
+        for (let i = 0; i < 3; i++) {
+            c.fillRect(x - s * 0.5 + i * s * 0.4, y - s * 0.48, s * 0.22, s * 0.2);
+            c.strokeRect(x - s * 0.5 + i * s * 0.4, y - s * 0.48, s * 0.22, s * 0.2);
+        }
+        c.beginPath();
+        c.moveTo(x, y - s * 0.5);
+        c.lineTo(x, y - s * 0.85);
+        c.lineTo(x + s * 0.32, y - s * 0.72);
+        c.lineTo(x, y - s * 0.6);
+        c.stroke();
+    } else if (fort === 'keep') {
+        c.fillRect(x - s * 0.28, y - s * 0.58, s * 0.56, s);
+        c.strokeRect(x - s * 0.28, y - s * 0.58, s * 0.56, s);
+        for (let i = 0; i < 2; i++) {
+            c.fillRect(x - s * 0.28 + i * s * 0.36, y - s * 0.74, s * 0.2, s * 0.18);
+            c.strokeRect(x - s * 0.28 + i * s * 0.36, y - s * 0.74, s * 0.2, s * 0.18);
+        }
+    } else if (fort === 'wall') {
+        c.beginPath();
+        c.moveTo(x - s * 0.6, y + s * 0.2);
+        c.lineTo(x + s * 0.6, y + s * 0.2);
+        c.stroke();
+        for (let i = 0; i < 4; i++) {
+            c.fillRect(x - s * 0.55 + i * s * 0.3, y + s * 0.02, s * 0.18, s * 0.18);
+            c.strokeRect(x - s * 0.55 + i * s * 0.3, y + s * 0.02, s * 0.18, s * 0.18);
+        }
+    }
+    c.restore();
+}
+
+function drawSettlementGlyph(c, x, y, s, type, fort, seed, lw) {
+    c.save();
+    c.translate(x, y);
+    if (type === 'farm') {
+        drawHouseGlyph(c, 0, s * 0.05, s * 0.55, s * 0.42, s * 0.2);
+        c.strokeStyle = MAP_PALETTE.inkSoft;
+        c.lineWidth = Math.max(0.45, 0.7 * lw);
+        for (let i = 0; i < 3; i++) {
+            c.beginPath();
+            c.moveTo(-s * 0.55, s * 0.2 + i * s * 0.12);
+            c.lineTo(-s * 0.05, s * 0.2 + i * s * 0.12);
+            c.stroke();
+        }
+    } else if (type === 'hamlet') {
+        drawHouseGlyph(c, -s * 0.22, s * 0.08, s * 0.34, s * 0.28, s * 0.15);
+        drawHouseGlyph(c, s * 0.18, s * 0.02, s * 0.36, s * 0.3, s * 0.16);
+        drawHouseGlyph(c, -s * 0.02, -s * 0.22, s * 0.3, s * 0.24, s * 0.13);
+    } else if (type === 'village') {
+        drawHouseGlyph(c, -s * 0.3, s * 0.12, s * 0.28, s * 0.24, s * 0.13);
+        drawHouseGlyph(c, s * 0.02, s * 0.16, s * 0.3, s * 0.25, s * 0.14);
+        drawHouseGlyph(c, s * 0.32, s * 0.08, s * 0.26, s * 0.22, s * 0.12);
+        drawHouseGlyph(c, -s * 0.04, -s * 0.18, s * 0.32, s * 0.26, s * 0.14);
+    } else {
+        const big = type === 'cityLarge';
+        const wallW = s * (big ? 0.92 : 0.78);
+        const wallH = s * (big ? 0.6 : 0.5);
+        c.strokeStyle = MAP_PALETTE.ink;
+        c.lineWidth = Math.max(0.5, 0.9 * lw);
+        c.strokeRect(-wallW / 2, -wallH * 0.15, wallW, wallH);
+        for (let i = 0; i < (big ? 4 : 3); i++) {
+            const tx = -wallW / 2 + i * (wallW / (big ? 4 : 3)) + s * 0.1;
+            c.fillStyle = MAP_PALETTE.paper;
+            c.fillRect(tx, -wallH * 0.55, s * 0.16, wallH * 0.45);
+            c.strokeRect(tx, -wallH * 0.55, s * 0.16, wallH * 0.45);
+        }
+        drawHouseGlyph(c, 0, s * 0.06, s * 0.28, s * 0.24, s * 0.13);
+    }
+    c.restore();
+    if (fort && fort !== 'none') {
+        drawFortBadge(c, x + s * 0.62, y - s * 0.62, s * 0.46, fort, lw);
+    }
+}
+
+function drawObjectGlyph(c, x, y, s, kind, seed, lw, color) {
+    c.save();
+    c.translate(x, y);
+    c.strokeStyle = MAP_PALETTE.ink;
+    c.lineWidth = Math.max(0.45, 0.9 * lw);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    if (kind === 'lair') {
+        c.fillStyle = 'rgba(44,42,37,.78)';
+        c.beginPath();
+        c.moveTo(-s * 0.42, s * 0.38);
+        c.quadraticCurveTo(-s * 0.44, -s * 0.4, 0, -s * 0.42);
+        c.quadraticCurveTo(s * 0.44, -s * 0.4, s * 0.42, s * 0.38);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = color || MAP_PALETTE.accentBrick;
+        c.stroke();
+        c.strokeStyle = MAP_PALETTE.ink;
+        c.beginPath();
+        c.moveTo(-s * 0.25, s * 0.12);
+        c.lineTo(s * 0.25, s * 0.12);
+        c.moveTo(-s * 0.18, s * 0.24);
+        c.lineTo(s * 0.18, s * 0.24);
+        c.stroke();
+    } else if (kind === 'ruin') {
+        c.fillStyle = MAP_PALETTE.paper;
+        c.strokeStyle = color || MAP_PALETTE.accentStone;
+        c.strokeRect(-s * 0.36, -s * 0.2, s * 0.18, s * 0.55);
+        c.strokeRect(-s * 0.05, -s * 0.05, s * 0.18, s * 0.4);
+        c.strokeRect(s * 0.25, -s * 0.3, s * 0.18, s * 0.65);
+        c.strokeStyle = MAP_PALETTE.inkSoft;
+        c.beginPath();
+        c.moveTo(-s * 0.45, s * 0.36);
+        c.lineTo(s * 0.45, s * 0.36);
+        c.stroke();
+    } else if (kind === 'cave') {
+        c.fillStyle = 'rgba(44,42,37,.75)';
+        c.beginPath();
+        c.moveTo(-s * 0.4, s * 0.38);
+        c.quadraticCurveTo(-s * 0.4, -s * 0.42, 0, -s * 0.42);
+        c.quadraticCurveTo(s * 0.4, -s * 0.42, s * 0.4, s * 0.38);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = color || MAP_PALETTE.inkSoft;
+        c.stroke();
+    } else if (kind === 'camp') {
+        c.fillStyle = MAP_PALETTE.paper;
+        c.beginPath();
+        c.moveTo(-s * 0.42, s * 0.3);
+        c.lineTo(0, -s * 0.38);
+        c.lineTo(s * 0.42, s * 0.3);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = color || MAP_PALETTE.accentBrick;
+        c.stroke();
+        c.fillStyle = color || MAP_PALETTE.accentBrick;
+        c.beginPath();
+        c.arc(s * 0.5, s * 0.24, s * 0.1, 0, Math.PI * 2);
+        c.fill();
+    } else if (kind === 'well') {
+        c.strokeStyle = color || MAP_PALETTE.accentBlue;
+        c.beginPath();
+        c.arc(0, 0, s * 0.26, 0, Math.PI * 2);
+        c.stroke();
+        c.beginPath();
+        c.arc(0, 0, s * 0.12, 0, Math.PI * 2);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(-s * 0.4, s * 0.25);
+        c.quadraticCurveTo(0, s * 0.05, s * 0.4, s * 0.25);
+        c.stroke();
+    } else if (kind === 'landmark') {
+        c.fillStyle = MAP_PALETTE.paper;
+        c.strokeStyle = color || MAP_PALETTE.accentStone;
+        c.beginPath();
+        c.moveTo(-s * 0.12, s * 0.38);
+        c.lineTo(-s * 0.2, -s * 0.3);
+        c.lineTo(s * 0.02, -s * 0.42);
+        c.lineTo(s * 0.16, s * 0.38);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.strokeStyle = MAP_PALETTE.inkSoft;
+        c.beginPath();
+        c.moveTo(-s * 0.4, s * 0.38);
+        c.lineTo(s * 0.38, s * 0.38);
+        c.stroke();
+    } else if (kind === 'note') {
+        c.strokeStyle = MAP_PALETTE.ink;
+        c.beginPath();
+        c.moveTo(-s * 0.22, s * 0.4);
+        c.lineTo(-s * 0.22, -s * 0.4);
+        c.stroke();
+        c.fillStyle = color || MAP_PALETTE.accentGold;
+        c.beginPath();
+        c.moveTo(-s * 0.2, -s * 0.38);
+        c.lineTo(s * 0.34, -s * 0.22);
+        c.lineTo(-s * 0.2, -s * 0.04);
+        c.closePath();
+        c.fill();
+        c.stroke();
+    }
+    c.restore();
+}
+
+function drawSimpleTerrain(c, h, opts) {
+    const t = h.terrain;
+    const lw = opts.lineScale;
+    if (t.ocean && t.water !== 'Остров') return;
+    c.save();
+    c.strokeStyle = MAP_PALETTE.inkSoft;
+    c.lineWidth = Math.max(0.5, 1.1 * lw);
+    c.lineCap = 'round';
+    if (t.ocean && t.water === 'Остров') {
+        c.fillStyle = terrainFill(t);
+        c.beginPath();
+        c.arc(h.x, h.y, HEX * 0.3, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+    } else if (t.isWooded) {
+        c.beginPath();
+        c.moveTo(h.x - HEX * 0.16, h.y + HEX * 0.14);
+        c.lineTo(h.x, h.y - HEX * 0.16);
+        c.lineTo(h.x + HEX * 0.16, h.y + HEX * 0.14);
+        c.stroke();
+    } else if (t.isElevated) {
+        c.beginPath();
+        c.moveTo(h.x - HEX * 0.2, h.y + HEX * 0.12);
+        c.lineTo(h.x, h.y - HEX * 0.18);
+        c.lineTo(h.x + HEX * 0.2, h.y + HEX * 0.12);
+        c.stroke();
+    } else if (t.isSwamp) {
+        c.beginPath();
+        c.moveTo(h.x - HEX * 0.2, h.y);
+        c.lineTo(h.x + HEX * 0.2, h.y);
+        c.stroke();
+    }
+    c.restore();
+}
+
+function drawTerrainSymbols(c, h, opts) {
+    const t = h.terrain;
+    const lw = opts.lineScale;
+    if (!opts.export && (opts.zoom || 1) < 0.42) {
+        drawSimpleTerrain(c, h, opts);
+        return;
+    }
+    if (t.ocean && t.water !== 'Остров') { drawWavesGlyph(c, h.x, h.y, HEX * 0.9, 0.4, lw); return; }
+    if (t.ocean && t.water === 'Остров') {
+        const landFill = terrainFill(t);
+        c.save();
+        c.fillStyle = landFill;
+        c.beginPath();
+        c.moveTo(h.x - HEX * 0.46, h.y);
+        c.bezierCurveTo(h.x - HEX * 0.42, h.y - HEX * 0.32, h.x - HEX * 0.1, h.y - HEX * 0.4, h.x + HEX * 0.12, h.y - HEX * 0.28);
+        c.bezierCurveTo(h.x + HEX * 0.4, h.y - HEX * 0.16, h.x + HEX * 0.44, h.y + HEX * 0.12, h.x + HEX * 0.18, h.y + HEX * 0.3);
+        c.bezierCurveTo(h.x - HEX * 0.02, h.y + HEX * 0.44, h.x - HEX * 0.36, h.y + HEX * 0.24, h.x - HEX * 0.46, h.y);
+        c.closePath();
+        c.fill();
+        drawIslandGlyph(c, h.x, h.y, HEX * 0.9, lw);
+        if (t.isElevated) {
+            const tier = t.elevTier || 1;
+            if (tier === 1) drawHillGlyph(c, h.x, h.y + HEX * 0.08, HEX * 0.42, 0.3, lw);
+            else drawPeakGlyph(c, h.x, h.y + HEX * 0.05, HEX * 0.4, tier, 0.3, lw);
+        } else if (t.isWooded) {
+            drawTree(c, h.x, h.y + HEX * 0.04, HEX * 0.28, 'leaf', 0.4, lw);
+        }
+        drawWavesGlyph(c, h.x, h.y + HEX * 0.3, HEX * 0.5, 0.7, lw);
+        c.restore();
+        return;
+    }
+    if (t.isSwamp) { drawSwampGlyph(c, h.x, h.y, HEX * 0.85, 0.4, lw); return; }
+    if (t.name === 'Глубокий каньон') { drawCanyonGlyph(c, h.x, h.y, HEX * 0.85, 0.4, lw); return; }
+    if (t.isElevated && t.isWooded) {
+        drawTerrainElevation(c, h, opts, HEX * 0.16);
+        drawWoods(c, h, opts, -HEX * 0.16);
+    } else if (t.isElevated) {
+        drawTerrainElevation(c, h, opts, 0);
+    } else if (t.isWooded) {
+        drawWoods(c, h, opts, 0);
+    } else {
+        if (t.biome === 6 && (t.name.indexOf('озёр') >= 0 || t.name.indexOf('ледник') >= 0)) {
+            drawLakeGlyph(c, h.x, h.y, HEX * 0.55, lw);
+        } else if (t.name.indexOf('мало деревьев') >= 0) {
+            drawHillGlyph(c, h.x - HEX * 0.2, h.y + HEX * 0.08, HEX * 0.4, 0.3, lw);
+            drawTree(c, h.x + HEX * 0.22, h.y - HEX * 0.16, HEX * 0.22, 'leaf', 0.6, lw);
+        } else {
+            drawOpenGlyph(c, h.x, h.y, HEX * 0.8, lw);
+        }
+    }
+    if (t.name === 'Холмы и каньоны') drawCanyonGlyph(c, h.x + HEX * 0.12, h.y + HEX * 0.18, HEX * 0.55, 0.4, lw);
+    if (t.water === 'Колодец или оазис') drawOasisGlyph(c, h.x + HEX * 0.3, h.y - HEX * 0.28, HEX * 0.42, lw);
+    if (t.biome === 6 && t.name.indexOf('озёр') >= 0 && t.isElevated) drawLakeGlyph(c, h.x + HEX * 0.25, h.y + HEX * 0.22, HEX * 0.36, lw);
+}
+
+function drawTerrainElevation(c, h, opts, offsetY) {
+    const tier = h.terrain.elevTier || 1;
+    const lw = opts.lineScale;
+    if (tier === 1) {
+        drawHillGlyph(c, h.x, h.y + offsetY, HEX * 0.6, 0.3, lw);
+        drawHillGlyph(c, h.x + HEX * 0.2, h.y + offsetY + HEX * 0.14, HEX * 0.4, 0.7, lw);
+        return;
+    }
+    if (tier === 2) {
+        drawPeakGlyph(c, h.x - HEX * 0.16, h.y + offsetY + HEX * 0.08, HEX * 0.52, 2, 0.3, lw);
+        drawPeakGlyph(c, h.x + HEX * 0.2, h.y + offsetY + HEX * 0.14, HEX * 0.42, 2, 0.7, lw);
+    } else if (tier === 3) {
+        drawPeakGlyph(c, h.x - HEX * 0.18, h.y + offsetY + HEX * 0.06, HEX * 0.54, 3, 0.2, lw);
+        drawPeakGlyph(c, h.x + HEX * 0.17, h.y + offsetY + HEX * 0.1, HEX * 0.48, 3, 0.6, lw);
+    } else {
+        drawPeakGlyph(c, h.x - HEX * 0.24, h.y + offsetY + HEX * 0.08, HEX * 0.46, 4, 0.2, lw);
+        drawPeakGlyph(c, h.x, h.y + offsetY - HEX * 0.06, HEX * 0.6, 4, 0.5, lw);
+        drawPeakGlyph(c, h.x + HEX * 0.26, h.y + offsetY + HEX * 0.1, HEX * 0.42, 4, 0.8, lw);
+    }
+}
+
+function drawWoods(c, h, opts, offsetY) {
+    const lw = opts.lineScale;
+    const spots = [
+        [-0.42, -0.08], [0.02, -0.36], [0.4, -0.02],
+        [-0.26, 0.3], [0.24, 0.32], [0.0, 0.04]
+    ];
+    const count = opts.export || (opts.zoom || 1) > 0.8 ? spots.length : 3;
+    for (let i = 0; i < count; i++) {
+        const jx = (hexNoise(h.col, h.row, i * 2) - 0.5) * 0.12;
+        const jy = (hexNoise(h.col, h.row, i * 2 + 1) - 0.5) * 0.12;
+        const x = h.x + (spots[i][0] + jx) * HEX;
+        const y = h.y + (spots[i][1] + jy) * HEX + offsetY;
+        drawTree(c, x, y, HEX * 0.25, i % 2 === 0 ? 'pine' : 'leaf', hexNoise(h.col, h.row, i + 7), lw);
+    }
+}
+
+function drawOpenGlyph(c, x, y, s, lw) {
+    c.save();
+    c.strokeStyle = MAP_PALETTE.inkSoft;
+    c.lineWidth = Math.max(0.45, 0.8 * lw);
+    c.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+        const xx = x - s * 0.22 + i * s * 0.22;
+        c.beginPath();
+        c.moveTo(xx, y + s * 0.08);
+        c.lineTo(xx - s * 0.05, y - s * 0.1);
+        c.moveTo(xx, y + s * 0.08);
+        c.lineTo(xx + s * 0.05, y - s * 0.08);
+        c.stroke();
+    }
+    c.restore();
+}
+
+function drawFeaturesLayer(c, features, lw) {
     features.forEach(function (f) {
         const s = DRAW_STYLES[f.type];
         if (!s) return;
         c.strokeStyle = s.color;
-        c.lineWidth = s.width;
-        c.setLineDash(s.dash);
+        c.lineWidth = s.width * lw;
+        c.setLineDash(s.dash.map(function (d) { return d * lw; }));
         c.lineJoin = 'round';
         c.lineCap = 'round';
         c.beginPath();
@@ -1079,77 +2000,594 @@ function drawFeaturesLayer(c, scale, features) {
         c.stroke();
     });
     c.setLineDash([]);
+}
+
+function drawSubhexGrid(c, list, opts) {
+    const lw = opts.lineScale;
+    c.save();
+    c.lineCap = 'round';
+    list.forEach(function (h) {
+        const isSel = h === selectedHex;
+        c.strokeStyle = isSel ? 'rgba(44,42,37,.55)' : 'rgba(44,42,37,.28)';
+        c.fillStyle = isSel ? 'rgba(44,42,37,.65)' : 'rgba(44,42,37,.36)';
+        c.lineWidth = Math.max(0.5, (isSel ? 1.6 : 1.1) * lw);
+        const centers = subhexCenters(h);
+        centers.forEach(function (sc) {
+            const path = createHexPath(sc.x, sc.y, SUBHEX_R);
+            c.stroke(path);
+            c.beginPath();
+            c.arc(sc.x, sc.y, Math.max(0.7, (isSel ? 1.2 : 0.9) * lw), 0, Math.PI * 2);
+            c.fill();
+        });
+        if (isSel && (opts.zoom || 1) >= 0.9) {
+            const fs = HEX * 0.15;
+            c.font = fs + "px 'Gentium Book Plus', Georgia, serif";
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            centers.forEach(function (sc) {
+                const txt = String(sc.dir + 2);
+                const tw = c.measureText(txt).width;
+                c.fillStyle = MAP_PALETTE.paperGlass;
+                c.fillRect(sc.x - tw / 2 - 1, sc.y - fs * 0.6, tw + 2, fs * 1.2);
+                c.fillStyle = MAP_PALETTE.inkSoft;
+                c.fillText(txt, sc.x, sc.y);
+            });
+        }
+    });
     c.restore();
 }
 
-function renderScreen() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(baseCanvas, 0, 0);
-    drawFeaturesLayer(ctx, 1, mapFeatures);
-    if (drawing && drawing.points.length) drawFeaturesLayer(ctx, 1, [drawing]);
+function drawObject(c, h, o, opts) {
+    const p = objectPoint(h, o);
+    const lw = opts.lineScale;
+    if (o.kind === 'settlement') {
+        drawSettlementGlyph(c, p.x, p.y, HEX * 0.52, o.type, o.fort, hexNoise(h.col, h.row, 11), lw);
+    } else {
+        drawObjectGlyph(c, p.x, p.y, HEX * 0.34, o.kind, hexNoise(h.col, h.row, 13), lw, MAP_OBJECT_TYPES[o.kind] ? MAP_OBJECT_TYPES[o.kind].color : MAP_PALETTE.inkSoft);
+    }
 }
 
-function initMap() {
+function drawObjectLabel(c, h, o, opts, labelRects) {
+    const selected = !opts.export && selectedObject === o;
+    const show = selected || opts.export || ((opts.zoom || 1) >= 1.5 && o.name);
+    if (!show) return;
+    const p = objectPoint(h, o);
+    let text = o.name || (selected ? objectTypeLabel(o) : '');
+    if (!text) return;
+    if (text.length > 20) text = text.slice(0, 19) + '…';
+    const fs = HEX * 0.2;
+    c.save();
+    c.font = fs + "px 'Gentium Book Plus', Georgia, serif";
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const w = c.measureText(text).width;
+    const offset = o.kind === 'settlement' ? HEX * 0.4 : HEX * 0.3;
+    const baseY = p.y + (o.v > 0.15 ? -offset : offset);
+    const candidates = [baseY, p.y - offset, p.y + offset, p.y - offset - fs * 1.2, p.y + offset + fs * 1.2];
+    const rects = labelRects || [];
+    const numRect = { x: h.x - HEX * 0.28, y: h.y + HEX * 0.5, w: HEX * 0.56, h: HEX * 0.24 };
+    let chosen = null;
+    for (let i = 0; i < candidates.length; i++) {
+        const y = candidates[i];
+        const rect = { x: p.x - w / 2 - 2, y: y - fs * 0.7, w: w + 4, h: fs * 1.4 };
+        const collision = rects.some(function (r) {
+            return rect.x < r.x + r.w && rect.x + rect.w > r.x && rect.y < r.y + r.h && rect.y + rect.h > r.y;
+        }) || (rect.x < numRect.x + numRect.w && rect.x + rect.w > numRect.x && rect.y < numRect.y + numRect.h && rect.y + rect.h > numRect.y);
+        if (selected || !collision) { chosen = { y: y, rect: rect }; break; }
+    }
+    if (!chosen) { c.restore(); return; }
+    rects.push(chosen.rect);
+    c.fillStyle = MAP_PALETTE.paperGlass;
+    c.fillRect(chosen.rect.x, chosen.rect.y, chosen.rect.w, chosen.rect.h);
+    c.fillStyle = MAP_PALETTE.ink;
+    c.fillText(text, p.x, chosen.y);
+    c.restore();
+}
+
+function drawHexNumber(c, h, opts) {
+    const fs = HEX * 0.19;
+    c.save();
+    c.font = fs + "px 'Gentium Book Plus', Georgia, serif";
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = MAP_PALETTE.inkSoft;
+    c.fillText(h.num, h.x, h.y + HEX * 0.62);
+    c.restore();
+}
+
+function drawMapContent(c, opts) {
+    const lw = opts.lineScale || 1;
+    let list = hexes;
+    if (!opts.export) {
+        const r = visibleMapRect();
+        list = hexes.filter(function (h) { return hexInRect(h, r); });
+    }
+    list.forEach(function (h) {
+        if (h.terrain.ocean) c.fillStyle = MAP_PALETTE.waterDeep;
+        else c.fillStyle = terrainFill(h.terrain);
+        c.fill(h.path);
+        c.strokeStyle = MAP_PALETTE.grid;
+        c.lineWidth = Math.max(0.35, 0.9 * lw);
+        c.stroke(h.path);
+    });
+    list.forEach(function (h) { drawTerrainSymbols(c, h, opts); });
+    drawFeaturesLayer(c, mapFeatures, lw);
+    if (!opts.export && opts.detail && (opts.zoom || 1) >= 0.6) drawSubhexGrid(c, list, opts);
+
+    const items = [];
+    list.forEach(function (h) {
+        h.objects.forEach(function (o) { items.push({ h: h, o: o }); });
+    });
+    items.sort(function (a, b) {
+        return (a.h.y + a.o.v * HEX) - (b.h.y + b.o.v * HEX);
+    });
+    items.forEach(function (it) { drawObject(c, it.h, it.o, opts); });
+    const labelRects = [];
+    items.forEach(function (it) { drawObjectLabel(c, it.h, it.o, opts, labelRects); });
+    if (opts.export || (opts.zoom || 1) >= 0.55) list.forEach(function (h) { drawHexNumber(c, h, opts); });
+
+    if (!opts.export) {
+        if (selectedHex) {
+            c.save();
+            c.strokeStyle = MAP_PALETTE.accentGold;
+            c.lineWidth = Math.max(1, 2.4 * lw);
+            c.stroke(selectedHex.path);
+            c.restore();
+        }
+        if (selectedObject && selectedHex) {
+            const sp = objectPoint(selectedHex, selectedObject);
+            c.save();
+            c.strokeStyle = MAP_PALETTE.accentGold;
+            c.lineWidth = Math.max(1, 2.2 * lw);
+            c.beginPath();
+            c.arc(sp.x, sp.y, objectRadius(selectedObject) * 1.35, 0, Math.PI * 2);
+            c.stroke();
+            c.restore();
+        }
+    }
+}
+
+function renderScreen() {
+    const dpr = view.dpr || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = MAP_PALETTE.paper;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!hexes.length) return;
+    ctx.setTransform(dpr * view.zoom, 0, 0, dpr * view.zoom, dpr * view.panX, dpr * view.panY);
+    drawMapContent(ctx, {
+        zoom: view.zoom,
+        lineScale: 1 / view.zoom,
+        detail: detailMode,
+        export: false
+    });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+/* ================= MAP INIT / STATE ================= */
+
+function initMap(opts) {
+    if (!(opts && opts.silent) && hasManualWork()) {
+        if (!confirm('На карте есть ручные объекты и линии. Сгенерировать новую карту и потерять их?')) return;
+    }
     const mapWidth = document.getElementById('mapWidth');
     const mapHeight = document.getElementById('mapHeight');
-    let width = clamp(parseInt(mapWidth.value) || 15, 10, 50);
-    let height = clamp(parseInt(mapHeight.value) || 10, 10, 50);
+    const width = clamp(parseInt(mapWidth.value) || 5, 5, 50);
+    const height = clamp(parseInt(mapHeight.value) || 5, 5, 50);
     mapWidth.value = width;
     mapHeight.value = height;
 
     const biome = parseInt(document.getElementById('biomeSelect').value);
     const ocean = biome === 1 && document.getElementById('oceanToggle').checked;
-    const biomeName = biomeLabel(biome, ocean);
-    document.getElementById('biomeDisplay').innerText = 'Биом: ' + biomeName;
+    const density = settleDieFor('map');
+    mapMeta = { biome: biome, ocean: ocean, width: width, height: height, density: density };
 
-    const hexH = Math.sqrt(3) * HEX;
-    canvas.width = (width * 1.5 + 0.5) * HEX;
-    canvas.height = height * hexH + hexH / 2;
-    baseCanvas.width = canvas.width;
-    baseCanvas.height = canvas.height;
-
+    document.getElementById('biomeDisplay').innerText = 'Биом: ' + biomeLabel(biome, ocean);
     hexes = [];
     mapFeatures = [];
     drawing = null;
+    dragState = null;
+    panState = null;
+    selectedHex = null;
+    selectedObject = null;
+    objectSeq = 1;
 
     for (let col = 0; col < width; col++) {
         for (let row = 0; row < height; row++) {
             const terrain = genTerrain(biome, ocean);
             const c = centerOf(col, row);
+            const h = {
+                col: col, row: row, num: fmtMapHex(col, row),
+                x: c.x, y: c.y, path: createHexPath(c.x, c.y, HEX),
+                terrain: terrain, objects: [], settlement: null, manual: false
+            };
 
-            let settlement = null;
             const isIsland = ocean && terrain.water === 'Остров';
             if ((ocean ? isIsland : true) && isPopulated(biome, terrain)) {
-                settlement = generateSettlement(null, settleDieFor('map'));
+                const s = generateSettlement(null, density);
+                const edge = roll(6) - 1;
+                const miles = Math.min(roll(6), 5);
+                const point = bookPoint(h, edge, miles);
+                const o = makeSettlementObject(s, h, edge, miles, point);
+                h.objects.push(o);
+                h.settlement = o;
             }
-
-            const path = createHexPath(c.x, c.y, HEX);
-            hexes.push({ col: col, row: row, num: fmtMapHex(col, row), x: c.x, y: c.y, path: path, terrain: terrain, settlement: settlement });
+            hexes.push(h);
         }
     }
 
-    drawTerrainLayer(baseCanvas.getContext('2d'), 1);
+    view.initialized = false;
+    if (resizeCanvas()) fitMapView();
     renderScreen();
-
-    document.getElementById('hexDetails').innerHTML = 'Карта сгенерирована. Кликните по гексу для информации.';
+    updateHexPanel();
+    updateObjectPanel();
+    placementNote = 'Карта сгенерирована. Масштаб: 1 гекс = 6 миль.';
+    document.getElementById('placementNote').textContent = placementNote;
+    saveMapState();
 }
 
-canvas.addEventListener('click', function (e) {
-    if (drawTool) return;
-    const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+function bootMap() {
+    renderLegend();
+    bindMapUi();
+    if (!restoreMapState()) {
+        initMap({ silent: true });
+    } else if (resizeCanvas()) {
+        fitMapView();
+        renderScreen();
+    }
+    updateHexPanel();
+    updateObjectPanel();
+}
+
+function onMapShown() {
+    const wasHidden = view.cssW === 0;
+    if (resizeCanvas()) {
+        if (!view.initialized || wasHidden) fitMapView();
+        renderScreen();
+    }
+}
+
+function hasManualWork() {
+    return mapFeatures.length > 0 || hexes.some(function (h) {
+        return h.manual || h.objects.some(function (o) { return o.manual; });
+    });
+}
+
+function serializeMapState() {
+    return {
+        version: 2,
+        meta: mapMeta,
+        detailMode: detailMode,
+        snapSubhex: snapSubhex,
+        hexes: hexes.map(function (h) {
+            return {
+                col: h.col,
+                row: h.row,
+                terrain: h.terrain,
+                manual: !!h.manual,
+                objects: h.objects.map(function (o) {
+                    return {
+                        id: o.id, kind: o.kind, type: o.type, fort: o.fort,
+                        pop: o.pop, detail: o.detail, name: o.name,
+                        castleNames: o.castleNames, note: o.note,
+                        u: o.u, v: o.v, edge: o.edge, miles: o.miles,
+                        manual: !!o.manual
+                    };
+                })
+            };
+        }),
+        features: mapFeatures
+    };
+}
+
+function saveMapState() {
+    try {
+        localStorage.setItem(MAP_STATE_KEY, JSON.stringify(serializeMapState()));
+    } catch (e) { }
+}
+
+function scheduleSave() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveMapState, 250);
+}
+
+function applyMapState(data, source) {
+    if (!data || data.version !== 2 || !data.meta || !Array.isArray(data.hexes)) return false;
+    const meta = data.meta;
+    const width = clamp(parseInt(meta.width, 10) || 5, 5, 50);
+    const height = clamp(parseInt(meta.height, 10) || 5, 5, 50);
+    const biome = clamp(parseInt(meta.biome, 10) || 4, 1, 6);
+    mapMeta = {
+        biome: biome,
+        ocean: !!meta.ocean,
+        width: width,
+        height: height,
+        density: parseInt(meta.density, 10) || defaultDensityForBiome(biome)
+    };
+
+    document.getElementById('biomeSelect').value = String(mapMeta.biome);
+    document.getElementById('oceanToggle').checked = mapMeta.ocean;
+    document.getElementById('oceanWrap').style.display = mapMeta.biome === 1 ? '' : 'none';
+    document.getElementById('mapSettleDensity').value = String(mapMeta.density);
+    document.getElementById('mapWidth').value = width;
+    document.getElementById('mapHeight').value = height;
+    document.getElementById('biomeDisplay').innerText = 'Биом: ' + biomeLabel(mapMeta.biome, mapMeta.ocean);
+
+    objectSeq = 1;
+    hexes = data.hexes.map(function (hd) {
+        const col = clamp(parseInt(hd.col, 10) || 0, 0, 49);
+        const row = clamp(parseInt(hd.row, 10) || 0, 0, 49);
+        const c = centerOf(col, row);
+        const h = {
+            col: col, row: row, num: fmtMapHex(col, row),
+            x: c.x, y: c.y, path: createHexPath(c.x, c.y, HEX),
+            terrain: hd.terrain, objects: [], settlement: null, manual: !!hd.manual
+        };
+        (hd.objects || []).forEach(function (od) {
+            const o = {
+                id: od.id || newObjectId(), kind: od.kind || 'note', type: od.type,
+                fort: od.fort || 'none', pop: od.pop || '', detail: od.detail || '',
+                name: od.name || null, castleNames: od.castleNames || [], note: od.note || '',
+                u: Number(od.u) || 0, v: Number(od.v) || 0,
+                edge: od.edge == null ? null : od.edge,
+                miles: od.miles == null ? null : Number(od.miles),
+                manual: !!od.manual
+            };
+            h.objects.push(o);
+            if (o.kind === 'settlement' && !h.settlement) h.settlement = o;
+        });
+        return h;
+    });
+    mapFeatures = Array.isArray(data.features) ? data.features : [];
+    let maxSeq = 0;
+    hexes.forEach(function (h) {
+        h.objects.forEach(function (o) {
+            const m = /^o(\d+)$/.exec(o.id);
+            if (m) maxSeq = Math.max(maxSeq, parseInt(m[1], 10));
+        });
+    });
+    objectSeq = maxSeq + 1;
+    detailMode = !!data.detailMode;
+    snapSubhex = data.snapSubhex !== false;
+    document.getElementById('detailToggle').checked = detailMode;
+    document.getElementById('snapToggle').checked = snapSubhex;
+    selectedHex = null;
+    selectedObject = null;
+    view.initialized = false;
+    renderLegend();
+    if (resizeCanvas()) {
+        fitMapView();
+        renderScreen();
+    }
+    updateHexPanel();
+    updateObjectPanel();
+    const note = source === 'import' ? 'Карта загружена из JSON.' : 'Карта восстановлена из автосохранения.';
+    placementNote = note;
+    document.getElementById('placementNote').textContent = note;
+    return true;
+}
+
+function restoreMapState() {
+    try {
+        const raw = localStorage.getItem(MAP_STATE_KEY);
+        if (!raw) return false;
+        return applyMapState(JSON.parse(raw), 'restore');
+    } catch (e) {
+        return false;
+    }
+}
+
+/* ================= MAP PANELS ================= */
+
+function updateHexPanel() {
+    const el = document.getElementById('hexDetails');
+    if (!el) return;
+    if (!selectedHex) {
+        el.innerHTML = '<p class="hint">Нажмите на гекс, чтобы увидеть рельеф и объекты. Объекты можно перетаскивать; Shift — свободное размещение.</p>';
+        return;
+    }
+    const h = selectedHex;
+    const t = h.terrain;
+    let html = '<div class="info-item"><span class="info-label">Гекс:</span> ' + h.num + ' (колонка ' + (h.col + 1) + ', ряд ' + (h.row + 1) + ')</div>';
+    html += '<div class="info-item"><span class="info-label">Ландшафт:</span> ' + escHtml(t.name) + '</div>';
+    if (t.elevation) html += '<div class="info-item"><span class="info-label">Возвышенность:</span> ' + escHtml(t.elevation) + '</div>';
+    if (t.water) html += '<div class="info-item"><span class="info-label">Вода:</span> ' + escHtml(t.water) + '</div>';
+    const settlements = h.objects.filter(function (o) { return o.kind === 'settlement'; });
+    if (settlements.length) {
+        html += '<div class="info-item"><span class="info-label">Поселения:</span><br>' + settlements.map(function (s) {
+            return escHtml(settlementTypeLabel(s)) + (s.fort && s.fort !== 'none' ? ', ' + escHtml(fortLabel(s.fort)) : '') + '<br>' + escHtml(s.pop) + (s.detail ? '<br>' + escHtml(s.detail) : '');
+        }).join('<br>') + '</div>';
+    } else {
+        html += '<div class="info-item"><span class="info-label">Поселение:</span> не заселено</div>';
+    }
+    const otherObjects = h.objects.filter(function (o) { return o.kind !== 'settlement'; });
+    html += '<div class="info-item"><span class="info-label">Объекты:</span> ' + (otherObjects.length ? otherObjects.map(function (o) { return escHtml(objectTypeLabel(o)); }).join(', ') : 'нет') + '</div>';
+    html += '<div class="info-item"><span class="info-label">Заливка:</span> <span class="hex-color" style="background:' + (t.ocean ? MAP_PALETTE.waterDeep : terrainFill(t)) + '"></span></div>';
+    html += '<div class="info-item"><span class="info-label">Масштаб:</span> 1 гекс = 6 миль; субгекс ≈ 2 мили</div>';
+    el.innerHTML = html;
+}
+
+function updateObjectPanel() {
+    const list = document.getElementById('objectList');
+    const editor = document.getElementById('objectEditor');
+    if (!list || !editor) return;
+    if (!selectedHex) {
+        list.innerHTML = '<p class="hint">Сначала выберите гекс на карте.</p>';
+        editor.innerHTML = '';
+        return;
+    }
+    const h = selectedHex;
+    if (!h.objects.length) {
+        list.innerHTML = '<p class="hint">В гексе пока нет объектов. Добавьте объект или разместите его по книге.</p>';
+    } else {
+        list.innerHTML = h.objects.map(function (o) {
+            const selected = o === selectedObject ? ' selected' : '';
+            const name = o.name ? ' — ' + escHtml(o.name) : '';
+            const color = o.kind === 'settlement' ? MAP_PALETTE.accentGold : (MAP_OBJECT_TYPES[o.kind] ? MAP_OBJECT_TYPES[o.kind].color : MAP_PALETTE.inkSoft);
+            return '<div class="obj-row' + selected + '" data-obj-id="' + escHtml(o.id) + '">' +
+                '<span class="obj-dot" style="background:' + color + '"></span>' +
+                '<div class="obj-main"><span class="obj-name">' + escHtml(objectTypeLabel(o)) + name + '</span>' +
+                '<span class="obj-pos">' + escHtml(objectPositionText(h, o)) + '</span></div>' +
+                '<button class="obj-del" data-del-id="' + escHtml(o.id) + '" title="Удалить">×</button>' +
+                '</div>';
+        }).join('');
+    }
+    if (!selectedObject || !selectedHex || selectedHex.objects.indexOf(selectedObject) < 0) {
+        editor.innerHTML = '<p class="hint">Выберите объект в списке или на карте, чтобы изменить его.</p>';
+        return;
+    }
+    const o = selectedObject;
+    let html = '<div class="obj-meta">' + escHtml(objectTypeLabel(o)) + ' · ' + escHtml(objectPositionText(h, o)) + '</div>';
+    if (o.kind === 'settlement') html += '<div class="obj-meta">' + escHtml(o.pop) + (o.detail ? '<br>' + escHtml(o.detail) : '') + '</div>';
+    html += '<label>Название <input type="text" id="objNameInput" value="' + escHtml(o.name || '') + '" placeholder="без названия"></label>';
+    html += '<label>Заметка <textarea id="objNoteInput" placeholder="что здесь находится, кто хозяин, что известно">' + escHtml(o.note || '') + '</textarea></label>';
+    html += '<button class="tool-btn" id="deleteObjectButton">Удалить объект</button>';
+    editor.innerHTML = html;
+}
+
+function findObjectById(id) {
     for (let i = 0; i < hexes.length; i++) {
-        if (ctx.isPointInPath(hexes[i].path, mx, my)) {
-            displayHexInfo(hexes[i]);
-            break;
+        for (let j = 0; j < hexes[i].objects.length; j++) {
+            if (hexes[i].objects[j].id === id) return { h: hexes[i], o: hexes[i].objects[j] };
         }
     }
-});
+    return null;
+}
 
-function canvasPos(e) {
-    const rect = canvas.getBoundingClientRect();
-    return [e.clientX - rect.left, e.clientY - rect.top];
+function selectHex(h) {
+    selectedHex = h;
+    selectedObject = null;
+    renderScreen();
+    updateHexPanel();
+    updateObjectPanel();
+}
+
+function selectObject(h, o) {
+    selectedHex = h;
+    selectedObject = o;
+    renderScreen();
+    updateHexPanel();
+    updateObjectPanel();
+}
+
+function deleteObject(o) {
+    const found = findObjectById(o.id);
+    if (!found) return;
+    const h = found.h;
+    const idx = h.objects.indexOf(o);
+    if (idx >= 0) h.objects.splice(idx, 1);
+    if (h.settlement === o) {
+        h.settlement = h.objects.find(function (x) { return x.kind === 'settlement'; }) || null;
+    }
+    h.manual = true;
+    if (selectedObject === o) selectedObject = null;
+    scheduleSave();
+    renderScreen();
+    updateHexPanel();
+    updateObjectPanel();
+}
+
+function makeMapObject(type, edge, miles) {
+    const o = {
+        id: newObjectId(), fort: 'none', pop: '', detail: '', name: null,
+        castleNames: [], note: '', u: 0, v: 0, edge: edge, miles: miles, manual: true
+    };
+    if (type === 'settlement') {
+        o.kind = 'settlement';
+        o.type = 'village';
+        o.pop = 'Поселение (население уточняет Рефери)';
+    } else {
+        o.kind = type;
+        o.type = type;
+    }
+    return o;
+}
+
+function addObject() {
+    if (!selectedHex) {
+        placementNote = 'Сначала выберите гекс на карте.';
+        document.getElementById('placementNote').textContent = placementNote;
+        return;
+    }
+    const type = document.getElementById('objectType').value;
+    const h = selectedHex;
+    const o = makeMapObject(type, null, null);
+    h.objects.push(o);
+    if (o.kind === 'settlement' && !h.settlement) h.settlement = o;
+    h.manual = true;
+    selectedHex = h;
+    selectedObject = o;
+    placementNote = 'Объект добавлен в центр гекса; перетащите его на нужное место.';
+    document.getElementById('placementNote').textContent = placementNote;
+    scheduleSave();
+    renderScreen();
+    updateHexPanel();
+    updateObjectPanel();
+}
+
+function placeObjectByBook() {
+    if (!selectedHex) {
+        placementNote = 'Сначала выберите гекс на карте.';
+        document.getElementById('placementNote').textContent = placementNote;
+        return;
+    }
+    const h = selectedHex;
+    const type = document.getElementById('objectType').value;
+    const precise = document.getElementById('placePrecise').checked;
+    const edge = roll(6) - 1;
+    const miles = precise ? roll(12) * 0.5 : roll(6);
+    const point = bookPoint(h, edge, miles);
+    const o = makeMapObject(type, edge, miles);
+    setObjectLocal(h, o, point.x, point.y);
+    h.objects.push(o);
+    if (o.kind === 'settlement' && !h.settlement) h.settlement = o;
+    h.manual = true;
+    selectedHex = h;
+    selectedObject = o;
+    placementNote = 'Бросок: край — ' + MAP_DIRECTIONS[edge] + ', ' + fmtMiles(miles) +
+        (miles === 6 ? ' (противоположный край)' : '') + '; субгекс ' + nearestSubhex(h, point.x, point.y).index + '.';
+    document.getElementById('placementNote').textContent = placementNote;
+    scheduleSave();
+    renderScreen();
+    updateHexPanel();
+    updateObjectPanel();
+}
+
+function hitTestObject(x, y) {
+    let best = null, bestD = Infinity;
+    const reach = HEX * 0.55 + 6 / view.zoom;
+    for (let i = 0; i < hexes.length; i++) {
+        const h = hexes[i];
+        if (Math.abs(x - h.x) > HEX * 1.3 || Math.abs(y - h.y) > HEX * 1.3) continue;
+        for (let j = h.objects.length - 1; j >= 0; j--) {
+            const o = h.objects[j];
+            const p = objectPoint(h, o);
+            const d = Math.hypot(x - p.x, y - p.y);
+            const r = objectRadius(o) + reach;
+            if (d < r && d < bestD) {
+                best = { h: h, o: o };
+                bestD = d;
+            }
+        }
+    }
+    return best;
+}
+
+function hitTestHex(x, y) {
+    return findHexAt(x, y);
+}
+
+function moveObjectToHex(o, from, to) {
+    if (from === to) return;
+    const idx = from.objects.indexOf(o);
+    if (idx >= 0) from.objects.splice(idx, 1);
+    if (from.settlement === o) {
+        from.settlement = from.objects.find(function (x) { return x.kind === 'settlement'; }) || null;
+    }
+    to.objects.push(o);
+    if (o.kind === 'settlement' && !to.settlement) to.settlement = o;
+    from.manual = true;
+    to.manual = true;
 }
 
 function distToSeg(p, a, b) {
@@ -1160,99 +2598,422 @@ function distToSeg(p, a, b) {
 }
 
 function eraseFeatureAt(p) {
-    let best = -1, bestD = 8;
+    let best = -1, bestD = 8 / view.zoom;
     mapFeatures.forEach(function (f, i) {
         for (let j = 0; j < f.points.length - 1; j++) {
             const d = distToSeg(p, f.points[j], f.points[j + 1]);
             if (d < bestD) { bestD = d; best = i; }
         }
     });
-    if (best >= 0) { mapFeatures.splice(best, 1); renderScreen(); }
-}
-
-canvas.addEventListener('mousedown', function (e) {
-    if (!drawTool) return;
-    const p = canvasPos(e);
-    if (drawTool === 'erase') { eraseFeatureAt(p); return; }
-    drawing = { type: drawTool, points: [p] };
-});
-
-window.addEventListener('mousemove', function (e) {
-    if (!drawing) return;
-    const p = canvasPos(e);
-    const last = drawing.points[drawing.points.length - 1];
-    if (Math.abs(p[0] - last[0]) > 2 || Math.abs(p[1] - last[1]) > 2) {
-        drawing.points.push(p);
+    if (best >= 0) {
+        mapFeatures.splice(best, 1);
+        scheduleSave();
         renderScreen();
     }
-});
-
-window.addEventListener('mouseup', function () {
-    if (!drawing) return;
-    if (drawing.points.length >= 2) mapFeatures.push(drawing);
-    drawing = null;
-    renderScreen();
-});
-
-function displayHexInfo(h) {
-    const t = h.terrain;
-    let html = '<div class="info-item"><span class="info-label">Гекс:</span> ' + h.num + ' (колонка ' + (h.col + 1) + ', ряд ' + (h.row + 1) + ')</div>';
-    html += '<div class="info-item"><span class="info-label">Ландшафт:</span> ' + t.name + '</div>';
-    if (t.elevation) html += '<div class="info-item"><span class="info-label">Возвышенность:</span> ' + t.elevation + '</div>';
-    if (t.water) html += '<div class="info-item"><span class="info-label">Вода:</span> ' + t.water + '</div>';
-    if (h.settlement) html += '<div class="info-item"><span class="info-label">Население:</span> ' + h.settlement.icon + ' ' + h.settlement.pop + '<br>' + h.settlement.detail + '</div>';
-    else html += '<div class="info-item"><span class="info-label">Население:</span> Не заселено</div>';
-    html += '<div class="info-item"><span class="info-label">Цвет:</span> <span class="hex-color" style="background:' + t.color + '"></span></div>';
-    document.getElementById('hexDetails').innerHTML = html;
 }
 
-/* ================= DRAW TOOLS / EXPORT ================= */
+/* ================= MAP UI ================= */
 
-const DRAW_TOOLS = [['toolRiver', 'river'], ['toolRoadMain', 'roadMain'], ['toolRoadMinor', 'roadMinor'], ['toolErase', 'erase']];
-DRAW_TOOLS.forEach(function (t) {
-    document.getElementById(t[0]).addEventListener('click', function () {
-        drawTool = drawTool === t[1] ? null : t[1];
-        DRAW_TOOLS.forEach(function (x) { document.getElementById(x[0]).classList.toggle('active', drawTool === x[1]); });
-        canvas.style.cursor = drawTool ? 'crosshair' : 'pointer';
+function setDrawTool(tool) {
+    drawTool = tool;
+    drawing = null;
+    dragState = null;
+    panState = null;
+    const pairs = [['toolSelect', null], ['toolRiver', 'river'], ['toolRoadMain', 'roadMain'], ['toolRoadMinor', 'roadMinor'], ['toolErase', 'erase']];
+    pairs.forEach(function (p) {
+        const b = document.getElementById(p[0]);
+        if (b) b.classList.toggle('active', drawTool === p[1]);
     });
-});
-document.getElementById('toolClear').addEventListener('click', function () {
-    mapFeatures = [];
-    renderScreen();
-});
+    canvas.classList.remove('is-dragging');
+    canvas.style.cursor = drawTool ? 'crosshair' : 'grab';
+}
 
-document.getElementById('exportPng').addEventListener('click', function () {
+function zoomAt(factor) {
+    if (!view.cssW || !view.cssH) return;
+    const cx = view.cssW / 2, cy = view.cssH / 2;
+    const mx = (cx - view.panX) / view.zoom;
+    const my = (cy - view.panY) / view.zoom;
+    const nz = clamp(view.zoom * factor, 0.2, 6);
+    if (nz === view.zoom) return;
+    view.zoom = nz;
+    view.panX = cx - mx * view.zoom;
+    view.panY = cy - my * view.zoom;
+    view.initialized = true;
+    updateZoomLabel();
+    renderScreen();
+}
+
+function bindToolbarUi() {
+    const pairs = [['toolSelect', null], ['toolRiver', 'river'], ['toolRoadMain', 'roadMain'], ['toolRoadMinor', 'roadMinor'], ['toolErase', 'erase']];
+    pairs.forEach(function (p) {
+        const b = document.getElementById(p[0]);
+        if (b) b.addEventListener('click', function () { setDrawTool(p[1]); });
+    });
+    document.getElementById('toolClear').addEventListener('click', function () {
+        mapFeatures = [];
+        scheduleSave();
+        renderScreen();
+    });
+    document.getElementById('zoomIn').addEventListener('click', function () { zoomAt(1.25); });
+    document.getElementById('zoomOut').addEventListener('click', function () { zoomAt(0.8); });
+    document.getElementById('zoomFit').addEventListener('click', function () {
+        fitMapView();
+        renderScreen();
+    });
+    document.getElementById('detailToggle').addEventListener('change', function (e) {
+        detailMode = e.target.checked;
+        scheduleSave();
+        renderScreen();
+    });
+    document.getElementById('snapToggle').addEventListener('change', function (e) {
+        snapSubhex = e.target.checked;
+        scheduleSave();
+    });
+    document.getElementById('addObjectButton').addEventListener('click', addObject);
+    document.getElementById('placeBookButton').addEventListener('click', placeObjectByBook);
+}
+
+function bindObjectPanelUi() {
+    document.getElementById('objectList').addEventListener('click', function (e) {
+        const del = e.target.closest('[data-del-id]');
+        if (del) {
+            e.stopPropagation();
+            const found = findObjectById(del.getAttribute('data-del-id'));
+            if (found) deleteObject(found.o);
+            return;
+        }
+        const row = e.target.closest('[data-obj-id]');
+        if (row) {
+            const found = findObjectById(row.getAttribute('data-obj-id'));
+            if (found) selectObject(found.h, found.o);
+        }
+    });
+    document.getElementById('objectEditor').addEventListener('change', function (e) {
+        if (!selectedObject) return;
+        if (e.target.id === 'objNameInput') {
+            selectedObject.name = e.target.value.trim() || null;
+            selectedObject.manual = true;
+            if (selectedHex) selectedHex.manual = true;
+            scheduleSave();
+            renderScreen();
+            updateObjectPanel();
+        } else if (e.target.id === 'objNoteInput') {
+            selectedObject.note = e.target.value;
+            selectedObject.manual = true;
+            if (selectedHex) selectedHex.manual = true;
+            scheduleSave();
+        }
+    });
+    document.getElementById('objectEditor').addEventListener('click', function (e) {
+        if (e.target.closest('#deleteObjectButton') && selectedObject) deleteObject(selectedObject);
+    });
+}
+
+function bindCanvasUi() {
+    canvas.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 && e.button !== 1) return;
+        const p = mapPointFromEvent(e);
+        if (e.button === 1) {
+            e.preventDefault();
+            panState = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, panX: view.panX, panY: view.panY, moved: false };
+            canvas.classList.add('is-dragging');
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
+            return;
+        }
+        if (drawTool) {
+            if (drawTool === 'erase') { eraseFeatureAt(p); return; }
+            drawing = { type: drawTool, points: [p] };
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
+            renderScreen();
+            return;
+        }
+        const hit = hitTestObject(p.x, p.y);
+        if (hit) {
+            selectObject(hit.h, hit.o);
+            const op = objectPoint(hit.h, hit.o);
+            dragState = {
+                pointerId: e.pointerId, h: hit.h, o: hit.o,
+                startX: e.clientX, startY: e.clientY,
+                offX: op.x - p.x, offY: op.y - p.y,
+                moved: false
+            };
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
+            return;
+        }
+        const h = hitTestHex(p.x, p.y);
+        if (h) selectHex(h);
+        panState = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, panX: view.panX, panY: view.panY, moved: false };
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
+    });
+
+    window.addEventListener('pointermove', function (e) {
+        if (drawing) {
+            const p = mapPointFromEvent(e);
+            const last = drawing.points[drawing.points.length - 1];
+            if (Math.abs(p.x - last[0]) > 2 / view.zoom || Math.abs(p.y - last[1]) > 2 / view.zoom) {
+                drawing.points.push([p.x, p.y]);
+                renderScreen();
+            }
+            return;
+        }
+        if (dragState) {
+            const dx = e.clientX - dragState.startX;
+            const dy = e.clientY - dragState.startY;
+            if (!dragState.moved && Math.hypot(dx, dy) > 3) dragState.moved = true;
+            if (!dragState.moved) return;
+            const p = mapPointFromEvent(e);
+            const target = findHexAt(p.x, p.y) || dragState.h;
+            if (target !== dragState.h) {
+                moveObjectToHex(dragState.o, dragState.h, target);
+                dragState.h = target;
+            }
+            let pt;
+            if (e.shiftKey || !snapSubhex) {
+                pt = clampToHex(target, p.x + dragState.offX, p.y + dragState.offY);
+            } else {
+                pt = nearestSubhex(target, p.x + dragState.offX, p.y + dragState.offY);
+            }
+            setObjectLocal(target, dragState.o, pt.x, pt.y);
+            dragState.o.edge = null;
+            dragState.o.miles = null;
+            dragState.o.manual = true;
+            target.manual = true;
+            selectedHex = target;
+            selectedObject = dragState.o;
+            renderScreen();
+            updateHexPanel();
+            updateObjectPanel();
+            return;
+        }
+        if (panState) {
+            const dx = e.clientX - panState.startX;
+            const dy = e.clientY - panState.startY;
+            if (!panState.moved && Math.hypot(dx, dy) > 3) panState.moved = true;
+            if (panState.moved) {
+                view.panX = panState.panX + dx;
+                view.panY = panState.panY + dy;
+                view.initialized = true;
+                renderScreen();
+            }
+        }
+    });
+
+    window.addEventListener('pointerup', function () {
+        if (drawing) {
+            if (drawing.points.length >= 2) {
+                mapFeatures.push(drawing);
+                scheduleSave();
+            }
+            drawing = null;
+            renderScreen();
+        }
+        if (dragState) {
+            if (dragState.moved) scheduleSave();
+            dragState = null;
+            renderScreen();
+        }
+        if (panState) {
+            panState = null;
+            canvas.classList.remove('is-dragging');
+            renderScreen();
+        }
+    });
+
+    window.addEventListener('pointercancel', function () {
+        drawing = null;
+        dragState = null;
+        panState = null;
+        canvas.classList.remove('is-dragging');
+        renderScreen();
+    });
+
+    canvas.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        const p = mapPointFromEvent(e);
+        const factor = e.deltaY < 0 ? 1.15 : 0.87;
+        const nz = clamp(view.zoom * factor, 0.2, 6);
+        if (nz === view.zoom) return;
+        const rect = canvas.getBoundingClientRect();
+        view.zoom = nz;
+        view.panX = (e.clientX - rect.left) - p.x * nz;
+        view.panY = (e.clientY - rect.top) - p.y * nz;
+        view.initialized = true;
+        updateZoomLabel();
+        renderScreen();
+    }, { passive: false });
+
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+}
+
+function bindExportUi() {
+    document.getElementById('exportPng').addEventListener('click', exportPng);
+    document.getElementById('exportMd').addEventListener('click', exportMd);
+    document.getElementById('exportJson').addEventListener('click', exportJson);
+    document.getElementById('importJsonButton').addEventListener('click', function () {
+        document.getElementById('importJson').click();
+    });
+    document.getElementById('importJson').addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (file) importJsonFile(file);
+        e.target.value = '';
+    });
+}
+
+function bindWindowUi() {
+    let resizeTimer = null;
+    window.addEventListener('resize', function () {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+            if (resizeCanvas()) {
+                if (!view.initialized) fitMapView();
+                renderScreen();
+            }
+        }, 120);
+    });
+    window.addEventListener('beforeunload', function () {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveMapState();
+    });
+}
+
+function bindMapUi() {
+    bindToolbarUi();
+    bindObjectPanelUi();
+    bindCanvasUi();
+    bindExportUi();
+    bindWindowUi();
+}
+
+function renderLegend() {
+    const wrap = document.getElementById('mapLegend');
+    if (!wrap) return;
+    wrap.innerHTML = LEGEND_ITEMS.map(function (it) {
+        return '<div class="legend-item"><canvas class="legend-icon" width="64" height="64" data-legend="' + it.key + '"></canvas><span>' + it.label + '</span></div>';
+    }).join('');
+    wrap.querySelectorAll('canvas[data-legend]').forEach(function (cv) {
+        const c = cv.getContext('2d');
+        c.scale(2, 2);
+        drawLegendIcon(c, cv.getAttribute('data-legend'));
+    });
+}
+
+function drawLegendIcon(c, key) {
+    c.clearRect(0, 0, 32, 32);
+    c.save();
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    if (key === 'hills') drawHillGlyph(c, 16, 20, 20, 0.3, 1);
+    else if (key === 'mountains') drawPeakGlyph(c, 16, 20, 22, 2, 0.3, 1);
+    else if (key === 'highMountains') drawPeakGlyph(c, 16, 20, 22, 3, 0.3, 1);
+    else if (key === 'peaks') drawPeakGlyph(c, 16, 20, 22, 4, 0.3, 1);
+    else if (key === 'woods') {
+        drawTree(c, 20, 21, 15, 'pine', 0.3, 1);
+        drawTree(c, 10, 22, 11, 'leaf', 0.7, 1);
+    } else if (key === 'elevatedWoods') {
+        drawHillGlyph(c, 16, 23, 18, 0.3, 1);
+        drawTree(c, 22, 16, 10, 'pine', 0.3, 1);
+    } else if (key === 'swamp') drawSwampGlyph(c, 16, 16, 20, 0.3, 1);
+    else if (key === 'oasis') drawOasisGlyph(c, 16, 17, 18, 1);
+    else if (key === 'canyon') drawCanyonGlyph(c, 16, 16, 20, 0.3, 1);
+    else if (key === 'ocean') drawWavesGlyph(c, 16, 16, 22, 0.3, 1);
+    else if (key === 'castle') drawFortBadge(c, 16, 16, 16, 'castle', 1);
+    else if (key === 'keep') drawFortBadge(c, 16, 16, 16, 'keep', 1);
+    else if (key === 'wall') drawFortBadge(c, 16, 16, 16, 'wall', 1);
+    else if (key === 'city') drawSettlementGlyph(c, 16, 17, 22, 'city', 'none', 0.3, 1);
+    else if (key === 'village') drawSettlementGlyph(c, 16, 17, 22, 'village', 'none', 0.3, 1);
+    else if (key === 'hamlet') drawSettlementGlyph(c, 16, 17, 22, 'hamlet', 'none', 0.3, 1);
+    else if (key === 'farm') drawSettlementGlyph(c, 16, 17, 22, 'farm', 'none', 0.3, 1);
+    else if (key === 'lair') drawObjectGlyph(c, 16, 16, 18, 'lair', 0.3, 1, MAP_PALETTE.accentBrick);
+    else if (key === 'ruin') drawObjectGlyph(c, 16, 16, 18, 'ruin', 0.3, 1, MAP_PALETTE.accentStone);
+    else if (key === 'cave') drawObjectGlyph(c, 16, 16, 18, 'cave', 0.3, 1, MAP_PALETTE.inkSoft);
+    else if (key === 'camp') drawObjectGlyph(c, 16, 16, 18, 'camp', 0.3, 1, MAP_PALETTE.accentBrick);
+    else if (key === 'well') drawObjectGlyph(c, 16, 16, 18, 'well', 0.3, 1, MAP_PALETTE.accentBlue);
+    else if (key === 'landmark') drawObjectGlyph(c, 16, 16, 18, 'landmark', 0.3, 1, MAP_PALETTE.accentStone);
+    else if (key === 'note') drawObjectGlyph(c, 16, 16, 18, 'note', 0.3, 1, MAP_PALETTE.accentGold);
+    else if (key === 'river') {
+        c.strokeStyle = DRAW_STYLES.river.color;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(5, 24);
+        c.bezierCurveTo(12, 18, 15, 26, 27, 8);
+        c.stroke();
+    } else if (key === 'roadMain') {
+        c.strokeStyle = DRAW_STYLES.roadMain.color;
+        c.lineWidth = 2.8;
+        c.beginPath();
+        c.moveTo(5, 24);
+        c.bezierCurveTo(12, 18, 15, 26, 27, 8);
+        c.stroke();
+    } else if (key === 'roadMinor') {
+        c.strokeStyle = DRAW_STYLES.roadMinor.color;
+        c.lineWidth = 1.5;
+        c.setLineDash([5, 4]);
+        c.beginPath();
+        c.moveTo(5, 24);
+        c.bezierCurveTo(12, 18, 15, 26, 27, 8);
+        c.stroke();
+        c.setLineDash([]);
+    }
+    c.restore();
+}
+
+/* ================= MAP EXPORT ================= */
+
+function exportPng() {
     const scale = 3;
+    const b = mapBounds();
+    const footer = 28;
     const out = document.createElement('canvas');
-    out.width = canvas.width * scale;
-    out.height = canvas.height * scale;
-    drawTerrainLayer(out.getContext('2d'), scale);
-    drawFeaturesLayer(out.getContext('2d'), scale, mapFeatures);
+    out.width = Math.ceil(b.w * scale);
+    out.height = Math.ceil(b.h * scale + footer);
+    const c = out.getContext('2d');
+    c.fillStyle = MAP_PALETTE.paper;
+    c.fillRect(0, 0, out.width, out.height);
+    c.save();
+    c.scale(scale, scale);
+    drawMapContent(c, { export: true, lineScale: 0.8, zoom: 1, detail: false });
+    c.restore();
+    c.fillStyle = MAP_PALETTE.inkSoft;
+    c.font = "16px 'Gentium Book Plus', Georgia, serif";
+    c.fillText('1 гекс = 6 миль', 12, out.height - 9);
     const a = document.createElement('a');
     a.download = 'hexmap.png';
     a.href = out.toDataURL('image/png');
     a.click();
-});
+}
 
 function buildMd() {
-    const biome = parseInt(document.getElementById('biomeSelect').value);
-    const ocean = biome === 1 && document.getElementById('oceanToggle').checked;
-    const biomeName = biomeLabel(biome, ocean);
-    const lines = ['# Описание карты — биом: ' + biomeName, ''];
+    const lines = ['# Описание карты — биом: ' + biomeLabel(mapMeta.biome, mapMeta.ocean) + ', 1 гекс = 6 миль', ''];
     const settled = [];
+    const objects = [];
     const features = [];
     hexes.forEach(function (h) {
         const t = h.terrain;
-        if (h.settlement) settled.push(h);
+        h.objects.forEach(function (o) {
+            if (o.kind === 'settlement') settled.push({ h: h, o: o });
+            else objects.push({ h: h, o: o });
+        });
         if (t.name === 'Глубокий каньон') features.push({ h: h, txt: 'Глубокий каньон' });
         if (t.water === 'Колодец или оазис') features.push({ h: h, txt: 'Колодец или оазис' });
         else if (t.water === 'Остров') features.push({ h: h, txt: 'Остров' });
     });
     lines.push('## Поселения');
     if (settled.length === 0) lines.push('— нет —');
-    settled.forEach(function (h) {
-        const s = h.settlement;
-        lines.push('- **Гекс ' + h.num + '** — ' + s.icon + ' ' + s.pop + (s.detail ? '. ' + s.detail : ''));
+    settled.forEach(function (it) {
+        const h = it.h, s = it.o;
+        const namePrefix = (s.name && s.pop.indexOf(s.name) < 0) ? '«' + s.name + '» — ' : '';
+        lines.push('- **Гекс ' + h.num + '** — ' + namePrefix + settlementTypeLabel(s) +
+            (s.fort && s.fort !== 'none' ? ', ' + fortLabel(s.fort) : '') + '. ' +
+            s.pop + (s.detail ? '. ' + s.detail : '') + ' Позиция: ' + objectPositionText(h, s) + '.');
+    });
+    lines.push('');
+    lines.push('## Объекты');
+    if (objects.length === 0) lines.push('— нет —');
+    objects.forEach(function (it) {
+        const o = it.o;
+        const name = o.name ? ' «' + o.name + '»' : '';
+        lines.push('- **Гекс ' + it.h.num + '** — ' + objectTypeLabel(o) + name + '. Позиция: ' + objectPositionText(it.h, o) + '.');
+        if (o.note) lines.push('  ' + o.note.replace(/\s+/g, ' ').trim());
     });
     lines.push('');
     lines.push('## Особенности');
@@ -1265,14 +3026,40 @@ function buildMd() {
     return lines.join('\n');
 }
 
-document.getElementById('exportMd').addEventListener('click', function () {
+function exportMd() {
     const blob = new Blob([buildMd()], { type: 'text/markdown' });
     const a = document.createElement('a');
     a.download = 'hexmap.md';
     a.href = URL.createObjectURL(blob);
     a.click();
     URL.revokeObjectURL(a.href);
-});
+}
+
+function exportJson() {
+    const blob = new Blob([JSON.stringify(serializeMapState(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.download = 'hexmap.json';
+    a.href = URL.createObjectURL(blob);
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+function importJsonFile(file) {
+    if (hasManualWork() && !confirm('Загрузить JSON вместо текущей карты? Несохранённые изменения будут потеряны.')) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+        try {
+            const data = JSON.parse(reader.result);
+            if (!applyMapState(data, 'import')) throw new Error('bad map');
+            saveMapState();
+        } catch (e) {
+            placementNote = 'Не удалось прочитать JSON карты.';
+            document.getElementById('placementNote').textContent = placementNote;
+        }
+    };
+    reader.readAsText(file);
+}
+
 
 function encAdd(label, html) {
     return '<div class="enc-step"><div class="enc-label">' + label + '</div><div class="enc-val">' + html + '</div></div>';
@@ -4540,7 +6327,8 @@ function lairPlaceHandler() {
     const miles = roll(6);
     const unit = miles === 1 ? 'миля' : miles <= 4 ? 'мили' : 'миль';
     document.getElementById('dirResult').innerHTML = 'Край гекса — <b>' + direction +
-        '</b>. Смещение вглубь — <b>' + miles + ' ' + unit + '</b>.';
+        '</b>. Смещение вглубь — <b>' + miles + ' ' + unit + '</b>' +
+        (miles === 6 ? ' (противоположный край)' : '') + '.';
 }
 
 const LOST = {
@@ -4588,7 +6376,7 @@ function rollLineHtml(log, terrain, populated, settlement) {
     if (p) lines.push('<div class="rline">Населённость: <b>1d' + p.d + ' = ' + p.v + '</b> → ' + (populated ? 'заселён' : 'не заселён') + '</div>');
     if (settlement) {
         const s = log.find(function (x) { return x.k === 'settlement'; });
-        lines.push('<div class="rline">Поселение: <b>1d6 = ' + (s ? s.v : '?') + '</b> → ' + settlement.icon + ' ' + settlement.pop + '</div>');
+        lines.push('<div class="rline">Поселение: <b>1d6 = ' + (s ? s.v : '?') + '</b> → ' + settlement.pop + (settlement.fort && settlement.fort !== 'none' ? ' [' + fortLabel(settlement.fort) + ']' : '') + '</div>');
         if (settlement.detail) lines.push('<div class="rline muted">' + settlement.detail + '</div>');
         log.filter(function (x) { return x.k === 'sub'; }).forEach(function (x) {
             lines.push('<div class="rline muted">' + x.label + ': <b>' + x.d + 'd' + x.n + (x.mult > 1 ? '×' + x.mult : '') + ' = ' + x.v + '</b></div>');
@@ -6052,11 +7840,12 @@ document.querySelectorAll('.tab-btn').forEach(function (b) {
         document.querySelectorAll('.tab-btn').forEach(function (x) { x.classList.remove('active'); });
         b.classList.add('active');
         document.querySelectorAll('.tab').forEach(function (t) { t.style.display = t.id === b.dataset.tab + 'Tab' ? '' : 'none'; });
+        if (b.dataset.tab === 'map') onMapShown();
     });
 });
 
 renderHistory();
-initMap();
+bootMap();
 initTreasure2();
 initLairs2();
 </script>
