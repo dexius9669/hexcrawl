@@ -6021,7 +6021,7 @@ function articleEncounter2(info, terrain) {
             if (satyrRoll >= 2 && satyrRoll <= 7) satyrs += roll(6);
         }
         return {
-            ...group(count, 'Роща дриад: ' + count + ' дриад; воинов-защитников ' + warriors + ', сатиров ' + satyrs + '.'),
+            ...group(count, 'Роща дриад: ' + count + ' ' + plural(count, ['дриада', 'дриады', 'дриад']) + '; воинов-защитников ' + warriors + ', сатиров ' + satyrs + '.'),
             lair: true,
             lairContext: { kind: 'card', key: 'Дриада', count, warriors, satyrs }
         };
@@ -6247,7 +6247,7 @@ function enc2RenderStep1() {
         if (st.info.kind === 'dragon') steps.push(encAdd('Карточка дракона (с. 39–40)', dragonCard2(st.dragon)));
         else if (st.info.kind === 'creature') steps.push(encAdd('Обитатель (приложение II)', creatureCard2(st.info)));
         else if (st.info.kind === 'human') steps.push(encAdd('Людской отряд (с. 57–59)', humanCard2(st.info)));
-        steps.push(encAdd('Численность', (st.numValue !== '' && st.numValue != null) ? '<b>' + st.numValue + '</b> · ' + st.numHint : st.numHint));
+        if (!st.continued) steps.push(encAdd('Численность', (st.numValue !== '' && st.numValue != null) ? '<b>' + st.numValue + '</b> · ' + st.numHint : st.numHint));
     }
     if (st.contextQuestion) {
         steps.push(encAdd('Обстановка встречи', '<b>' + st.inhabitant + '</b>. ' + st.contextQuestion +
@@ -6309,7 +6309,6 @@ function enc2Finalize() {
             const dice = rollDiceExpr2(2, 6);
             pf.basis = dice.sum >= tr.on[0] && dice.sum <= tr.on[1] ? 'cache' : 'none';
             pf.rolls = tr.count;
-            pf.hint += ' Проверка сокровищ: ' + (pf.basis === 'cache' ? 'есть' : 'нет') + '.';
         }
     }
     st.encounter = pf;
@@ -6594,12 +6593,12 @@ function enc2LairInlineHtml2(st, n) {
     const ctx = st.encounter && st.encounter.lairContext;
     if (!ctx) return '';
     if (ctx.kind === 'card') {
-        const cardContext = { ...ctx };
+        const cardContext = { ...ctx, inline: true };
         if (cardContext.count != null && n != null) cardContext.count = n;
         const card = rollLairCard2(ctx.key, ctx.variant, cardContext);
         if (!card) return '';
         return '<details class="enc-cache" open><summary>' + card.title + '</summary>' +
-            lairCardHtml2(card, { loot: false }) + '</details>';
+            lairCardHtml2(card, { loot: false, inline: true }) + '</details>';
     }
     if (ctx.kind === 'complex') {
         const options = { ...(ctx.options || {}) };
@@ -6615,7 +6614,7 @@ function enc2LairInlineHtml2(st, n) {
         };
         const complex = rollLairComplex2(ctx.key, options);
         return '<details class="enc-cache"><summary>' + LAIR_PEOPLES2[ctx.key] + '</summary>' +
-            lairOverviewHtml2(complex, { loot: false }) + '</details>';
+            lairOverviewHtml2(complex, { loot: false, inline: true }) + '</details>';
     }
     return '';
 }
@@ -6627,7 +6626,8 @@ function enc2Continue() {
     if (numRaw === '') { alert('Укажите численность: книга задаёт диапазон или выбор по обстановке.'); return; }
     const n = parseInt(numRaw);
     const steps = [];
-    steps.push(encAdd('Численность', '<b>' + n + '</b>. ' + st.numHint + ((st.numValue !== '' && st.numValue != null && n !== st.numValue) ? ' <span class="muted">(число исправлено Рефери)</span>' : '')));
+    const numChanged = st.numValue !== '' && st.numValue != null && String(n) !== String(st.numValue);
+    steps.push(encAdd('Численность', '<b>' + n + '</b> · ' + st.numHint + (numChanged ? ' <span class="muted">(число исправлено Рефери)</span>' : '')));
     if (st.retinue) {
         const s = st.retinue.scale;
         const fant = enc2El('encNumFant').value, comp = enc2El('encNumComp').value;
@@ -6783,6 +6783,8 @@ function enc2Continue() {
         steps.push(encAdd('Добыча', treasureHtml));
     }
     st.step2html = steps.join('');
+    st.continued = true;
+    enc2RenderStep1();
     enc2El('encOutput').innerHTML = (st.step1snapshot || '') + st.step2html;
     if (st.dragon) {
         const g = enc2El('encDragonGoal'), c = enc2El('encDragonConcession');
@@ -7006,7 +7008,7 @@ function lairLevelHtml2(level, levelCount) {
 function lairOverviewHtml2(complex, options = {}) {
     const { key, population, levels, caveSize } = complex;
     let html = encAdd(LAIR_PEOPLES2[key], lairMembersHtml2(population.members) + '.' +
-        '<details class="enc-cache"><summary>Броски населения</summary><div>' + population.details.join('<br>') + '</div></details>');
+        (options.inline ? '' : '<details class="enc-cache"><summary>Броски населения</summary><div>' + population.details.join('<br>') + '</div></details>'));
     html += encAdd('Главный вход', lairMainHtml2(complex));
     html += encAdd('Потайные боковые входы', lairSidesHtml2(complex));
 
@@ -7040,7 +7042,7 @@ function lairOverviewHtml2(complex, options = {}) {
         html += encAdd('Свартальвы', 'Естественный солнечный свет обращает свартальва в камень, свет факела и фонаря безопасен. Боковой ход позволяет выйти в тыл. Если путники доверились ложному проводнику, на 7–12 при 2к6 он приводит к засаде из четырёх свартальвов на каждого путника. На 2–6 оставляет их в незнакомых ходах.');
     }
     if (options.loot === false) {
-        html += encAdd('Добыча', key === 'Чёрный эльф'
+        if (!options.inline) html += encAdd('Добыча', key === 'Чёрный эльф'
             ? 'Состав сокровищ определяет Рефери по обстановке.'
             : 'Добыча учтена в шаге «Добыча» встречи.');
         return html;
@@ -7667,6 +7669,7 @@ function rollTenguLair2(context) {
 }
 
 function rollNymphLair2(variant, context) {
+    const inline = context && context.inline;
     const kind = (context && context.variant) || variant || 'наяда';
     const countRoll = context && context.count != null ? null : rollDiceExpr2(1, 3);
     const count = context && context.count != null ? context.count : countRoll.value;
@@ -7717,10 +7720,13 @@ function rollNymphLair2(variant, context) {
         }
         if (satyrRoll) rolls.push('Сатиры · ' + fmtRoll2(satyrRoll) + ' → ' + (satyrs ? 'да' : 'нет'));
     }
-    const lootRoll = rollDiceExpr2(2, 6);
-    const hasLoot = lootRoll.value === 7 || lootRoll.value === 8;
-    const caches = hasLoot ? lairCacheParts2(3) : [];
-    lines.push('Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → три броска по таблице сокровищ.' : ' → добычи нет.'));
+    let caches = [];
+    if (!inline) {
+        const lootRoll = rollDiceExpr2(2, 6);
+        const hasLoot = lootRoll.value === 7 || lootRoll.value === 8;
+        caches = hasLoot ? lairCacheParts2(3) : [];
+        lines.push('Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → три броска по таблице сокровищ.' : ' → добычи нет.'));
+    }
     lines.push('Зов: каждый смертный мужчина делает спасбросок от чар 2к6; на 8 и меньше остаётся у нимфы на к6 недель. Пленная нимфа: каждый день 2к6, на 11–12 она ускользает.');
     return lairCard2({
         key: 'Нимфа',
@@ -7734,6 +7740,7 @@ function rollNymphLair2(variant, context) {
 }
 
 function rollDryadLair2(context) {
+    const inline = context && context.inline;
     const countRoll = context && context.count != null ? null : rollDiceExpr2(1, 6);
     const count = context && context.count != null ? context.count : countRoll.value;
     const members = { 'дриады': count };
@@ -7757,27 +7764,32 @@ function rollDryadLair2(context) {
     if (satyrs) members['сатиры'] = satyrs;
     rolls.push('Воины-защитники · ' + warriors + (context && context.warriors != null ? ' (из встречи)' : ' (4–5 на 2к6 за каждую)'));
     rolls.push('Сатиры · ' + satyrs + (context && context.satyrs != null ? ' (из встречи)' : ' (2–7 на 2к6, затем к6)'));
-    const lootRoll = rollDiceExpr2(2, 6);
-    const hasLoot = lootRoll.value >= 8;
-    const caches = hasLoot ? lairCacheParts2(2) : [];
+    const lines = [
+        'В роще живут ' + count + ' ' + plural(count, ['дриада', 'дриады', 'дриад']) + '. Для каждой отдельно проверяются воин-защитник и сатиры.',
+        'Очарование: каждый мужчина из людей делает спасбросок от чар 2к6; на 8 и меньше служит дриаде неделю за каждый пункт Внешности.',
+        satyrs ? 'Вместе с дриадами пируют ' + satyrs + ' ' + plural(satyrs, ['сатир', 'сатира', 'сатиров']) + '.' : 'Сатиров при дриадах нет.'
+    ];
+    let caches = [];
+    if (!inline) {
+        const lootRoll = rollDiceExpr2(2, 6);
+        const hasLoot = lootRoll.value >= 8;
+        caches = hasLoot ? lairCacheParts2(2) : [];
+        lines.push('Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → два броска по таблице сокровищ.' : ' → добычи нет.'));
+    }
+    lines.push('За пленную дриаду в землях, где терпят работорговлю, дают 120 золотых.');
     return lairCard2({
         key: 'Дриада',
         title: 'Роща дриад',
         members,
         rolls,
-        lines: [
-            'В роще живут ' + count + ' ' + plural(count, ['дриада', 'дриады', 'дриад']) + '. Для каждой отдельно проверяются воин-защитник и сатиры.',
-            'Очарование: каждый мужчина из людей делает спасбросок от чар 2к6; на 8 и меньше служит дриаде неделю за каждый пункт Внешности.',
-            satyrs ? 'Вместе с дриадами пируют ' + satyrs + ' ' + plural(satyrs, ['сатир', 'сатира', 'сатиров']) + '.' : 'Сатиров при дриадах нет.',
-            'Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → два броска по таблице сокровищ.' : ' → добычи нет.'),
-            'За пленную дриаду в землях, где терпят работорговлю, дают 120 золотых.'
-        ],
+        lines,
         lootTitle: 'Добыча рощи дриад',
         loot: () => caches
     });
 }
 
 function rollSphinxLair2(variant, context) {
+    const inline = context && context.inline;
     const kind = (context && context.variant) || variant || 'человек';
     let members;
     let rolls;
@@ -7811,10 +7823,14 @@ function rollSphinxLair2(variant, context) {
             'Вмешавшийся до ответа делает спасбросок от чар 2к6−2; на 9+ может атаковать, на 8 и меньше погибает.'
         ];
     }
-    const lootRoll = rollDiceExpr2(2, 6);
-    const hasLoot = lootRoll.value === 4 || lootRoll.value === 5;
-    const cache = hasLoot ? rollCache2(0) : null;
-    lines.push('Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → один бросок по таблице сокровищ.' : ' → добычи нет.'));
+    let hasLoot = false;
+    let cache = null;
+    if (!inline) {
+        const lootRoll = rollDiceExpr2(2, 6);
+        hasLoot = lootRoll.value === 4 || lootRoll.value === 5;
+        cache = hasLoot ? rollCache2(0) : null;
+        lines.push('Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → один бросок по таблице сокровищ.' : ' → добычи нет.'));
+    }
     return lairCard2({
         key: 'Сфинкс',
         title: kind === 'зверь' ? 'Логово сфинксов' : 'Проход сфинкса',
@@ -8170,14 +8186,14 @@ function lairCardHtml2(card, options = {}) {
     if (!card) return '<p class="muted">Логово не выбрано.</p>';
     const members = lairMembersHtml2(card.members);
     let population = members ? members + '.' : 'Численность определяет Рефери.';
-    if (card.rolls.length) {
+    if (card.rolls.length && !options.inline) {
         population += '<details class="enc-cache"><summary>Броски населения и спутников</summary><div>' +
             card.rolls.join('<br>') + '</div></details>';
     }
     let html = encAdd(card.title, population);
     if (card.lines.length) html += encAdd('Особенности', card.lines.join('<br>'));
     if (options.loot === false) {
-        html += encAdd('Добыча', card.loot ? 'Добыча учтена в шаге «Добыча» встречи.' : card.lootNote);
+        if (!options.inline || !card.loot) html += encAdd('Добыча', card.loot ? 'Добыча учтена в шаге «Добыча» встречи.' : card.lootNote);
     } else if (card.loot) {
         html += encAdd('Добыча', '<button type="button" data-lair-card-loot>Определить добычу</button><div id="lairLootResult"></div>');
     } else {
