@@ -661,7 +661,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <button class="action" type="button" id="randomLairPlaceButton">Создать место</button>
         </div>
         <div id="randomLairPlaceResult" class="enc-output"></div>
-        <p class="hint">к8: 1 промышленные или коммерческие постройки, 2 храм, 3 пещера, 4 форт или небольшая крепость, 5 ферма, 6 башня Пользователя Магии, 7 могильник (только для нежити), 8 — комбинация. У нежити 7 — одиночный могильник, 8 — комбинация. В комбинации к6: 1–2 два разных места, 3–4 три, 5–6 четыре; числа комнат, башен, переходов и уровней бросаются для каждого места отдельно. Числа урезаны до размеров логова: не больше двух этажей (у башни Магии — четырёх) и двух подземных уровней.</p>
+        <p class="hint">к8: 1 промышленные или коммерческие постройки, 2 храм, 3 пещера, 4 форт или небольшая крепость, 5 ферма, 6 башня Пользователя Магии, 7 могильник (только для нежити), 8 — комбинация. У нежити 7 — одиночный могильник, 8 — комбинация. В комбинации к6: 1–2 два разных места, 3–4 три, 5–6 четыре; числа комнат, башен, переходов и уровней бросаются для каждого места отдельно. Числа урезаны до размеров логова: место должно проходиться за одну-две игры, а не превращаться в подземелье.</p>
     </div>
 </section>
 
@@ -5341,14 +5341,24 @@ function rollLairLoot2(complex) {
 
 const RANDOM_LAIR_TYPES2 = [
     { id: 1, name: 'Промышленные или коммерческие постройки',
-        detail: 'Лесопилка, шахта, плавильня, гончарня, стеклодувня, солеварня, каменоломня, таверна, ярмарочная площадь, торговый пост и т. п.' },
-    { id: 2, name: 'Храм', detail: 'Святилище или храм; 1–2 этажа и подземелье.' },
-    { id: 3, name: 'Пещера', detail: 'Естественная пещера или система ходов.' },
-    { id: 4, name: 'Форт или небольшая крепость', detail: 'Ранее неизвестный форт или небольшая крепость.' },
-    { id: 5, name: 'Ферма', detail: 'Жилая ферма с хозяйственными постройками.' },
-    { id: 6, name: 'Башня Пользователя Магии', detail: 'Башня волшебника с подземельем.' },
-    { id: 7, name: 'Место погребения', detail: 'Только для нежити: могильник или место погребения.' }
+        detail: 'Лесопилка, шахта, плавильня, гончарня, стеклодувня, солеварня, каменоломня, таверна, ярмарочная площадь, торговый пост и т. п.',
+        ranges: { buildings: [1, 6], roomsPerBuilding: [1, 4], passages: [1, 6], undergroundLevels: [1, 2] } },
+    { id: 2, name: 'Храм', detail: 'Святилище или храм; 1–2 этажа и подземелье.',
+        ranges: { rooms: [2, 10], floors: [1, 2], passages: [1, 6], undergroundLevels: [1, 2] } },
+    { id: 3, name: 'Пещера', detail: 'Естественная пещера или система ходов.',
+        ranges: { passages: [3, 12], undergroundLevels: [1, 2] } },
+    { id: 4, name: 'Форт или небольшая крепость', detail: 'Ранее неизвестный форт или небольшая крепость.',
+        ranges: { rooms: [2, 8], towers: [1, 2], floors: [1, 2], passages: [1, 6], undergroundLevels: [1, 2] } },
+    { id: 5, name: 'Ферма', detail: 'Жилая ферма с хозяйственными постройками.',
+        ranges: { buildings: [1, 4], roomsPerBuilding: [1, 3], floors: [1, 2], passages: [0, 3], levelsFromPassages: true } },
+    { id: 6, name: 'Башня Пользователя Магии', detail: 'Башня волшебника с подземельем.',
+        ranges: { rooms: [2, 8], floors: [2, 4], passages: [2, 8], undergroundLevels: [0, 2] } },
+    { id: 7, name: 'Место погребения', detail: 'Только для нежити: могильник или место погребения.',
+        ranges: { graves: [1, 40], passages: [1, 6], undergroundLevels: [1, 2] } }
 ];
+
+// Порядок задаёт порядок бросков: graves идёт перед passages, как в книжной таблице.
+const RANDOM_LAIR_COUNT_FIELDS2 = ['buildings', 'rooms', 'towers', 'floors', 'graves', 'passages', 'undergroundLevels'];
 
 const RANDOM_LAIR_BUTTON_KEYS2 = ['Вампир', 'Ликантроп', 'Гидра', 'Минотавр', 'Василиск', 'Разбойники', 'Повстанцы', 'Налётчики'];
 
@@ -5358,58 +5368,20 @@ function rollRange2(min, max) {
 
 function randomLairType2(id) {
     const base = RANDOM_LAIR_TYPES2.find(type => type.id === id) || RANDOM_LAIR_TYPES2[2];
+    const ranges = base.ranges;
     const result = { id: base.id, name: base.name, detail: base.detail };
-    let buildings = null;
-    let rooms = null;
-    let towers = null;
-    let floors = null;
-    let passages = null;
-    let undergroundLevels = null;
-    let graves = null;
-    if (id === 1) {
-        buildings = rollRange2(1, 6);
-        rooms = 0;
-        for (let i = 0; i < buildings; i++) rooms += rollRange2(1, 4);
-        passages = rollRange2(1, 6);
-        undergroundLevels = rollRange2(1, 2);
-    } else if (id === 2) {
-        rooms = rollRange2(2, 10);
-        floors = rollRange2(1, 2);
-        passages = rollRange2(1, 6);
-        undergroundLevels = rollRange2(1, 2);
-    } else if (id === 3) {
-        passages = rollRange2(3, 12);
-        undergroundLevels = rollRange2(1, 2);
-    } else if (id === 4) {
-        rooms = rollRange2(2, 8);
-        towers = rollRange2(1, 2);
-        floors = rollRange2(1, 2);
-        passages = rollRange2(1, 6);
-        undergroundLevels = rollRange2(1, 2);
-    } else if (id === 5) {
-        buildings = rollRange2(1, 4);
-        rooms = 0;
-        for (let i = 0; i < buildings; i++) rooms += rollRange2(1, 3);
-        floors = rollRange2(1, 2);
-        passages = rollRange2(0, 3);
-        undergroundLevels = passages > 0 ? 1 : 0;
-    } else if (id === 6) {
-        rooms = rollRange2(2, 8);
-        floors = rollRange2(2, 4);
-        passages = rollRange2(2, 8);
-        undergroundLevels = rollRange2(0, 2);
-    } else if (id === 7) {
-        graves = rollRange2(1, 40);
-        passages = rollRange2(1, 6);
-        undergroundLevels = rollRange2(1, 2);
+    for (const field of RANDOM_LAIR_COUNT_FIELDS2) {
+        if (field === 'rooms' && ranges.roomsPerBuilding) {
+            result.rooms = 0;
+            for (let i = 0; i < result.buildings; i++) {
+                result.rooms += rollRange2(ranges.roomsPerBuilding[0], ranges.roomsPerBuilding[1]);
+            }
+            continue;
+        }
+        const range = ranges[field];
+        result[field] = range ? rollRange2(range[0], range[1]) : null;
     }
-    result.buildings = buildings;
-    result.rooms = rooms;
-    result.towers = towers;
-    result.floors = floors;
-    result.passages = passages;
-    result.undergroundLevels = undergroundLevels;
-    result.graves = graves;
+    if (ranges.levelsFromPassages) result.undergroundLevels = result.passages > 0 ? 1 : 0;
     return result;
 }
 
