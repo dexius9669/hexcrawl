@@ -21,8 +21,8 @@ No build, test, lint, typecheck, or git hooks. Files:
   `DaD.md` is authoritative; never invent biome or settlement rules beyond it.
   Hex-internal placement is a separate presentation aid: the CoZ section
   «Детали гекса» (`CoZ_книга.md` lines 831–873, source outside this repo)
-  supplies the edge + d6-miles procedure; the continuous 1-mile fine grid is a
-  presentation aid. It does not
+  supplies the edge + d6-sixths procedure; the continuous 1/6-grid (≈1.7 km
+  fine hexes) is a presentation aid. It does not
   add terrain or population rules.
 - **Travel, encounters and treasure** ("Генератор встреч"): the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants and encounter tables,
@@ -128,14 +128,15 @@ separate from rendering so they can be tested with forced dice.
 
 ## Map gotchas
 
-- UI text is Russian; generated settlement names use the fantasy-English
-  syllable generator; encounter names are Russian (2.0 book).
-- **Hex scale is a deliberate house rule: 6 miles edge-to-edge**, not the
-  book's 5 miles. `lairPlaceHandler` rolls 1d6 miles from the chosen edge and
-  6 means the opposite edge; this is correct and must not be "fixed" to
-  `6 = 0`. The map tab's «По книге» button uses the same rule; d12 gives
-  half-mile steps (0.5–6, 12 = opposite edge). The UI and Markdown export
-  state `1 гекс = 6 миль`.
+- UI text is Russian; generated settlement and castle names use the Russian
+  two-part toponym generator (adjective + noun); encounter names are Russian
+  (2.0 book).
+- **Hex scale is a deliberate house rule: 10 km edge-to-edge**, not the
+  book's 5 miles. `lairPlaceHandler` rolls 1d6 sixths of the 10 km hex from the
+  chosen edge and 6 means the opposite edge (10 km); this is correct and must
+  not be "fixed" to `6 = 0`. The map tab's «Добавить» checkbox
+  «Определить внутри гекса» uses the same rule. The UI and Markdown export
+  state `1 гекс = 10 км`.
 - The map tab is a paper/pastel drawing: warm paper, ink outlines, vector
   terrain symbols (trees, hill arcs, peaks, swamp, canyon, waves), no emoji.
   Settlement type and fortification are separate vector glyphs; a castle/keep/
@@ -145,11 +146,11 @@ separate from rendering so they can be tested with forced dice.
   with zoom (about 20–600 %), pan, and fit; `view = {zoom, panX, panY}` and
   `mapPointFromEvent` convert screen to map coordinates. Click, draw, and drag
   all use map coordinates.
-- The map has two layers: 5×5 parent 6-mile hexes and a continuous grid of
-  1-mile hexes (904 cells for the default 5×5; 88 100 for 50×50). Parent
-  boundaries are smooth regular hexes drawn over the fine grid; a fine cell
-  belongs to the parent whose centre contains it, so a parent gets about
-  34–38 cells (36–38 is typical), not exactly 37. Fine cells inherit the
+- The map has two layers: 5×5 parent 10-km hexes and a continuous grid of
+  1/6-parent (≈1.67 km) hexes (904 cells for the default 5×5; 88 100 for
+  50×50). Parent boundaries are smooth regular hexes drawn over the fine grid;
+  a fine cell belongs to the parent whose centre contains it, so a parent gets
+  about 34–38 cells (36–38 is typical), not exactly 37. Fine cells inherit the
   parent terrain.
 - Detail mode (default for 5×5) draws the fine grid, one small terrain symbol
   per fine cell, thick parent boundaries and global `q.r` numbers (for the
@@ -162,13 +163,15 @@ separate from rendering so they can be tested with forced dice.
   are keyed by `q.r` and listed separately in the Markdown export.
 - Objects live on fine cells (`q`, `r`, plus optional `ox`/`oy` free offset
   inside the cell); parent objects aggregate all of them. Detail-mode drags snap
-  to fine-cell centres unless Shift is held. «По книге» rolls edge + miles and
-  snaps to the nearest fine cell; 6 miles remains the opposite edge and d12
-  gives half-mile steps.
-- Map state v3 (`dadMapStateV3`) stores parent terrain, objects with `q`/`r`,
-  painted subhex overrides, lines and detail/snap flags. A v2 state is migrated
-  once: each object moves to the nearest fine cell. PNG export uses fine mode
-  in detail mode for maps up to 20×20 (the 5×5 default) and parent mode
+  to fine-cell centres unless Shift is held. «Добавить» places at the selected
+  fine cell; with «Определить внутри гекса» checked it rolls edge + sixths of
+  the 10 km hex and snaps to the nearest fine cell; 6 sixths remains the
+  opposite edge (10 km).
+- Map state v4 (`dadMapStateV4`) stores parent terrain, objects with `q`/`r`
+  and `km`, painted subhex overrides, lines and detail/snap flags. A v3 state
+  migrates once (`miles` × 10/6 → `km`, q/r and overrides preserved); a v2
+  state also moves each object to the nearest fine cell. PNG export uses fine
+  mode in detail mode for maps up to 20×20 (the 5×5 default) and parent mode
   otherwise; fine numbers appear only for the selected parent. Markdown includes
   all positions and painted cells.
 - `generateSettlement` returns `type` (`farm`/`hamlet`/`village`/`city`/
@@ -178,16 +181,16 @@ separate from rendering so they can be tested with forced dice.
   d6, terrain d10, elevation d12), STEP 2 population (settlement table d6).
   The STEP 3 encounter pipeline in `DaD.md` is no longer used by the tool.
 - Non-rulebook presentation features (not in `DaD.md`, don't treat as rules):
-  the syllable-based settlement-name generator (cities + castles, fantasy-
-  English flavour), the manual river/road drawing tools, the hex numbering
-  scheme (`%02d%02d` column+row), the continuous fine grid, manual subhex
-  terrain, object drag-and-drop, and the PNG/MD/JSON export buttons.
+  the Russian two-part settlement-name generator (cities + castles), the manual
+  river/road drawing tools, the hex numbering scheme (`%02d%02d` column+row),
+  the continuous fine grid, manual subhex terrain, object drag-and-drop, and
+  the PNG/MD/JSON export buttons.
 - Settlement ranges (e.g. "4–40 hamlets") are sub-rolled to concrete numbers
   via dice (4–40 → 4d10, 20–80 farmsteads → 2d4×10, 2–10 villages → 2d5,
   10–60 farmsteads → 1d6×10, city populations → 1dN×1000), mirroring the lair
-  size convention. "Keep" is rendered as "Твердыня (Keep)" — a short
-  tower/fortified structure housing town militia, armory and jail
-  (`DaD.md:484`), distinct from "Замок (Castle)" — a castle with retainers.
+  size convention. "Keep" is rendered as "Твердыня" — a short tower/fortified
+  structure housing town militia, armory and jail (`DaD.md:484`), distinct from
+  "Замок" — a castle with retainers.
 - Terrain generation must NOT invent biome rules beyond the book. Arctic
   (biome 6) has no STEP 2 population rule in `DaD.md`, so it is left
   unpopulated. The Ocean variant of biome 1 has no separate sea table in the
@@ -197,7 +200,7 @@ separate from rendering so they can be tested with forced dice.
 - Elevated hexes are filled with the elevation-tier pastel
   (hills/mountains/tall mountains/grand peaks); the peak/hill glyphs are ink
   outlines, not solid fills. Settlements are placed on a fine cell using the
-  edge + d6-miles procedure rather than always at the parent center.
+  edge + d6-sixths procedure rather than always at the parent center.
 - Roads run from settlements of 500+ people and from trade or industry sites.
   Rivers have a source and a mouth.
 
