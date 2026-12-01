@@ -85,8 +85,9 @@ separate from rendering so they can be tested with forced dice.
 - Author-mandated clean dice for ranges (`RANGE2_DICE`): 20–400 = 2d20×10,
   10–200 = 1d20×10, 10–60 = d6×10, 3–30 = 3d10, 2–20 = 2d10, 2–12 = 2d6,
   1–20 = d20, 1–10 = d10, 1–6 = d6, 1–4 = d4; d3 = ceil(d6/2) everywhere
-  (`d3_2()`), including the thing-table row and dragon-hoard gems. Show the
-  faces (`rollDiceExpr2` / `fmtRoll2`).
+  (`d3_2()`), including the thing-table row and dragon-hoard gems. The dice are
+  the rolling mechanism, not the output: the encounter tab shows the result and
+  its source (article, range, table), never the faces.
 - Dwarves, trolls, faeries and elves use their own 2d6 party tables. An explicit
   oryx or wingless lindwurm result fixes that form; swamp 6 is always goblins.
 - Imported AiF bestiary prices use the silver standard: AiF gold amounts are
