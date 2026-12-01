@@ -661,6 +661,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <button class="action" type="button" id="randomLairPlaceButton">Создать место</button>
         </div>
         <div id="randomLairPlaceResult" class="enc-output"></div>
+        <p class="hint">к8: 1 промышленные или коммерческие постройки, 2 храм, 3 пещера, 4 замок или крепость, 5 ферма, 6 башня Пользователя Магии, 7 могильник (только для нежити), 8 — комбинация. У нежити 7 — одиночный могильник, 8 — комбинация. В комбинации к6: 1–2 два разных места, 3–4 три, 5–6 четыре; числа комнат, башен, переходов и уровней бросаются для каждого места отдельно.</p>
     </div>
 </section>
 
@@ -5412,18 +5413,16 @@ function randomLairType2(id) {
     return result;
 }
 
-function mergeRandomLairTypes2(types) {
-    const fields = ['buildings', 'rooms', 'towers', 'floors', 'passages', 'undergroundLevels', 'graves'];
-    const merged = new Map();
-    for (const type of types) {
-        if (!merged.has(type.id)) merged.set(type.id, { ...type, copies: 0 });
-        const item = merged.get(type.id);
-        item.copies++;
-        for (const field of fields) {
-            if (type[field] != null) item[field] = (item[field] || 0) + type[field];
-        }
+function rollLairTypesNoRepeat2(count, undead) {
+    const pool = [];
+    for (let id = 1; id <= (undead ? 7 : 6); id++) pool.push(id);
+    for (let i = pool.length - 1; i > 0; i--) {
+        const j = roll(i + 1) - 1;
+        const swap = pool[i];
+        pool[i] = pool[j];
+        pool[j] = swap;
     }
-    return Array.from(merged.values());
+    return pool.slice(0, count).sort((a, b) => a - b).map(randomLairType2);
 }
 
 function rollRandomLairPlace2(options = {}) {
@@ -5435,12 +5434,7 @@ function rollRandomLairPlace2(options = {}) {
     if (face === 7 || face === 8) {
         const countRoll = roll(6);
         const components = countRoll <= 2 ? 2 : countRoll <= 4 ? 3 : 4;
-        const types = [];
-        for (let i = 0; i < components; i++) {
-            const id = undead ? rollRange2(1, 7) : rollRange2(1, 6);
-            types.push(randomLairType2(id));
-        }
-        return { kind: 'combination', components, undead, types: mergeRandomLairTypes2(types) };
+        return { kind: 'combination', components, undead, types: rollLairTypesNoRepeat2(components, undead) };
     }
     return { kind: 'single', components: 1, undead, types: [randomLairType2(face)] };
 }
@@ -5460,11 +5454,10 @@ function randomLairCountsHtml2(type) {
 function randomLairPlaceHtml2(place) {
     let html = encAdd('Случайное место для логова',
         place.kind === 'combination'
-            ? 'Комбинация мест: <b>' + place.components + '</b>.'
+            ? 'Комбинация из <b>' + place.components + '</b> мест.'
             : 'Место: <b>' + place.types[0].name + '</b>.');
     for (const type of place.types) {
-        const label = type.name + (type.copies > 1 ? ' ×' + type.copies : '');
-        html += encAdd(label, type.detail + '<br>' + randomLairCountsHtml2(type));
+        html += encAdd(type.name, type.detail + '<br>' + randomLairCountsHtml2(type));
     }
     html += encAdd('Оговорка', 'Если место не подходит существу, считайте его заброшенным или лежащим в руинах. Добыча здесь не генерируется: используйте шаг «Добыча» встречи или статью.');
     return html;
