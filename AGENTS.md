@@ -21,7 +21,8 @@ No build, test, lint, typecheck, or git hooks. Files:
   `DaD.md` is authoritative; never invent biome or settlement rules beyond it.
   Hex-internal placement is a separate presentation aid: the CoZ section
   «Детали гекса» (`CoZ_книга.md` lines 831–873, source outside this repo)
-  supplies the edge + d6-miles procedure and the 7-subhex overlay. It does not
+  supplies the edge + d6-miles procedure; the continuous 1-mile fine grid is a
+  presentation aid. It does not
   add terrain or population rules.
 - **Travel, encounters and treasure** ("Генератор встреч"): the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants and encounter tables,
@@ -144,16 +145,32 @@ separate from rendering so they can be tested with forced dice.
   with zoom (about 20–600 %), pan, and fit; `view = {zoom, panX, panY}` and
   `mapPointFromEvent` convert screen to map coordinates. Click, draw, and drag
   all use map coordinates.
-- Each hex has 7 subhexes (center + 6 around; each ≈2 miles across for a
-  6-mile hex). Detail mode draws the overlay; manual drags snap to subhex
-  centers unless Shift is held. «По книге» places the exact rolled point and
-  does not snap. A hex may hold several objects; settlements are one object
-  kind among lairs, ruins, caves, camps, wells/oases, landmarks and notes.
-- Map state (terrain, object positions, lines, detail/snap flags) autosaves to
-  `localStorage` under `dadMapStateV2` and can be exported/imported as JSON.
-  Regenerating a map with manual work asks for confirmation. PNG and Markdown
-  exports include object positions; the PNG omits the subhex grid and selection
-  handles.
+- The map has two layers: 5×5 parent 6-mile hexes and a continuous grid of
+  1-mile hexes (904 cells for the default 5×5; 88 100 for 50×50). Parent
+  boundaries are smooth regular hexes drawn over the fine grid; a fine cell
+  belongs to the parent whose centre contains it, so a parent gets about
+  34–38 cells (36–38 is typical), not exactly 37. Fine cells inherit the
+  parent terrain.
+- Detail mode (default for 5×5) draws the fine grid, one small terrain symbol
+  per fine cell, thick parent boundaries and global `q.r` numbers (for the
+  selected parent, or for all cells when the zoom makes them readable). Parent
+  mode draws parent fills/symbols/numbers. Fine symbols are hidden when a cell
+  is under ~12 px; the fine view starts at zoom 0.8.
+- Manual subhex terrain is an annotation, not generation: the brush overrides a
+  fine cell's fill/symbol or erases back to the parent terrain. It does not
+  change parent terrain, population, settlements or encounter rules. Overrides
+  are keyed by `q.r` and listed separately in the Markdown export.
+- Objects live on fine cells (`q`, `r`, plus optional `ox`/`oy` free offset
+  inside the cell); parent objects aggregate all of them. Detail-mode drags snap
+  to fine-cell centres unless Shift is held. «По книге» rolls edge + miles and
+  snaps to the nearest fine cell; 6 miles remains the opposite edge and d12
+  gives half-mile steps.
+- Map state v3 (`dadMapStateV3`) stores parent terrain, objects with `q`/`r`,
+  painted subhex overrides, lines and detail/snap flags. A v2 state is migrated
+  once: each object moves to the nearest fine cell. PNG export uses fine mode
+  in detail mode for maps up to 20×20 (the 5×5 default) and parent mode
+  otherwise; fine numbers appear only for the selected parent. Markdown includes
+  all positions and painted cells.
 - `generateSettlement` returns `type` (`farm`/`hamlet`/`village`/`city`/
   `cityLarge`) and `fort`, not an emoji. The roll log uses the population text
   and a `[замок]`/`[твердыня]`/`[стена]` suffix; do not restore `settlement.icon`.
@@ -163,8 +180,8 @@ separate from rendering so they can be tested with forced dice.
 - Non-rulebook presentation features (not in `DaD.md`, don't treat as rules):
   the syllable-based settlement-name generator (cities + castles, fantasy-
   English flavour), the manual river/road drawing tools, the hex numbering
-  scheme (`%02d%02d` column+row), the subhex overlay, object drag-and-drop, and
-  the PNG/MD/JSON export buttons.
+  scheme (`%02d%02d` column+row), the continuous fine grid, manual subhex
+  terrain, object drag-and-drop, and the PNG/MD/JSON export buttons.
 - Settlement ranges (e.g. "4–40 hamlets") are sub-rolled to concrete numbers
   via dice (4–40 → 4d10, 20–80 farmsteads → 2d4×10, 2–10 villages → 2d5,
   10–60 farmsteads → 1d6×10, city populations → 1dN×1000), mirroring the lair
@@ -179,8 +196,8 @@ separate from rendering so they can be tested with forced dice.
   are drawn as water with wave strokes, islands as pastel land blobs.
 - Elevated hexes are filled with the elevation-tier pastel
   (hills/mountains/tall mountains/grand peaks); the peak/hill glyphs are ink
-  outlines, not solid fills. Settlements are placed inside the hex with the
-  edge + d6-miles procedure rather than always at the center.
+  outlines, not solid fills. Settlements are placed on a fine cell using the
+  edge + d6-miles procedure rather than always at the parent center.
 - Roads run from settlements of 500+ people and from trade or industry sites.
   Rivers have a source and a mouth.
 
@@ -199,7 +216,7 @@ exhaustively (the migration plan's averages: 104.514 bronze, 123.426 silver,
 one level of additional caches). Keep such test scripts out of the repo.
 
 For the map, `bootMap()` can be called in the same stub context to exercise
-generation, subhex geometry, drag helpers, JSON round-trip and exports. Compare
+generation, fine-grid geometry, drag helpers, JSON round-trip and exports. Compare
 `genTerrain`/`generateSettlement` against the previous revision with the same
 forced `roll` queue to prove the generation rules did not change; use
 Playwright/Firefox screenshots for the canvas itself (5×5, detail grid, zoom,
