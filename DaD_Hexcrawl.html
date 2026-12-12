@@ -3705,6 +3705,7 @@ var PSIU316 = (function () {
             group.rolls.push({ kind: 'soldier-total', dice: totalRoll.dice, countDie: totalRoll.countDie, sum: totalRoll.sum });
         }
         group.rolls.push({ kind: 'composition', dice: group.compositionDice, sum: group.compositionSum });
+        group.articleId = group.unitKind === 'bandits' ? 'human-bandits' : 'human-soldiers';
         group.source = 'Приложение I. Люди. ' + (group.unitKind === 'bandits' ? 'Разбойники' : group.unitKind === 'guard' ? 'Солдаты (охрана)' : 'Солдаты');
         return group;
     }
@@ -3751,6 +3752,7 @@ var PSIU316 = (function () {
             type: 'civilians',
             kind: kind,
             tableRoll: tableRoll,
+            articleId: kind === 'caravan' ? 'human-caravan' : 'human-peasants',
             source: 'Приложение I. Люди. Мирные жители',
             personalProperty: { status: 'use-human-property', note: 'Личное имущество определяется отдельной процедурой «Что при человеке»' },
             money: { status: 'not-generated', note: 'Деньги входят в стоимость имущества; отдельная сумма не выдумывается' },
@@ -4051,6 +4053,7 @@ var PSIU316 = (function () {
             type: 'spellcaster',
             status: issues.length ? 'needs-referee' : 'needs-formula-selection',
             requiresRefereeSelection: true,
+            articleId: 'human-spellcaster',
             source: 'Приложение I. Люди. Заклинатель',
             int: int,
             intRoll: intRoll,
@@ -4091,6 +4094,7 @@ var PSIU316 = (function () {
         opts = opts || {};
         return {
             type: 'human',
+            articleId: 'human',
             source: 'Приложение I. Люди. Человек',
             wounds: 3,
             attacks: { min: 1, max: 1, text: 'по оружию' },
@@ -4107,9 +4111,11 @@ var PSIU316 = (function () {
     }
 
     function groupCard(group) {
-        if (!group) return null;        if (group.type === 'spellcaster') {
+        if (!group) return null;
+        if (group.type === 'spellcaster') {
             return {
                 type: 'spellcaster',
+                articleId: group.articleId,
                 int: group.int,
                 pn: group.pn,
                 path: group.path,
@@ -4124,12 +4130,14 @@ var PSIU316 = (function () {
                     common: group.allocation.common,
                     foreign: group.allocation.foreign,
                     issues: group.issues
-                }
+                },
+                source: group.source
             };
         }
         if (group.type === 'civilians') {
             return {
                 type: 'civilians',
+                articleId: group.articleId,
                 kind: group.kind,
                 merchants: group.merchants || 0,
                 guards: group.guards || 0,
@@ -4145,6 +4153,7 @@ var PSIU316 = (function () {
         }
         return {
             type: 'military',
+            articleId: group.articleId,
             unitKind: group.unitKind,
             total: group.total,
             composition: {

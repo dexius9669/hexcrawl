@@ -366,6 +366,7 @@ test('отряд: карточка содержит состав, оружие, 
   const eq = H.equipGroup(group, rng([c, d, e, f, g, h]));
   const card = H.groupCard(eq);
   assert.strictEqual(card.type, 'military');
+  assert.strictEqual(card.articleId, 'human-soldiers');
   assert.strictEqual(card.total, 4);
   assert.strictEqual(card.immediateParticipants, 4);
   assert.strictEqual(card.composition.leadersIncluded, true);
@@ -420,6 +421,7 @@ test("транспорт: вода — суда, болото — лодки н�
 test('человек: карточка 3 ранения, 1 атака, Мораль 0, 12/24 м', () => {
   const card = H.humanCard({ occupation: 'Охотник', intentions: 'неизвестны' });
   assert.strictEqual(card.type, 'human');
+  assert.strictEqual(card.articleId, 'human');
   assert.strictEqual(card.wounds, 3);
   assert.deepStrictEqual(card.attacks, { min: 1, max: 1, text: 'по оружию' });
   assert.strictEqual(card.morale, 0);
@@ -444,6 +446,7 @@ test('мирные жители: 2к6 — купцы/обоз/крестьяне
 test('купцы: к6 купцов, к6 охраны, отдельное торговое имущество', () => {
   const [a, b] = facesForSum(7);
   const r = H.rollCivilians({ kind: 'merchants', terrain: 'open' }, rng([3, 4, 2, 4, 6, a, b, 2, 3, 2, 6, 3, 6]));
+  assert.strictEqual(r.articleId, 'human-peasants');
   assert.strictEqual(r.merchants, 3);
   assert.strictEqual(r.guards, 4);
   assert.deepStrictEqual(r.tradePropertyGoldPerMerchant.map(x => x.gold), [20, 40, 60]);
@@ -462,6 +465,7 @@ test('обоз: к6 повозок, к6×10 охраны, к6×100 груза; �
   const [a, b] = facesForSum(7);
   const r = H.rollCivilians({ kind: 'caravan', terrain: 'open' }, rng([3, 4, 5, a, b, 2, 3, 2, 6, 3, 6]));
   assert.strictEqual(r.tableRoll, null);
+  assert.strictEqual(r.articleId, 'human-caravan');
   assert.strictEqual(r.wagons, 3);
   assert.strictEqual(r.guards, 40);
   assert.strictEqual(r.cargo.gold, 500);
@@ -594,6 +598,7 @@ test('Заклинатель: Ум, ПН и контрольный пример 
     4, 6, 1,    // спутник 2: 10 — амулет
     6, 6, 6     // спутник 3: 12 — артефакт
   ]));
+  assert.strictEqual(r.articleId, 'human-spellcaster');
   assert.strictEqual(r.int, 11);
   assert.strictEqual(r.pn, 22);
   assert.strictEqual(r.extraFormulas, 10);
