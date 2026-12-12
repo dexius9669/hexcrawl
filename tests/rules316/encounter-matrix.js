@@ -1,6 +1,6 @@
 // Independent normative fixture for the 3.3.16 wilderness encounter matrix.
 // Transcribed by hand from «Поиски Славы и Удачи» 3.3.16 (11.12.2026),
-// «Таблицы случайных встреч в Дикой Местности», pp. 118-124 section.
+// Appendix I, «Таблицы случайных встреч в Дикой Местности».
 // This file must not be generated from the application data.
 //
 // Option shapes:
