@@ -8835,6 +8835,2716 @@ var PSIU316 = (function () {
     }
     // <<< II.4A BESTIARY <<<
 
+    // >>> II.4C LAIRS >>>
+    // Приложение I, «Пещерные комплексы фэйри»; Приложение II, «Начертательная
+    // магия»; Приложение III, «Что лежит в логове». Только данные и чистые
+    // процедуры: публичный UI не подключён, геометрическая карта не строится.
+
+    var LAIR_TYPES = {
+        'cave-complex': { id: 'cave-complex', name: 'Пещерный комплекс' },
+        camp: { id: 'camp', name: 'Открытый лагерь' },
+        cave: { id: 'cave', name: 'Пещера' },
+        lair: { id: 'lair', name: 'Логово' },
+        nest: { id: 'nest', name: 'Гнездо' },
+        grove: { id: 'grove', name: 'Роща' },
+        settlement: { id: 'settlement', name: 'Стойбище' },
+        castle: { id: 'castle', name: 'Замок' },
+        city: { id: 'city', name: 'Город' },
+        palace: { id: 'palace', name: 'Дворец' },
+        domain: { id: 'domain', name: 'Владения' },
+        maze: { id: 'maze', name: 'Лабиринт' },
+        mine: { id: 'mine', name: 'Рудник' },
+        grave: { id: 'grave', name: 'Могила' },
+        'otherworld-castle': { id: 'otherworld-castle', name: 'Замок Иномирья' }
+    };
+
+    function lairType(id) {
+        if (!LAIR_TYPES[id]) throw new Error('Неизвестный тип логова: ' + id);
+        return Object.assign({}, LAIR_TYPES[id]);
+    }
+
+    // Классификация всех статей Приложения I. support:
+    // explicit — книга задаёт процедуру; described — описательные черты;
+    // referee — логово определяет Рефери; none — логова нет.
+    var LAIR_CLASS = {
+        dragon: {
+            support: 'explicit', types: ['cave', 'nest', 'volcano', 'ruins'],
+            population: 'special:dragon', treasure: 'hoard:dragon', structure: 'dragon', discoveryFallback: 'referee',
+            note: 'Таблица логова 2к6, состояние хозяина и клад по возрасту; размещение на карте — решение Рефери.'
+        },
+        anakim: {
+            support: 'explicit', types: ['castle'], population: 'special:anakim', treasure: 'hoard:anakim',
+            defenses: 'anakim', structure: 'anakim', discoveryFallback: 'referee',
+            note: 'Замок: 2к6 грифонов, к6 постоянных Чар Тьмы, пленницы на 8+ (2к6).'
+        },
+        'astral-corpse': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Астральное существо; логова нет.' },
+        alv: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Астральный альв; логова нет.' },
+        bugbear: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Багбиры входят в гоблинское логово, отдельного нет.' },
+        'will-o-wisp': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Блуждающий дух; логова и сокровищ нет.' },
+        goblin: {
+            support: 'explicit', types: ['cave-complex', 'camp', 'cave'],
+            discovery: { mode: 'encounter', kind: 'd6', lair: [1, 2], label: 'на 1–2 (к6)' },
+            population: 'fae:goblin', treasure: 'goblin', structure: 'goblin',
+            note: 'В горах и под землёй — пещерный комплекс, иначе лагерь или пещера; в логове к6×30 гоблинов, пятая часть в кожаных доспехах, не менее 15 багбиров, один король.'
+        },
+        dwarf: {
+            support: 'explicit', types: ['cave-complex'], population: 'fae:dwarf', treasure: 'dwarf',
+            defenses: 'dwarf', structure: 'dwarf',
+            discovery: { mode: 'entrance', kind: 'dwarf-guard', label: 'вход обнаруживают на 1 (к6), если положение неизвестно' },
+            note: 'Племя: к6 отрядов стражи и одно великое войско; уровни, тронный зал, охранные Руны.'
+        },
+        ogre: {
+            support: 'explicit', types: ['cave'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[11, 12]], label: 'на 11–12 (2к6)' },
+            population: 'special:ogre', treasure: 'special:ogre', structure: 'cave',
+            note: 'В логове 11–20 огров, из них 1–10 самок; огров держат отдельно от трау.'
+        },
+        changeling: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Подменыш живёт среди людей; отдельного логова нет.' },
+        trau: {
+            support: 'described', types: ['cave'], population: 'special:trau', treasure: 'special:trau', structure: 'cave',
+            note: 'Пещеры гор и морских побережий; в тролльем логове двое трау, отдельно от огров.'
+        },
+        troll: {
+            support: 'explicit', types: ['cave-complex'],
+            discovery: { mode: 'encounter', kind: 'd6', lair: [1], label: 'на 1 (к6)' },
+            population: 'fae:troll', treasure: 'troll', defenses: 'troll', structure: 'troll',
+            note: 'Пещерный комплекс; крупное логово — десять владык и двести рядовых; общий клад племени.'
+        },
+        'troll-horse': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Скакун троллей; отдельного логова нет.' },
+        tengu: {
+            support: 'explicit', types: ['city'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[4, 5]], label: 'на 4–5 (2к6)' },
+            population: 'special:tengu', treasure: 'referee', structure: 'tengu-city',
+            note: 'Город среди деревьев на высоте 9–24 м, 40–400 воинов; численность — ориентир Рефери.'
+        },
+        fairy: {
+            support: 'referee', types: ['otherworld-castle'], population: 'fae:fairy', treasure: 'fairy-castle',
+            defenses: 'referee', structure: 'castle',
+            note: 'Замки Иномирья; полное население книгой не задано. Для казны — вдвое больше бросков, чем для эльфийского замка того же размера.'
+        },
+        'dark-elf': {
+            support: 'explicit', types: ['cave-complex'],
+            discovery: { mode: 'encounter', kind: 'd6', lair: [1, 2], label: 'на 1–2 (к6)' },
+            population: 'fae:dark-elf', treasure: 'referee', structure: 'dark-elf',
+            note: 'Логово по образцу гоблинского комплекса; 30–180 свартальвов, десятая часть в кольчугах; магии нет.'
+        },
+        elf: {
+            support: 'explicit', types: ['castle'], population: 'fae:elf', treasure: 'elf-castle',
+            defenses: 'referee', structure: 'castle',
+            discovery: { mode: 'entrance', kind: 'elf-castle', label: 'замок обнаруживают на 2 или 12 (2к6), при Заклинателе — на 8+' },
+            note: 'Полное население замка книгой не задано; сокровища замка — Приложение III с числом бросков от Рефери.'
+        },
+        'elf-horse': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Эльфийский конь; отдельного логова нет.' },
+        al: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Ал; отдельного логова нет.' },
+        ghoul: {
+            support: 'explicit', types: ['cave', 'lair'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[4, 5]], terrain: ['desert'], label: 'в пустыне на 4–5 (2к6)' },
+            population: 'special:ghoul', treasure: 'hoard:ghoul', structure: 'cave',
+            note: 'Пещера или нора с 20–120 гулями; в логове один клад джинна первой ступени.'
+        },
+        djinn: {
+            support: 'explicit', types: ['cave', 'castle'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[4, 5]], terrain: ['forest', 'swamp'], label: 'в лесу или на болоте на 4–5 (2к6)' },
+            population: 'special:djinn', treasure: 'hoard:djinn', defenses: 'djinn', structure: 'djinn-lair',
+            note: 'Пещера: к3 джинна и к3 клада. Замок: 1–10 обычных джиннов, один повелитель, к6 постоянных Чар (Ветер 1–4, Вдохновение 5–6).'
+        },
+        ifrit: {
+            support: 'explicit', types: ['cave'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[7, 8]], terrain: ['desert'], label: 'в пустыне на 7–8 (2к6)' },
+            population: 'special:ifrit', treasure: 'hoard:ifrit', defenses: 'ifrit', structure: 'ifrit-cave',
+            note: 'Пещера защищена к6+4 постоянными Чарами; заточение на 8+ (2к6) умножает ранения, ПН и сокровища одним к6.'
+        },
+        naga: {
+            support: 'explicit', types: ['palace'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[11, 12]], context: 'shore', label: 'на берегу тихого озера или бухты на 11–12 (2к6)' },
+            population: 'special:naga', treasure: 'special:naga', structure: 'palace',
+            note: 'Подводный дворец с к6 нагами; самоцвет во лбу каждой наги отдельно от кладов.'
+        },
+        rakshasa: {
+            support: 'explicit', types: ['lair'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[11, 12]], label: 'на 11–12 (2к6)' },
+            population: 'special:rakshasa', treasure: 'hoard:rakshasa', structure: 'lair',
+            note: 'В логове втрое больше ракшасов; один вдвое крупнее и выдерживает 6 ранений; один клад джинна.'
+        },
+        tigbanua: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Логова и сокровищ нет.' },
+        hamadryad: {
+            support: 'described', types: ['grove'], population: 'special:hamadryad', treasure: 'none', structure: 'grove',
+            note: 'Роща: в пределах 30 м от центра к6 дубов; сокровищ нет.'
+        },
+        dryad: {
+            support: 'described', types: ['grove'], population: 'special:dryad', treasure: 'caches:2', structure: 'grove',
+            note: 'В роще к6 дриад; спутники: воин (4–5) или к6 сатиров (2–7); на 8+ (2к6) два броска сокровищ.'
+        },
+        unicorn: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Логова нет; рог-аликорн — предмет, не клад.' },
+        centaur: {
+            support: 'explicit', types: ['settlement'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[2, 3], [6, 12]], label: 'к6 мужчин вне стойбища только на 4–5 (2к6)' },
+            population: 'special:centaur', treasure: 'caches:1', structure: 'settlement',
+            note: 'Стойбище: к6 мужчин, 2к6 женщин, к6 детей; три отдельных броска 2к6; один бросок сокровищ.'
+        },
+        leshy: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Лесной дух; логова нет.' },
+        minotaur: {
+            support: 'described', types: ['lair', 'maze'], population: 'single', treasure: 'caches:1', structure: 'lair',
+            note: 'Лес, горы, подземелья или рукотворный лабиринт; в логове нападает всегда; на 4–5 (2к6) один бросок сокровищ.'
+        },
+        nymph: {
+            support: 'described', types: ['domain', 'palace'], population: 'special:nymph', treasure: 'caches:3', structure: 'domain',
+            note: 'Свои владения; нереиды — подводные замки. к3 нимфы, спутники; на 7–8 (2к6) три броска сокровищ один раз за встречу.'
+        },
+        satyr: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Логова нет; единственное имущество — свирель.' },
+        cyclops: {
+            support: 'described', types: ['cave'], population: 'special:cyclops', treasure: 'special:cyclops', structure: 'cave',
+            note: 'Пещера и стадо 10–100 овец; два броска сокровищ.'
+        },
+        aspidochelone: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Остров-существо; логова нет.' },
+        vampire: {
+            support: 'described', types: ['grave'], population: 'single', treasure: 'referee', structure: 'grave',
+            note: 'Собственная могила; сокровищ и населения книга не задаёт.'
+        },
+        basilisk: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Логова нет.' },
+        hydra: {
+            support: 'explicit', types: ['lair'], population: 'special:hydra', treasure: 'none', structure: 'hydra',
+            note: 'Встречается только в логове; одно существо с девятью головами, не население из девяти монстров.'
+        },
+        hippogriff: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Гнезда и сокровищ статья не задаёт.' },
+        griffin: {
+            support: 'explicit', types: ['nest'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[7, 8]], terrain: ['forest', 'mountains'], label: 'в лесу или горах на 7–8 (2к6)' },
+            population: 'special:griffin', treasure: 'griffin', structure: 'griffin-nest',
+            note: 'В гнезде число удваивается; в горах на 4–5 (2к6) гнездо у входа в рудник; к6 бросков сокровищ.'
+        },
+        'hydra-spawn': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Создаются обрядом; логова и сокровищ нет.' },
+        'ceryneian-hind': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Логова нет; рога — личная добыча.' },
+        lycanthrope: {
+            support: 'explicit', types: ['lair'],
+            discovery: { mode: 'encounter', kind: '2d6', ranges: [[11, 12]], label: 'на 11–12 (2к6)' },
+            population: 'special:lycanthrope', treasure: 'special:lycanthrope', structure: 'lair',
+            note: 'В логове по 10–100 бронзовых на каждого оборотня; при себе сокровищ не носят.'
+        },
+        'sea-serpent': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Морское существо; логова нет.' },
+        'nemean-lion': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Логова и клада нет.' },
+        roc: {
+            support: 'explicit', types: ['nest'], population: 'special:roc', treasure: 'roc-gems', structure: 'roc-nest',
+            note: 'Гнездо пары; яйца, птенцы и сокровища сохраняются как уже сгенерированные результаты.'
+        },
+        'stymphalian-bird': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Логова нет.' },
+        sphinx: {
+            support: 'described', types: ['lair'], population: 'special:sphinx', treasure: 'caches:1', structure: 'lair',
+            note: 'Пустыни и горы; на 4–5 (2к6) один бросок сокровищ. Загадка и бой — вне модели логова.'
+        },
+        chimera: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Логова и сокровищ статья не задаёт.' },
+        aitvaras: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Домашний дух; логова нет.' },
+        salamander: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Стихийный дух; логова нет.' },
+        'magma-lizard': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Стихийный дух; логова нет.' },
+        sylph: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Стихийный дух; логова нет.' },
+        thunderbird: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Стихийный дух; логова нет.' },
+        undine: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Стихийный дух; логова нет.' },
+        'kin-mymidon': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Стихийный дух; логова нет.' },
+        gnome: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Стихийный дух; логова нет.' },
+        'son-of-gaia': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Стихийный дух; логова нет.' },
+        etetraum: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Астральный дух; логова нет.' },
+        'astral-well': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Астральный дух; логова нет.' },
+        wolf: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; отдельного логова книга не задаёт.' },
+        viper: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        hippocamp: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        boar: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        'goat-sheep': { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Стадо при циклопе; собственного логова нет.' },
+        lion: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        horse: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Табун; логова нет.' },
+        bear: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        mule: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        monkey: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        pegasus: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        python: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        tiger: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        aurochs: { support: 'none', types: [], population: 'none', treasure: 'none', note: 'Зверь; логова нет.' },
+        human: {
+            support: 'referee', types: ['settlement', 'camp', 'castle'], population: 'referee', treasure: 'referee',
+            structure: 'settlement', note: 'Жилище человека и его имущество определяет Рефери; «Что при человеке» применяется отдельно.'
+        },
+        'human-soldiers': { support: 'referee', types: ['camp'], population: 'referee', treasure: 'referee', structure: 'camp', note: 'Военный лагерь книгой не описан; Рефери.' },
+        'human-bandits': { support: 'referee', types: ['camp'], population: 'referee', treasure: 'referee', structure: 'camp', note: 'Разбойничий лагерь книгой не описан; Рефери.' },
+        'human-peasants': { support: 'referee', types: ['settlement'], population: 'referee', treasure: 'referee', structure: 'settlement', note: 'Поселение и имущество — Рефери.' },
+        'human-spellcaster': { support: 'referee', types: ['lair'], population: 'referee', treasure: 'referee', structure: 'lair', note: 'Жилище Заклинателя книгой не описано; Рефери.' }
+    };
+
+    var LAIR_VARIANT_OF = {
+        'dragon-great': 'dragon',
+        'troll-lord': 'troll',
+        'troll-king': 'troll',
+        'unicorn-goat': 'unicorn',
+        'unicorn-horse': 'unicorn',
+        'unicorn-ktesias': 'unicorn',
+        'unicorn-oryx': 'unicorn',
+        'nymph-nereid': 'nymph',
+        'nymph-oread': 'nymph',
+        'nymph-naiad': 'nymph',
+        'lycanthrope-human': 'lycanthrope',
+        'lycanthrope-wolf': 'lycanthrope',
+        'lycanthrope-bear': 'lycanthrope',
+        'lycanthrope-lion': 'lycanthrope',
+        'sea-serpent-small': 'sea-serpent',
+        'sea-serpent-common': 'sea-serpent',
+        'sea-serpent-giant': 'sea-serpent',
+        'roc-female': 'roc',
+        'roc-male': 'roc',
+        'sphinx-beast': 'sphinx',
+        goat: 'goat-sheep',
+        sheep: 'goat-sheep',
+        'monkey-male': 'monkey',
+        'monkey-female': 'monkey',
+        'aurochs-bull': 'aurochs',
+        'aurochs-cow': 'aurochs',
+        'mule-packed': 'mule',
+        'human-hunter': 'human',
+        'human-woodcutter': 'human',
+        'human-shepherd': 'human',
+        'human-drover': 'human',
+        'human-guide': 'human',
+        'human-caravan': 'human-peasants',
+        'human-fishermen': 'human',
+        'human-ferryman': 'human'
+    };
+
+    function lairBaseId(articleId) {
+        if (LAIR_CLASS[articleId]) return articleId;
+        if (LAIR_VARIANT_OF[articleId]) return LAIR_VARIANT_OF[articleId];
+        throw new Error('Нет классификации логова для статьи: ' + articleId);
+    }
+
+    function lairClass(articleId) {
+        var base = lairBaseId(articleId);
+        var out = Object.assign({}, LAIR_CLASS[base]);
+        out.id = articleId;
+        out.baseId = base;
+        out.variantOf = LAIR_VARIANT_OF[articleId] || null;
+        return out;
+    }
+
+    var LAIR_NOT_APPLICABLE_VARIANTS = {
+        'dragon-great': true,
+        'troll-lord': true,
+        'troll-king': true,
+        'unicorn-goat': true,
+        'unicorn-horse': true,
+        'unicorn-ktesias': true,
+        'unicorn-oryx': true,
+        'nymph-oread': true,
+        'nymph-naiad': true,
+        'lycanthrope-human': true,
+        'lycanthrope-wolf': true,
+        'lycanthrope-bear': true,
+        'lycanthrope-lion': true,
+        'sea-serpent-small': true,
+        'sea-serpent-common': true,
+        'sea-serpent-giant': true,
+        'roc-female': true,
+        'roc-male': true,
+        goat: true,
+        sheep: true,
+        'monkey-male': true,
+        'monkey-female': true,
+        'aurochs-bull': true,
+        'aurochs-cow': true,
+        'mule-packed': true,
+        'human-hunter': true,
+        'human-woodcutter': true,
+        'human-shepherd': true,
+        'human-drover': true,
+        'human-guide': true,
+        'human-caravan': true,
+        'human-fishermen': true,
+        'human-ferryman': true
+    };
+
+    function lairCoverage() {
+        return REGISTRY_LIST.map(function (entry) {
+            var cls = lairClass(entry.id);
+            return {
+                id: entry.id,
+                name: entry.name,
+                group: entry.group,
+                support: LAIR_NOT_APPLICABLE_VARIANTS[entry.id] ? 'not-applicable' : cls.support,
+                types: (cls.types || []).slice(),
+                variantOf: cls.variantOf,
+                discovery: cls.discovery || null,
+                population: cls.population,
+                treasure: cls.treasure,
+                defenses: cls.defenses || null,
+                structure: cls.structure || null,
+                note: cls.note || null,
+                source: entry.source
+            };
+        });
+    }
+
+    function lairArticle(articleId) {
+        if (!REGISTRY[articleId]) throw new Error('Неизвестная статья: ' + articleId);
+        var cls = lairClass(articleId);
+        return {
+            id: articleId,
+            name: REGISTRY[articleId].name,
+            group: REGISTRY[articleId].group,
+            support: LAIR_NOT_APPLICABLE_VARIANTS[articleId] ? 'not-applicable' : cls.support,
+            types: (cls.types || []).slice(),
+            variantOf: cls.variantOf,
+            discovery: cls.discovery || null,
+            population: cls.population,
+            treasure: cls.treasure,
+            defenses: cls.defenses || null,
+            structure: cls.structure || null,
+            note: cls.note || null,
+            source: REGISTRY[articleId].source
+        };
+    }
+
+    function lairDiscovery(articleId, opts, rng) {
+        opts = opts || {};
+        var cls = lairClass(articleId);
+        var mode = opts.mode || 'encounter';
+        if (['encounter', 'entrance', 'prepare', 'visit'].indexOf(mode) < 0) {
+            throw new Error('Неизвестный режим обнаружения логова: ' + mode);
+        }
+        var source = (REGISTRY[articleId] || {}).source || 'Приложение I';
+        if (mode === 'prepare') {
+            return { status: 'prepared', articleId: articleId, mode: mode, inLair: true, rng: false, note: 'Подготовка логова не повторяет проверку встречи', source: source };
+        }
+        if (mode === 'visit') {
+            return { status: 'known', articleId: articleId, mode: mode, inLair: true, rng: false, note: 'Посещение известного логова не бросается', source: source };
+        }
+        if (cls.support === 'none') {
+            return { status: 'not-applicable', articleId: articleId, mode: mode, inLair: false, rng: false, note: 'Книга не задаёт логова', source: source };
+        }
+        if (cls.support === 'referee' && !cls.discovery) {
+            return { status: 'referee', articleId: articleId, mode: mode, inLair: null, rng: false, note: 'Нет нормативной процедуры; логово определяет Рефери', source: source };
+        }
+        var discovery = cls.discovery;
+        if (!discovery) {
+            if (cls.discoveryFallback === 'referee' || mode === 'entrance') {
+                return { status: 'referee', articleId: articleId, mode: mode, inLair: null, rng: false, note: 'Книга не задаёт случайного обнаружения входа; Рефери', source: source };
+            }
+            return { status: 'described', articleId: articleId, mode: mode, inLair: true, rng: false, note: 'Логово описано статьёй без проверки встречи', source: source };
+        }
+        if (discovery.mode === 'encounter' && mode !== 'encounter') {
+            return { status: 'referee', articleId: articleId, mode: mode, inLair: null, rng: false, note: 'Для этого события книга даёт только проверку встречи', source: source, discovery: discovery };
+        }
+        if (discovery.mode === 'entrance' && mode !== 'entrance') {
+            return { status: 'referee', articleId: articleId, mode: mode, inLair: null, rng: false, note: 'Обнаружение входа отличается от встречи в логове', source: source, discovery: discovery };
+        }
+        if (discovery.terrain && opts.terrain && discovery.terrain.indexOf(opts.terrain) < 0) {
+            return { status: 'impossible', articleId: articleId, mode: mode, inLair: false, rng: false, note: 'В этой местности логово не встречается', source: source };
+        }
+        if (discovery.context === 'shore' && opts.shore === undefined) {
+            return { status: 'needs-context', code: 'shore-required', articleId: articleId, mode: mode, note: 'Нужно указать, что встреча происходит на берегу тихого озера или бухты', source: source };
+        }
+        if (discovery.terrain && !opts.terrain) {
+            return { status: 'needs-context', code: 'terrain-required', articleId: articleId, mode: mode, note: 'Нужно указать местность', source: source };
+        }
+        if (discovery.kind === 'elf-castle') {
+            if (opts.spellcaster === undefined) {
+                return { status: 'needs-context', code: 'spellcaster-required', articleId: articleId, mode: mode, note: 'Нужно знать, есть ли среди путников Заклинатель', source: source };
+            }
+            var sum = opts.roll === undefined ? (rng ? rng.d2d6('2к6 обнаружения эльфийского замка') : null) : opts.roll;
+            if (sum === null) return { status: 'needs-rng', articleId: articleId, mode: mode, note: 'Нужен бросок 2к6', source: source };
+            if (!isWholeNumber(sum) || sum < 2 || sum > 12) throw new Error('Сумма 2к6 вне диапазона: ' + sum);
+            var found = opts.spellcaster ? sum >= 8 : (sum === 2 || sum === 12);
+            return { status: found ? 'entrance-found' : 'not-found', articleId: articleId, mode: mode, inLair: false, rng: opts.roll === undefined, roll: sum, found: found, threshold: opts.spellcaster ? 8 : '2/12', source: source };
+        }
+        if (discovery.kind === 'dwarf-guard') {
+            if (opts.positionKnown) {
+                return { status: 'known', articleId: articleId, mode: mode, inLair: true, rng: false, note: 'Положение входа известно', source: source };
+            }
+            var face = opts.roll === undefined ? (rng ? rng.d6('к6 обнаружения входа дварфов') : null) : opts.roll;
+            if (face === null) return { status: 'needs-rng', articleId: articleId, mode: mode, note: 'Нужен бросок к6', source: source };
+            assertFace(face, 6);
+            return { status: face === 1 ? 'entrance-found' : 'not-found', articleId: articleId, mode: mode, inLair: false, rng: opts.roll === undefined, roll: face, found: face === 1, threshold: 1, source: source };
+        }
+        if (discovery.kind === 'd6') {
+            var d6 = opts.roll === undefined ? (rng ? rng.d6('к6 логова') : null) : opts.roll;
+            if (d6 === null) return { status: 'needs-rng', articleId: articleId, mode: mode, note: 'Нужен бросок к6', source: source };
+            assertFace(d6, 6);
+            var hit = discovery.lair.indexOf(d6) >= 0;
+            return { status: hit ? 'in-lair' : 'outside', articleId: articleId, mode: mode, inLair: hit, rng: opts.roll === undefined, roll: d6, source: source };
+        }
+        var two = opts.roll === undefined ? (rng ? rng.d2d6('2к6 логова') : null) : opts.roll;
+        if (two === null) return { status: 'needs-rng', articleId: articleId, mode: mode, note: 'Нужен бросок 2к6', source: source };
+        if (!isWholeNumber(two) || two < 2 || two > 12) throw new Error('Сумма 2к6 вне диапазона: ' + two);
+        var inLair = discovery.ranges.some(function (r) { return two >= r[0] && two <= r[1]; });
+        return { status: inLair ? 'in-lair' : 'outside', articleId: articleId, mode: mode, inLair: inLair, rng: opts.roll === undefined, roll: two, source: source };
+    }
+
+    // ---------- population ledger ----------
+
+    function lairWhole(value, label) {
+        if (!isWholeNumber(value) || value < 0) throw new Error((label || 'Численность') + ' должна быть неотрицательным целым: ' + value);
+        return value;
+    }
+
+    function lairClone(value) {
+        return JSON.parse(JSON.stringify(value));
+    }
+
+    function lairRole(part, index) {
+        return {
+            key: part.key || part.role || ('role-' + (index + 1)),
+            label: part.label || part.name || part.key || ('Роль ' + (index + 1)),
+            count: lairWhole(part.count, part.label || part.key || 'Численность'),
+            creatureId: part.creatureId || null,
+            category: part.category || null,
+            includedInTotal: part.includedInTotal === undefined ? true : Boolean(part.includedInTotal),
+            armor: part.armor || null,
+            equipment: part.equipment || null,
+            magic: part.magic || null,
+            rank: part.rank === undefined ? null : part.rank,
+            wounds: part.wounds === undefined ? null : part.wounds,
+            pn: part.pn === undefined ? null : part.pn,
+            trapped: part.trapped === undefined ? null : Boolean(part.trapped),
+            multiplier: part.multiplier === undefined ? null : part.multiplier,
+            dragon: part.dragon || null,
+            gem: part.gem || null,
+            heads: part.heads === undefined ? null : part.heads,
+            note: part.note || null
+        };
+    }
+
+    function lairPopulation(source, meta) {
+        var parts = source && (source.parts || source.roles) ? (source.parts || source.roles) : source;
+        if (!Array.isArray(parts)) throw new Error('Население логова должно быть списком ролей или отрядом с parts');
+        var roles = parts.map(lairRole);
+        var pop = {
+            roles: roles,
+            total: roles.reduce(function (s, r) { return s + r.count; }, 0),
+            assigned: [],
+            absent: [],
+            meta: Object.assign({
+                source: 'known',
+                rng: false,
+                note: 'Известное население имеет преимущество перед случайной генерацией'
+            }, meta || {})
+        };
+        return lairRefreshPopulation(pop);
+    }
+
+    function lairRoleMap(pop) {
+        var map = {};
+        pop.roles.forEach(function (r) { map[r.key] = r; });
+        return map;
+    }
+
+    function lairAssignedCount(pop, roleKey) {
+        return pop.assigned.filter(function (a) { return a.roleKey === roleKey; }).reduce(function (s, a) { return s + a.count; }, 0);
+    }
+
+    function lairAbsentCount(pop, roleKey) {
+        return pop.absent.filter(function (a) { return a.roleKey === roleKey; }).reduce(function (s, a) { return s + a.count; }, 0);
+    }
+
+    function lairRemaining(pop, roleKey) {
+        var role = lairRoleMap(pop)[roleKey];
+        if (!role) return 0;
+        return role.count - lairAssignedCount(pop, roleKey) - lairAbsentCount(pop, roleKey);
+    }
+
+    function lairRefreshPopulation(pop) {
+        var allTotal = pop.roles.reduce(function (s, r) { return s + r.count; }, 0);
+        var total = pop.roles.filter(function (r) { return r.includedInTotal !== false; }).reduce(function (s, r) { return s + r.count; }, 0);
+        pop.allTotal = allTotal;
+        pop.total = total;
+        pop.separateTotal = allTotal - total;
+        pop.unassigned = pop.roles.map(function (role) {
+            var free = lairRemaining(pop, role.key);
+            if (free < 0) throw new Error('Распределение превышает население роли ' + role.key);
+            return { roleKey: role.key, label: role.label, count: free, includedInTotal: role.includedInTotal !== false };
+        }).filter(function (u) { return u.count > 0; });
+        function bucket(included) {
+            var assigned = 0;
+            var absent = 0;
+            var unassigned = 0;
+            pop.roles.forEach(function (role) {
+                var isIncluded = role.includedInTotal !== false;
+                if (isIncluded !== included) return;
+                var a = lairAssignedCount(pop, role.key);
+                var ab = lairAbsentCount(pop, role.key);
+                assigned += a;
+                absent += ab;
+                unassigned += role.count - a - ab;
+            });
+            return { assigned: assigned, absent: absent, unassigned: unassigned, total: assigned + absent + unassigned };
+        }
+        var main = bucket(true);
+        var separate = bucket(false);
+        pop.conservation = {
+            total: total,
+            assigned: main.assigned,
+            unassigned: main.unassigned,
+            absent: main.absent,
+            ok: main.assigned + main.unassigned + main.absent === total && separate.assigned + separate.unassigned + separate.absent === pop.separateTotal,
+            separate: separate,
+            allTotal: allTotal,
+            byRole: pop.roles.map(function (role) {
+                var a = lairAssignedCount(pop, role.key);
+                var ab = lairAbsentCount(pop, role.key);
+                return { roleKey: role.key, total: role.count, assigned: a, unassigned: role.count - a - ab, absent: ab, includedInTotal: role.includedInTotal !== false };
+            })
+        };
+        pop.byRole = {};
+        pop.roles.forEach(function (role) { pop.byRole[role.key] = role.count; });
+        return pop;
+    }
+
+    function lairMarkAbsent(pop, entries) {
+        var out = lairClone(pop);
+        (entries || []).forEach(function (entry) {
+            var roleKey = entry.roleKey || entry.key;
+            var count = lairWhole(entry.count, 'Отсутствующие');
+            var free = lairRemaining(out, roleKey);
+            if (count > free) throw new Error('Отсутствующих больше, чем свободных в роли ' + roleKey);
+            out.absent.push({ roleKey: roleKey, count: count, reason: entry.reason || null });
+        });
+        lairRefreshPopulation(out);
+        return out;
+    }
+
+    function lairAllocate(pop, posts) {
+        var out = lairClone(pop);
+        var allocations = [];
+        var shortages = [];
+        (posts || []).forEach(function (post, index) {
+            if (!post || !post.roleKey) throw new Error('Пост охраны должен указывать roleKey');
+            var requested = lairWhole(post.count, post.label || post.id || 'Пост');
+            if (requested === 0) return;
+            var free = lairRemaining(out, post.roleKey);
+            var used = Math.min(requested, free);
+            var id = post.id || ('post-' + (index + 1));
+            if (used > 0) {
+                out.assigned.push({
+                    id: id,
+                    postId: id,
+                    postLabel: post.label || id,
+                    roleKey: post.roleKey,
+                    count: used,
+                    requested: requested
+                });
+                allocations.push({ id: id, postId: id, label: post.label || id, roleKey: post.roleKey, count: used, requested: requested });
+            }
+            if (used < requested) {
+                shortages.push({
+                    id: id,
+                    label: post.label || id,
+                    roleKey: post.roleKey,
+                    requested: requested,
+                    allocated: used,
+                    shortfall: requested - used,
+                    note: 'Недостающих не создаём; используется действительное население'
+                });
+            }
+        });
+        lairRefreshPopulation(out);
+        return { population: out, allocations: allocations, shortages: shortages };
+    }
+
+    function lairConservation(pop) {
+        lairRefreshPopulation(pop);
+        return pop.conservation;
+    }
+
+    // ---------- guard Rune patterns ----------
+
+    var LAIR_BENEFICIAL_RUNES = ['rune-might', 'rune-invulnerability', 'rune-foresight'];
+
+    function lairGuardTable(people, total, branch) {
+        var rune = faeGuardRune(people, total, branch);
+        var entry = FAE_BY_ID[rune.id];
+        return {
+            id: rune.id,
+            rune: rune.id,
+            name: rune.name,
+            cost: entry.cost,
+            prep: entry.prep,
+            save: entry.save,
+            source: 'Пещерные комплексы фэйри. Охранные Руны (fae.guardRune)'
+        };
+    }
+
+    function lairRuneCapacity(master) {
+        var focuses = (master.focuses || []).filter(function (f) { return f.status !== 'ended'; }).reduce(function (s, f) { return s + f.cost; }, 0);
+        var patterns = (master.patterns || []).filter(function (p) { return p.status === 'charged'; }).reduce(function (s, p) { return s + p.cost; }, 0);
+        return {
+            masterId: master.id,
+            limit: master.limit,
+            tension: master.tension || 0,
+            focusCost: focuses,
+            patternCost: patterns,
+            available: master.limit - focuses - patterns,
+            note: 'Доступная ёмкость не равна накопленному Напряжению'
+        };
+    }
+
+    function lairCreateMaster(opts) {
+        opts = opts || {};
+        return {
+            id: opts.id || 'master-1',
+            name: opts.name || opts.id || 'Мастер',
+            people: opts.people || null,
+            role: opts.role || null,
+            limit: lairWhole(opts.limit === undefined ? 12 : opts.limit, 'Предел Напряжения'),
+            tension: lairWhole(opts.tension === undefined ? 0 : opts.tension, 'Напряжение'),
+            knownRunes: (opts.knownRunes || []).slice(),
+            knownSongs: (opts.knownSongs || []).slice(),
+            permanentMastery: Boolean(opts.permanentMastery),
+            focuses: lairClone(opts.focuses || []),
+            patterns: lairClone(opts.patterns || []),
+            note: opts.note || null
+        };
+    }
+
+    function lairPatternIncomplete(reason, detail) {
+        return {
+            status: 'incomplete',
+            code: reason,
+            reason: detail || reason,
+            note: 'Незавершённый узор не считается действующей защитой'
+        };
+    }
+
+    function lairCreatePattern(opts) {
+        opts = opts || {};
+        var rune = FAE_BY_ID[opts.runeId];
+        if (!rune) return lairPatternIncomplete('unknown-rune', 'Неизвестная Руна: ' + opts.runeId);
+        var master = opts.master || null;
+        var mode = opts.mode || 'guard';
+        if (['guard', 'permanent-focus'].indexOf(mode) < 0) throw new Error('Неизвестный режим узора: ' + mode);
+        var pattern = {
+            id: opts.id || ('pattern-' + (opts.sequence || 1)),
+            runeId: rune.id,
+            name: rune.name,
+            cost: rune.cost,
+            prep: rune.prep,
+            save: rune.save,
+            duration: rune.duration,
+            effect: {
+                name: rune.name,
+                save: rune.save,
+                duration: rune.duration,
+                special: (rune.special || []).slice()
+            },
+            mode: mode,
+            status: 'incomplete',
+            assignedCost: rune.cost,
+            preparation: {
+                rounds: rune.prep,
+                tension: rune.cost,
+                note: 'Полное фактическое Напряжение обычной подготовки; назначенная стоимость учитывается отдельно'
+            },
+            carrier: opts.carrier || null,
+            focus: opts.focus || null,
+            protectedArea: opts.protectedArea || null,
+            protectedCreatures: (opts.protectedCreatures || []).slice(),
+            validTargets: opts.validTargets || null,
+            trigger: opts.trigger || null,
+            creator: opts.creator || (master ? master.id : null),
+            lastChargingMaster: null,
+            authorizedMaintainers: (opts.authorizedMaintainers || []).slice(),
+            defenders: (opts.defenders || []).slice(),
+            trap: opts.trap || null,
+            charge: 0,
+            history: [],
+            source: 'Начертательная магия и постоянное зачарование. Одноразовые охранные узоры'
+        };
+        if (mode === 'permanent-focus') {
+            if (!master) return Object.assign(pattern, lairPatternIncomplete('master-required', 'Постоянный фокус учитывается за создателем'));
+            if (!master.permanentMastery) return Object.assign(pattern, lairPatternIncomplete('permanent-mastery-required', 'Нужно мастерство постоянного зачарования'));
+        } else if (!master) {
+            return Object.assign(pattern, lairPatternIncomplete('master-required', 'Новую Руну создаёт мастер, знающий её'));
+        }
+        if (master && master.knownRunes.indexOf(rune.id) < 0) {
+            return Object.assign(pattern, lairPatternIncomplete('unknown-rune', 'Мастер не знает эту Руну; новая Руна не создаётся'));
+        }
+        if (rune.id === 'rune-traps') {
+            if (!opts.trap || opts.trap.exists !== true) {
+                return Object.assign(pattern, lairPatternIncomplete('missing-mechanical-trap', 'Для Руны Ловушек нужен существующий механизм'));
+            }
+            if (opts.trap.mechanical !== true) {
+                return Object.assign(pattern, lairPatternIncomplete('trap-not-mechanical', 'Руна маскирует механизм, а не создаёт его'));
+            }
+            pattern.trap = {
+                exists: true,
+                mechanical: true,
+                description: opts.trap.description || null,
+                resetable: opts.trap.resetable === undefined ? true : Boolean(opts.trap.resetable),
+                intentionDetection: false,
+                resets: 0,
+                note: 'Механизм не получает магического распознавания намерений; Руна только маскирует его'
+            };
+        }
+        if (LAIR_BENEFICIAL_RUNES.indexOf(rune.id) >= 0) {
+            if (!pattern.defenders.length) {
+                return Object.assign(pattern, lairPatternIncomplete('missing-defenders', 'Для благоприятной Руны нужны заранее указанные защитники'));
+            }
+            if (!pattern.trigger) {
+                return Object.assign(pattern, lairPatternIncomplete('missing-trigger', 'Для благоприятной Руны нужно условие срабатывания'));
+            }
+        }
+        if (!pattern.trigger) {
+            return Object.assign(pattern, lairPatternIncomplete('missing-trigger', 'Не задано условие срабатывания'));
+        }
+        pattern.status = 'charged';
+        pattern.charge = 1;
+        pattern.history.push({ event: 'created', master: master ? master.id : null, mode: mode });
+        return pattern;
+    }
+
+    function lairAttachPattern(master, pattern, opts) {
+        opts = opts || {};
+        if (!master) throw new Error('Нужен мастер');
+        if (pattern.status === 'incomplete') return { status: 'incomplete', pattern: pattern, master: master, note: 'Незавершённый узор не занимает ёмкость' };
+        if ((master.patterns || []).some(function (p) { return p.id === pattern.id && p.status === 'charged'; })) {
+            return { status: 'already-attached', pattern: pattern, master: master, note: 'Узор уже учитывается за этим мастером' };
+        }
+        var capacity = lairRuneCapacity(master);
+        if (capacity.available < pattern.cost) {
+            return {
+                status: 'no-capacity',
+                pattern: pattern,
+                master: master,
+                available: capacity.available,
+                required: pattern.cost,
+                note: 'Недостаточно доступной ёмкости; существующие защиты сохраняются'
+            };
+        }
+        var copy = lairClone(pattern);
+        copy.occupiedBy = master.id;
+        copy.lastChargingMaster = master.id;
+        copy.history.push({ event: 'attached', master: master.id, cost: copy.cost });
+        master.patterns = (master.patterns || []).concat([copy]);
+        return { status: 'attached', pattern: copy, master: master, capacity: lairRuneCapacity(master) };
+    }
+
+    function lairActivatePattern(master, pattern, opts) {
+        opts = opts || {};
+        if (!pattern || pattern.status !== 'charged') return { status: 'not-charged', pattern: pattern, note: 'Сработать может только заряженный узор' };
+        var released = pattern.cost;
+        var copy = lairClone(pattern);
+        copy.status = 'spent';
+        copy.charge = 0;
+        copy.history.push({ event: opts.event || 'activated', master: master ? master.id : null, released: released });
+        if (master) {
+            master.patterns = (master.patterns || []).filter(function (p) { return p.id !== copy.id; });
+        }
+        return { status: 'spent', pattern: copy, master: master || null, released: released, note: 'Воздействие возникает без дополнительной подготовки и Напряжения' };
+    }
+
+    function lairRemoveMasking(pattern, master, opts) {
+        opts = opts || {};
+        if (!pattern || pattern.runeId !== 'rune-traps') throw new Error('Снятие маскировки относится только к Руне Ловушек');
+        return lairActivatePattern(master, pattern, { event: opts.destroyed ? 'masking-destroyed' : 'masking-removed' });
+    }
+
+    function lairResetTrap(pattern) {
+        if (!pattern || pattern.runeId !== 'rune-traps' || !pattern.trap) throw new Error('Нужен узор Руны Ловушек с механизмом');
+        var copy = lairClone(pattern);
+        copy.trap.resets = (copy.trap.resets || 0) + 1;
+        copy.history.push({ event: 'trap-reset' });
+        if (copy.status === 'spent') {
+            copy.note = 'Повторное взведение механизма не восстанавливает магическую маскировку';
+        }
+        return copy;
+    }
+
+    function lairAuthorizedForTrollLord(master, pattern) {
+        if (!master || master.people !== 'troll' || master.role !== 'lord') return false;
+        if (pattern.lairOwned !== true) return false;
+        return pattern.runeId === 'rune-traps' || pattern.runeId === 'rune-mirage';
+    }
+
+    function lairRechargePattern(master, pattern, opts) {
+        opts = opts || {};
+        if (!master) throw new Error('Нужен мастер');
+        if (!pattern) throw new Error('Нужен узор');
+        if (pattern.status !== 'spent') return { status: 'not-spent', pattern: pattern, master: master, note: 'Возобновляют только израсходованный узор' };
+        var authorized = (pattern.authorizedMaintainers || []).indexOf(master.id) >= 0 || opts.authorized === true;
+        var knows = (master.knownRunes || []).indexOf(pattern.runeId) >= 0;
+        var trollLord = lairAuthorizedForTrollLord(master, pattern);
+        if (!knows && !authorized && !trollLord) {
+            return {
+                status: 'not-authorized',
+                pattern: pattern,
+                master: master,
+                note: 'Хранитель должен быть обучен обслуживанию узора; исключение владыки троллей не позволяет создавать новые Руны'
+            };
+        }
+        var capacity = lairRuneCapacity(master);
+        if (capacity.available < pattern.cost) {
+            return {
+                status: 'no-capacity',
+                pattern: pattern,
+                master: master,
+                available: capacity.available,
+                required: pattern.cost,
+                note: 'Заряд занимает полную назначенную стоимость Руны в пределе хранителя'
+            };
+        }
+        var copy = lairClone(pattern);
+        copy.status = 'charged';
+        copy.charge = 1;
+        copy.lastChargingMaster = master.id;
+        copy.occupiedBy = master.id;
+        if (opts.previousMaster) {
+            opts.previousMaster.patterns = (opts.previousMaster.patterns || []).filter(function (p) { return p.id !== copy.id; });
+        }
+        copy.history.push({ event: 'recharged', master: master.id, tension: 1, cost: copy.cost });
+        master.tension = (master.tension || 0) + 1;
+        master.patterns = (master.patterns || []).filter(function (p) { return p.id !== copy.id; }).concat([copy]);
+        return {
+            status: 'recharged',
+            pattern: copy,
+            master: master,
+            tensionAdded: 1,
+            occupiedCost: copy.cost,
+            capacity: lairRuneCapacity(master),
+            note: 'Один раунд и одна единица Напряжения; занята полная назначенная стоимость'
+        };
+    }
+
+    function lairAddFocus(master, focus) {
+        if (!master) throw new Error('Нужен мастер');
+        if (!focus || !focus.runeId) throw new Error('Фокус должен указывать Руну');
+        var rune = FAE_BY_ID[focus.runeId];
+        if (!rune) return { status: 'incomplete', code: 'unknown-rune' };
+        if (!master.permanentMastery) return { status: 'incomplete', code: 'permanent-mastery-required' };
+        if ((master.knownRunes || []).indexOf(focus.runeId) < 0) return { status: 'incomplete', code: 'unknown-rune', note: 'Новая Руна не создаётся без знания' };
+        var cost = focus.cost === undefined ? rune.cost : lairWhole(focus.cost, 'Стоимость фокуса');
+        var capacity = lairRuneCapacity(master);
+        if (capacity.available < cost) return { status: 'no-capacity', available: capacity.available, required: cost };
+        var copy = Object.assign({}, focus, { cost: cost, status: 'active', runeId: rune.id, name: rune.name });
+        master.focuses = (master.focuses || []).concat([copy]);
+        return { status: 'active', focus: copy, master: master, capacity: lairRuneCapacity(master) };
+    }
+
+    function lairSetLimit(master, limit) {
+        master.limit = lairWhole(limit, 'Предел Напряжения');
+        return {
+            status: 'updated',
+            master: master,
+            capacity: lairRuneCapacity(master),
+            note: 'Снижение предела не прекращает готовые зачарования'
+        };
+    }
+
+    function lairPatternFromTable(people, placement, total, branch, opts) {
+        var rune = lairGuardTable(people, total, branch);
+        var pattern = lairCreatePattern(Object.assign({
+            runeId: rune.id,
+            mode: 'guard',
+            trigger: opts && opts.trigger ? opts.trigger : 'нарушитель в охраняемой области',
+            carrier: opts && opts.carrier ? opts.carrier : 'structure',
+            protectedArea: opts && opts.protectedArea ? opts.protectedArea : placement,
+            validTargets: opts && opts.validTargets ? opts.validTargets : 'враги охраняемого'
+        }, opts || {}));
+        pattern.table = { people: people, total: total, branch: branch || null };
+        pattern.placement = placement;
+        return pattern;
+    }
+
+    function lairDoorCheck(total) {
+        if (!isWholeNumber(total) || total < 2 || total > 12) throw new Error('Нужна сумма 2к6: ' + total);
+        return { roll: total, rune: total >= 4 && total <= 5, rule: 'дверь помещения: 4–5 (2к6)' };
+    }
+
+    function lairIntersectionCheck(total) {
+        if (!isWholeNumber(total) || total < 2 || total > 12) throw new Error('Нужна сумма 2к6: ' + total);
+        return { roll: total, rune: total >= 8, rule: 'перекрёсток: 8+ (2к6)' };
+    }
+
+    // ---------- population sources ----------
+
+    function lairPartyPopulation(party, meta) {
+        if (!party) throw new Error('Нужен отряд');
+        if (!party.parts) {
+            return {
+                status: party.status || 'needs-decision',
+                party: party,
+                needsBuild: true,
+                decisions: party.decisions || [],
+                issues: party.issues || [],
+                source: party.source || null
+            };
+        }
+        if (party.status && party.status !== 'ready') {
+            return { status: party.status, party: party, decisions: party.decisions || [], issues: party.issues || [], source: party.source || null };
+        }
+        return {
+            status: 'ready',
+            population: lairPopulation(party.parts, Object.assign({ source: 'fae-party', rng: false, partyKind: party.kind, partyPeople: party.people }, meta || {})),
+            party: party,
+            generated: true,
+            decisions: [],
+            issues: party.issues || []
+        };
+    }
+
+    function lairSinglePopulation(articleId, opts, extra) {
+        var entry = REGISTRY[articleId];
+        var role = {
+            key: articleId,
+            label: entry ? entry.name : articleId,
+            count: 1,
+            creatureId: articleId,
+            category: 'leaders',
+            note: (extra && extra.note) || null
+        };
+        if (extra) Object.keys(extra).forEach(function (k) { if (k !== 'note') role[k] = extra[k]; });
+        return { status: 'ready', population: lairPopulation([role], { source: 'single', rng: false }), generated: false, decisions: [], issues: [] };
+    }
+
+    function lairFaePopulation(articleId, opts, rng) {
+        var cls = lairClass(articleId);
+        var people = cls.population.slice('fae:'.length);
+        var party;
+        if (people === 'goblin') {
+            party = FAE_POPULATIONS.goblin({ population: opts.populationNumber, bugbears: opts.bugbears, opponents: opts.opponents }, rng);
+        } else if (people === 'dwarf') {
+            party = FAE_POPULATIONS.dwarf({ guardParties: opts.guardParties }, rng);
+        } else if (people === 'troll') {
+            party = FAE_POPULATIONS.trollLair({
+                largeLair: opts.largeLair,
+                kind: opts.kind,
+                tribeSum: opts.tribeSum,
+                tribeExtra: opts.tribeExtra,
+                lords: opts.lords,
+                rankAndFile: opts.rankAndFile,
+                king: opts.king,
+                lairOgres: opts.lairOgres
+            }, rng);
+            if (party.status === 'ready') {
+                var built = faeFinishParty(party, {});
+                return lairPartyPopulation(built, { source: 'fae-population', knownPopulation: false });
+            }
+            return lairPartyPopulation(party);
+        } else if (people === 'dark-elf') {
+            party = faeStartParty('dark-elf', { location: 'lair', population: opts.populationNumber }, rng);
+            return lairPartyPopulation(party, { source: 'fae-population' });
+        } else if (people === 'elf') {
+            return {
+                status: 'needs-decision',
+                reason: 'no-population-procedure',
+                decisions: [{ id: 'castlePopulation', label: 'Полное население эльфийского замка', kind: 'count', min: 1, max: null, note: 'Книга не задаёт; встреченный отряд не равен населению' }],
+                unresolved: [],
+                source: 'Приложение I. Эльф. Замок'
+            };
+        } else if (people === 'fairy') {
+            return {
+                status: 'needs-decision',
+                reason: 'no-population-procedure',
+                decisions: [{ id: 'castlePopulation', label: 'Полное население замка фей', kind: 'count', min: 1, max: null, note: 'Книга не задаёт; встреченный отряд не равен населению' }],
+                unresolved: [],
+                source: 'Приложение I. Фея. Иномирье'
+            };
+        } else {
+            throw new Error('Нет источника населения для народа: ' + people);
+        }
+        return lairPartyPopulation(party, { source: 'fae-population' });
+    }
+
+    function lairSpecialPopulation(articleId, opts, rng) {
+        opts = opts || {};
+        var base = lairBaseId(articleId);
+        var out = { status: 'ready', generated: true, decisions: [], issues: [], rolled: {} };
+        function decision(id, label, min, max, note) {
+            out.decisions.push({ id: id, label: label, kind: 'count', min: min, max: max, note: note || null });
+        }
+        function knownNumber(value, label) {
+            return value !== undefined && value !== null ? lairWhole(value, label) : null;
+        }
+        if (base === 'anakim') {
+            var anakim = bestiaryAnakim({
+                location: 'castle',
+                int: opts.int,
+                weaponEnchanted: false,
+                armorEnchanted: false,
+                griffins: opts.griffins,
+                captives: opts.captives
+            }, rng);
+            out.rolled.int = anakim.int;
+            out.rolled.griffins = anakim.griffins;
+            out.rolled.captives = anakim.captives;
+            out.roles = [
+                { key: 'anakim', label: 'Анаким', count: 1, creatureId: 'anakim', category: 'leaders', magic: { pn: 18, spells: anakim.spells } },
+                { key: 'griffins', label: 'Грифоны', count: anakim.griffins, creatureId: 'griffin', category: 'allies' },
+                { key: 'captives', label: 'Пленницы', count: anakim.captives, creatureId: 'human', category: 'separate', note: 'Не сражаются; на 8+ (2к6)' }
+            ];
+            out.population = lairPopulation(out.roles, { source: 'anakim-castle' });
+            out.hoard = null;
+            return out;
+        }
+        if (base === 'ghoul') {
+            var ghouls = knownNumber(opts.populationNumber, 'Гули');
+            if (ghouls === null) decision('ghouls', 'Численность гулей в логове', 20, 120);
+            out.population = ghouls === null ? null : lairPopulation([{ key: 'ghouls', label: 'Гули', count: ghouls, creatureId: 'ghoul', category: 'rankAndFile' }], { source: 'ghoul-lair' });
+            return out;
+        }
+        if (base === 'djinn') {
+            var kind = opts.lairKind;
+            if (kind === undefined) {
+                var kindRoll = rng.d2d6('2к6 вида логова джинна');
+                out.rolled.lairKindRoll = kindRoll;
+                kind = kindRoll >= 4 && kindRoll <= 5 ? 'castle' : 'cave';
+            }
+            out.lairKind = kind;
+            out.roles = [];
+            if (kind === 'cave') {
+                var djinnCount = opts.djinn !== undefined ? lairWhole(opts.djinn, 'Джинны') : rng.d3('к3 джиннов в пещере');
+                out.rolled.djinn = djinnCount;
+                out.roles.push({ key: 'djinns', label: 'Джинны', count: djinnCount, creatureId: 'djinn', category: 'rankAndFile' });
+                out.population = lairPopulation(out.roles, { source: 'djinn-cave' });
+                out.hoardCount = opts.hoards !== undefined ? lairWhole(opts.hoards, 'Клады джиннов') : (opts.treasure !== undefined ? null : rng.d3('к3 клада джинна'));
+                out.rolled.hoards = out.hoardCount;
+            } else {
+                var ordinary = knownNumber(opts.ordinaryDjinn, 'Обычные джинны');
+                if (ordinary === null) decision('ordinaryDjinn', 'Обычные джинны в замке', 1, 10);
+                out.roles.push({ key: 'djinns', label: 'Обычные джинны', count: ordinary === null ? 0 : ordinary, creatureId: 'djinn', category: 'rankAndFile' });
+                out.roles.push({ key: 'djinn-lord', label: 'Повелитель джиннов', count: 1, creatureId: 'djinn', category: 'leaders', note: '9 ранений, 4 атаки, ПН 40' });
+                out.population = lairPopulation(out.roles, { source: 'djinn-castle' });
+                var spellCount = opts.permanentSpells !== undefined ? lairWhole(opts.permanentSpells, 'Постоянные Чары') : rng.d6('к6 постоянных Чар замка джинна');
+                out.rolled.permanentSpells = spellCount;
+                out.spells = [];
+                for (var ds = 0; ds < spellCount; ds++) {
+                    var face = rng.d6('к6 вида постоянных Чар джинна');
+                    var spellId = face <= 4 ? 'special-wind' : 'special-inspiration';
+                    out.spells.push({ roll: face, id: spellId, name: FORMULA_BY_ID[spellId].name });
+                }
+                out.hoardCount = ordinary === null ? null : ordinary + 1;
+            }
+            return out;
+        }
+        if (base === 'ifrit') {
+            var ifrit = bestiaryIfrit({ trapped: opts.trapped, trapMultiplier: opts.trapMultiplier, withLair: true }, rng);
+            out.rolled.trapped = ifrit.trapped;
+            out.rolled.multiplier = ifrit.multiplier;
+            out.rolled.permanentSpells = ifrit.permanentSpells ? ifrit.permanentSpells.count : null;
+            out.roles = [{
+                key: 'ifrit', label: 'Ифрит', count: 1, creatureId: 'ifrit', category: 'leaders',
+                wounds: ifrit.wounds, pn: ifrit.pn, trapped: ifrit.trapped, multiplier: ifrit.multiplier
+            }];
+            out.population = lairPopulation(out.roles, { source: 'ifrit-cave' });
+            out.ifrit = ifrit;
+            return out;
+        }
+        if (base === 'naga') {
+            var palaceNaga = opts.naga !== undefined ? lairWhole(opts.naga, 'Наги') : rng.d6('к6 наг во дворце');
+            out.rolled.naga = palaceNaga;
+            out.roles = [{ key: 'nagas', label: 'Наги', count: palaceNaga, creatureId: 'naga', category: 'rankAndFile', gem: nagaGem(5) }];
+            out.population = lairPopulation(out.roles, { source: 'naga-palace' });
+            out.gems = [];
+            for (var ng = 0; ng < palaceNaga; ng++) out.gems.push(nagaGem(5));
+            out.hoardCount = palaceNaga;
+            return out;
+        }
+        if (base === 'rakshasa') {
+            var baseCount = opts.baseRakshasa !== undefined ? lairWhole(opts.baseRakshasa, 'Ракшасы') : rng.d6('к6 ракшасов');
+            out.rolled.baseRakshasa = baseCount;
+            var total = baseCount * 3;
+            out.roles = [
+                { key: 'rakshasas', label: 'Ракшасы', count: total - 1, creatureId: 'rakshasa', category: 'rankAndFile' },
+                { key: 'rakshasa-large', label: 'Крупный ракшас', count: 1, creatureId: 'rakshasa', category: 'leaders', wounds: 6, note: 'Вдвое крупнее обычного' }
+            ];
+            out.population = lairPopulation(out.roles, { source: 'rakshasa-lair' });
+            out.hoardCount = 1;
+            return out;
+        }
+        if (base === 'centaur') {
+            var men = opts.men !== undefined ? lairWhole(opts.men, 'Мужчины') : rng.d6('к6 мужчин-кентавров');
+            var women = opts.women !== undefined ? lairWhole(opts.women, 'Женщины') : rng.d2d6('2к6 женщин-кентавров');
+            var children = opts.children !== undefined ? lairWhole(opts.children, 'Дети') : rng.d6('к6 детей-кентавров');
+            out.rolled.men = men; out.rolled.women = women; out.rolled.children = children;
+            var groveCheck = opts.groveCheck !== undefined ? opts.groveCheck : rng.d2d6('2к6 рощи гамадриад');
+            var satyrCheck = opts.satyrCheck !== undefined ? opts.satyrCheck : rng.d2d6('2к6 сатиров в стойбище');
+            var nymphCheck = opts.nymphCheck !== undefined ? opts.nymphCheck : rng.d2d6('2к6 нимф поблизости');
+            out.rolled.groveCheck = groveCheck;
+            out.rolled.satyrCheck = satyrCheck;
+            out.rolled.nymphCheck = nymphCheck;
+            var satyrs = satyrCheck >= 2 && satyrCheck <= 7 ? rng.d6('к6 сатиров при стойбище') : 0;
+            out.rolled.satyrs = satyrs;
+            out.roles = [
+                { key: 'men', label: 'Кентавры-мужчины', count: men, creatureId: 'centaur', category: 'rankAndFile' },
+                { key: 'women', label: 'Кентавры-женщины', count: women, creatureId: 'centaur', category: 'rankAndFile', wounds: 4 },
+                { key: 'children', label: 'Дети-кентавры', count: children, creatureId: 'centaur', category: 'separate', note: '2–5 ранений по возрасту' }
+            ];
+            if (satyrs) out.roles.push({ key: 'satyrs', label: 'Сатиры', count: satyrs, creatureId: 'satyr', category: 'allies' });
+            out.features = {
+                grove: groveCheck >= 8,
+                satyrs: satyrs,
+                nymphs: nymphCheck >= 4 && nymphCheck <= 5 ? 'поблизости' : 'нет'
+            };
+            out.population = lairPopulation(out.roles, { source: 'centaur-settlement' });
+            return out;
+        }
+        if (base === 'dryad') {
+            var dryads = opts.dryads !== undefined ? lairWhole(opts.dryads, 'Дриады') : rng.d6('к6 дриад');
+            out.rolled.dryads = dryads;
+            out.roles = [{ key: 'dryads', label: 'Дриады', count: dryads, creatureId: 'dryad', category: 'rankAndFile' }];
+            out.companions = [];
+            for (var d = 0; d < dryads; d++) {
+                var warriorRoll = rng.d2d6('2к6 воина при дриаде');
+                var satyrRoll = rng.d2d6('2к6 сатиров при дриаде');
+                var companion = { dryad: d + 1, warriorRoll: warriorRoll, satyrRoll: satyrRoll, warrior: warriorRoll >= 4 && warriorRoll <= 5, satyrs: satyrRoll >= 2 && satyrRoll <= 7 ? rng.d6('к6 сатиров при дриаде') : 0 };
+                out.companions.push(companion);
+                if (companion.warrior) out.roles.push({ key: 'warrior-' + (d + 1), label: 'Человеческий воин при дриаде ' + (d + 1), count: 1, creatureId: 'human', category: 'separate' });
+                if (companion.satyrs) out.roles.push({ key: 'satyrs-' + (d + 1), label: 'Сатиры при дриаде ' + (d + 1), count: companion.satyrs, creatureId: 'satyr', category: 'allies' });
+            }
+            out.population = lairPopulation(out.roles, { source: 'dryad-grove' });
+            return out;
+        }
+        if (base === 'hamadryad') {
+            var oaks = opts.oaks !== undefined ? lairWhole(opts.oaks, 'Дубы') : rng.d6('к6 дубов гамадриад');
+            out.rolled.oaks = oaks;
+            out.roles = [{ key: 'hamadryads', label: 'Гамадриады', count: oaks, creatureId: 'hamadryad', category: 'rankAndFile', note: 'По одной на дуб' }];
+            out.population = lairPopulation(out.roles, { source: 'hamadryad-grove' });
+            return out;
+        }
+        if (base === 'nymph') {
+            var nereid = articleId === 'nymph-nereid';
+            var nymphs = opts.nymphs !== undefined ? lairWhole(opts.nymphs, 'Нимфы') : rng.d3('к3 нимф');
+            out.rolled.nymphs = nymphs;
+            out.roles = [{ key: 'nymphs', label: 'Нимфы', count: nymphs, creatureId: articleId, category: 'rankAndFile' }];
+            out.companions = [];
+            for (var n = 0; n < nymphs; n++) {
+                var nWarrior = rng.d2d6('2к6 воина при нимфе');
+                var nSatyr = nereid ? null : rng.d2d6('2к6 сатиров при нимфе');
+                var nc = { nymph: n + 1, warriorRoll: nWarrior, satyrRoll: nSatyr, warrior: nWarrior >= 11, satyrs: nSatyr !== null && nSatyr >= 8 ? rng.d6('к6 сатиров при нимфе') : 0 };
+                out.companions.push(nc);
+                if (nc.warrior) out.roles.push({ key: 'warrior-' + (n + 1), label: 'Человеческий воин при нимфе ' + (n + 1), count: 1, creatureId: 'human', category: 'separate' });
+                if (nc.satyrs) out.roles.push({ key: 'satyrs-' + (n + 1), label: 'Сатиры при нимфе ' + (n + 1), count: nc.satyrs, creatureId: 'satyr', category: 'allies' });
+            }
+            out.population = lairPopulation(out.roles, { source: nereid ? 'nereid-palace' : 'nymph-domain' });
+            return out;
+        }
+        if (base === 'griffin') {
+            var griffin = opts.griffin || bestiaryGriffin({ terrain: opts.terrain || 'mountains', nest: opts.nest === undefined ? true : Boolean(opts.nest), number: opts.number, withTreasure: false }, rng);
+            if (!griffin.number) throw new Error('Грифон без числа особей');
+            out.rolled.griffins = griffin.number;
+            out.roles = [{ key: 'griffins', label: 'Грифоны', count: griffin.number, creatureId: 'griffin', category: 'rankAndFile' }];
+            out.population = lairPopulation(out.roles, { source: 'griffin-nest' });
+            out.griffin = griffin;
+            return out;
+        }
+        if (base === 'roc') {
+            var roc = opts.roc || rocEncounter({
+                terrain: opts.terrain || 'mountains',
+                sex: opts.sex,
+                eggs: opts.eggs,
+                newborns: opts.newborns,
+                fledged: opts.fledged,
+                grown: opts.grown
+            }, rng);
+            out.roc = roc;
+            out.roles = [];
+            roc.adults.forEach(function (adult, index) {
+                out.roles.push({ key: 'roc-adult-' + (index + 1), label: 'Взрослый рух (' + (adult.sex === 'male' ? 'самец' : 'самка') + ')', count: 1, creatureId: adult.sex === 'male' ? 'roc-male' : 'roc-female', category: 'leaders', wounds: adult.wounds });
+            });
+            (roc.eggs || []).forEach(function (egg, index) {
+                out.roles.push({ key: 'roc-egg-' + (index + 1), label: 'Яйцо руха', count: 1, creatureId: 'roc', category: 'separate', note: 'Не боец; кладка' });
+            });
+            roc.chicks.forEach(function (chick, index) {
+                out.roles.push({ key: 'roc-chick-' + (index + 1), label: 'Птенец руха (' + chick.stage + ')', count: 1, creatureId: 'roc', category: 'separate', wounds: chick.wounds, note: chick.note });
+            });
+            out.population = lairPopulation(out.roles, { source: 'roc-nest' });
+            return out;
+        }
+        if (base === 'lycanthrope') {
+            var werewolves = knownNumber(opts.populationNumber, 'Ликантропы');
+            if (werewolves === null) decision('lycanthropes', 'Численность ликантропов в логове', 1, 20);
+            out.population = werewolves === null ? null : lairPopulation([{ key: 'lycanthropes', label: 'Ликантропы', count: werewolves, creatureId: articleId, category: 'rankAndFile' }], { source: 'lycanthrope-lair' });
+            return out;
+        }
+        if (base === 'ogre') {
+            var ogres = knownNumber(opts.populationNumber, 'Огры');
+            var females = knownNumber(opts.females, 'Самки огров');
+            if (ogres === null) decision('ogres', 'Численность огров в логове', 11, 20);
+            if (females === null) decision('ogreFemales', 'Самки огров', 1, 10);
+            out.population = ogres === null ? null : lairPopulation([
+                { key: 'ogres', label: 'Огры', count: ogres, creatureId: 'ogre', category: 'rankAndFile' },
+                { key: 'ogresses', label: 'Самки огров', count: females === null ? 0 : females, creatureId: 'ogre', category: 'rankAndFile', note: 'На пятую часть мельче, боевые показатели те же' }
+            ], { source: 'ogre-lair' });
+            return out;
+        }
+        if (base === 'tengu') {
+            var warriors = knownNumber(opts.populationNumber, 'Воины тэнгу');
+            if (warriors === null) decision('tenguWarriors', 'Воины в городе тэнгу', 40, 400);
+            out.population = warriors === null ? null : lairPopulation([{ key: 'tengu', label: 'Воины тэнгу', count: warriors, creatureId: 'tengu', category: 'rankAndFile' }], { source: 'tengu-city' });
+            return out;
+        }
+        if (base === 'cyclops') {
+            var sheep = knownNumber(opts.sheep, 'Овцы');
+            if (sheep === null) decision('sheep', 'Овцы в стаде циклопа', 10, 100);
+            out.population = lairPopulation([
+                { key: 'cyclops', label: 'Циклоп', count: 1, creatureId: 'cyclops', category: 'leaders' },
+                { key: 'sheep', label: 'Овцы', count: sheep === null ? 0 : sheep, creatureId: 'goat-sheep', category: 'separate', note: 'Стадо; каждая овца стоит 3 серебряных' }
+            ], { source: 'cyclops-cave' });
+            return out;
+        }
+        if (base === 'sphinx' && articleId === 'sphinx-beast') {
+            var beasts = opts.beasts !== undefined ? lairWhole(opts.beasts, 'Сфинксы') : rng.d6('к6 сфинксов со звериной головой');
+            out.rolled.beasts = beasts;
+            out.population = lairPopulation([{ key: 'sphinxes', label: 'Сфинксы со звериной головой', count: beasts, creatureId: 'sphinx-beast', category: 'rankAndFile' }], { source: 'sphinx-lair' });
+            return out;
+        }
+        if (base === 'trau') {
+            var trauCount = opts.count !== undefined ? lairWhole(opts.count, 'Трау') : (opts.trollLair ? 2 : null);
+            if (trauCount === null) decision('trau', 'Трау в логове', 1, 3);
+            out.population = trauCount === null ? null : lairPopulation([{ key: 'trau', label: 'Трау', count: trauCount, creatureId: 'trau', category: 'rankAndFile' }], { source: 'trau-cave' });
+            return out;
+        }
+        if (base === 'dragon') {
+            var dragon = null;
+            if (opts.dragon) dragon = opts.dragon;
+            else if (opts.ageStep !== undefined || opts.size !== undefined || opts.sex !== undefined) {
+                dragon = createDragonForEncounter(articleId === 'dragon-great' ? 'dragon-great' : 'dragon', opts, rng);
+                out.rolled.dragon = dragon;
+            } else {
+                decision('ageStep', 'Возрастная ступень вирма', 1, 40, 'Книга велит выбирать ступень в диапазоне, а не бросать');
+            }
+            out.roles = [{ key: 'dragon', label: 'Вирм', count: 1, creatureId: articleId, category: 'leaders', dragon: dragon }];
+            out.population = lairPopulation(out.roles, { source: 'dragon-lair' });
+            out.dragon = dragon;
+            return out;
+        }
+        if (base === 'vampire' || base === 'minotaur' || base === 'hydra' || base === 'sphinx') {
+            var single = lairSinglePopulation(articleId, opts);
+            if (base === 'hydra') single.population.roles[0].heads = 9;
+            return single;
+        }
+        if (base === 'elf' || base === 'fairy') {
+            return lairFaePopulation(articleId, opts, rng);
+        }
+        return {
+            status: 'needs-decision',
+            reason: 'referee-lair',
+            decisions: [{ id: 'population', label: 'Население логова', kind: 'count', min: 1, max: null, note: 'Книга не задаёт численность; Рефери' }],
+            issues: [],
+            unresolved: [],
+            source: 'Приложение I'
+        };
+    }
+
+    function lairPopulationFor(articleId, opts, rng) {
+        opts = opts || {};
+        if (opts.encounter && (opts.encounter.parts || opts.encounter.roles)) {
+            return {
+                status: 'ready',
+                population: lairPopulation(opts.encounter, { source: 'encounter', rng: false, generated: false }),
+                generated: false,
+                decisions: [],
+                issues: [],
+                encounter: opts.encounter,
+                note: 'Население взято из уже сгенерированной встречи; повторно не бросается'
+            };
+        }
+        if (opts.party) return lairPartyPopulation(opts.party, { source: 'known-party' });
+        if (opts.population && (Array.isArray(opts.population) || opts.population.parts || opts.population.roles)) {
+            return {
+                status: 'ready',
+                population: lairPopulation(opts.population, { source: 'known-population', rng: false }),
+                generated: false,
+                decisions: [],
+                issues: []
+            };
+        }
+        var cls = lairClass(articleId);
+        if (cls.population.indexOf('fae:') === 0) return lairFaePopulation(articleId, opts, rng);
+        if (cls.population.indexOf('special:') === 0) {
+            var special = lairSpecialPopulation(articleId, opts, rng);
+            if (special.decisions && special.decisions.length) special.status = 'needs-decision';
+            return special;
+        }
+        if (cls.population === 'single') return lairSinglePopulation(articleId, opts);
+        return {
+            status: 'needs-decision',
+            reason: 'referee-lair',
+            decisions: [{ id: 'population', label: 'Население логова', kind: 'count', min: 1, max: null, note: 'Книга не задаёт численность; Рефери' }],
+            issues: [],
+            unresolved: [],
+            source: 'Приложение I'
+        };
+    }
+
+    // ---------- entrances and structure ----------
+
+    function lairPlanEntrances(articleId, opts, rng) {
+        opts = opts || {};
+        var cls = lairClass(articleId);
+        if (cls.types.indexOf('cave-complex') < 0 && cls.structure !== 'cave-complex') return null;
+        var main = {
+            id: 'main',
+            kind: 'main',
+            label: 'Главный вход',
+            width: { status: 'referee', min: 4, max: 9, note: 'Ширина 4–9 м; конкретное значение выбирает Рефери' },
+            height: { status: 'referee', min: 4, max: 9, note: 'Высота 4–9 м; конкретное значение выбирает Рефери' }
+        };
+        var sides = [];
+        var sideSpecs = opts.sideEntrances;
+        var count = null;
+        if (sideSpecs === undefined) count = rng.d3('к3 боковых входов');
+        else if (typeof sideSpecs === 'number') count = lairWhole(sideSpecs, 'Боковые входы');
+        else if (Array.isArray(sideSpecs)) count = sideSpecs.length;
+        else throw new Error('sideEntrances: нужен массив или число');
+        for (var i = 0; i < count; i++) {
+            var supplied = Array.isArray(sideSpecs) ? sideSpecs[i] : null;
+            var type;
+            var roll = null;
+            if (supplied && (supplied.type === 'fissure' || supplied.type === 'constructed')) type = supplied.type;
+            else if (supplied === 'fissure' || supplied === 'constructed') type = supplied;
+            else {
+                roll = rng.d2d6('2к6 вида бокового входа ' + (i + 1));
+                type = roll >= 4 && roll <= 5 ? 'fissure' : 'constructed';
+            }
+            sides.push({
+                id: 'side-' + (i + 1),
+                kind: 'side',
+                label: 'Боковой вход ' + (i + 1),
+                type: type,
+                typeLabel: type === 'fissure' ? 'Естественная расселина' : 'Проложенный ход',
+                roll: roll,
+                width: type === 'fissure' ? { status: 'referee', note: 'Размеры расселины определяет Рефери' } : { width: { status: 'referee', min: 4, max: 9 }, height: { status: 'referee', min: 4, max: 9 } }
+            });
+        }
+        return { main: main, sides: sides, count: count };
+    }
+
+    function lairPlanGuardRunes(articleId, entrances, opts, rng) {
+        var cls = lairClass(articleId);
+        if (!entrances || (cls.defenses !== 'dwarf' && cls.defenses !== 'troll')) return [];
+        var people = cls.defenses;
+        var planned = [];
+        function makeRune(runeId, entranceId, placement, sequence) {
+            var rune = FAE_BY_ID[runeId];
+            if (!rune) throw new Error('Неизвестная выбранная Руна: ' + runeId);
+            var entry = {
+                id: rune.id, rune: rune.id, name: rune.name, cost: rune.cost, prep: rune.prep, save: rune.save,
+                entranceId: entranceId, placement: placement, sequence: sequence, selected: true,
+                source: 'Выбор Рефери вместо броска'
+            };
+            planned.push(entry);
+            return entry;
+        }
+        function rollRune(entranceId, placement, sequence) {
+            var total = rng.d2d6('2к6 охранной Руны (' + placement + ')');
+            var branch = null;
+            if (total === 7 && people === 'dwarf') branch = rng.d6('к6 ветви Руны при сумме 7');
+            var rune = lairGuardTable(people, total, branch);
+            rune.entranceId = entranceId;
+            rune.placement = placement;
+            rune.sequence = sequence;
+            planned.push(rune);
+            return rune;
+        }
+        if (Array.isArray(opts.mainRunes)) {
+            opts.mainRunes.forEach(function (id, index) { makeRune(id, 'main', 'main', index + 1); });
+        } else {
+            var mainCount = opts.mainRunes !== undefined ? lairWhole(opts.mainRunes, 'Охранные Руны главного входа') : rng.d3('к3 охранных Рун главного входа');
+            for (var m = 0; m < mainCount; m++) rollRune('main', 'main', m + 1);
+        }
+        (entrances.sides || []).forEach(function (side) {
+            if (side.type === 'fissure') {
+                planned.push({
+                    id: 'rune-traps', rune: 'rune-traps', name: FAE_BY_ID['rune-traps'].name, cost: FAE_BY_ID['rune-traps'].cost,
+                    prep: FAE_BY_ID['rune-traps'].prep, entranceId: side.id, placement: 'fissure', sequence: 1,
+                    fixed: true, source: 'Пещерные комплексы фэйри. Расселина защищена Руной Ловушек'
+                });
+            } else {
+                var selected = opts.sideRunes && opts.sideRunes[side.id];
+                if (selected) makeRune(selected, side.id, 'side', 1);
+                else rollRune(side.id, 'side', 1);
+            }
+        });
+        return planned;
+    }
+
+    function lairGenericStructure(cls, state) {
+        var type = (state && state.lairType) || (cls.types && cls.types[0]) || 'lair';
+        var structure = {
+            kind: cls.structure || 'generic',
+            type: lairType(type),
+            elements: [],
+            notes: [cls.note || 'Структура определяется статьёй и Рефери'],
+            levels: null,
+            entrances: null,
+            source: 'Приложение I'
+        };
+        var info = (state && state.popInfo) || {};
+        if (info.roc) structure.roc = info.roc;
+        if (info.griffin) structure.griffin = info.griffin;
+        if (info.companions) structure.companions = info.companions;
+        if (info.features) structure.features = info.features;
+        if (state && state.popInfo && state.popInfo.ifrit) structure.ifrit = state.popInfo.ifrit;
+        if (state && state.popInfo && state.popInfo.lairKind) structure.lairKind = state.popInfo.lairKind;
+        return structure;
+    }
+
+    function lairBuildStructure(articleId, state, decisions, rng) {
+        var cls = lairClass(articleId);
+        var base = lairBaseId(articleId);
+        if (base === 'goblin') {
+            if (state.lairType !== 'cave-complex') {
+                var goblinGeneric = lairGenericStructure(cls, state);
+                goblinGeneric.type = lairType(state.lairType || 'cave');
+                goblinGeneric.notes = ['Гоблинское логово вне гор и подземелья: открытый лагерь или пещера; тоннели, помещения и тронный зал пещерного комплекса не применяются.'];
+                goblinGeneric.guards = [];
+                goblinGeneric.guardNote = 'Стража пещерного комплекса не применяется; состав лагеря определяет Рефери.';
+                return goblinGeneric;
+            }
+            return lairGoblinStructure(state, decisions);
+        }
+        if (base === 'dwarf') return lairDwarfStructure(state, decisions, rng);
+        if (base === 'troll') return lairTrollStructure(state, decisions, rng);
+        if (base === 'dark-elf') return lairDarkElfStructure(state);
+        var generic = lairGenericStructure(cls, state);
+        if (cls.structure === 'dragon') {
+            var dragon = state.popInfo && state.popInfo.dragon;
+            generic.dragonLair = rollDragonLair({ winged: Boolean(dragon && dragon.features && dragon.features.wings) }, rng);
+            generic.type = lairType(generic.dragonLair.kind === 'ruins' ? 'ruins' : (generic.dragonLair.kind === 'volcano' ? 'volcano' : (generic.dragonLair.kind === 'mountain-nest' ? 'nest' : 'cave')));
+        }
+        return generic;
+    }
+
+    function lairGoblinStructure(state, decisions) {
+        var pop = state.population;
+        var goblins = pop.roles.filter(function (r) { return r.creatureId === 'goblin' && r.key !== 'king' && r.key !== 'goblins'; }).reduce(function (s, r) { return s + r.count; }, 0);
+        if (!goblins) goblins = (pop.byRole['unarmored'] || 0) + (pop.byRole['armored'] || 0);
+        var tunnels = Math.round(goblins * 0.6 * 10) / 10;
+        var chambers = Math.floor(goblins / 30);
+        var posts = [];
+        var mainGuard = decisions && decisions.mainGuard !== undefined ? lairWhole(decisions.mainGuard, 'Стража главного входа') : null;
+        if (mainGuard !== null) {
+            posts.push({ id: 'goblin-main-guard', label: 'Стража главного входа', roleKey: 'unarmored', count: mainGuard - Math.min(Math.floor(mainGuard / 10), pop.byRole['armored'] || 0) });
+            posts.push({ id: 'goblin-main-armored', label: 'Стража главного входа в доспехах', roleKey: 'armored', count: Math.min(Math.floor(mainGuard / 10), pop.byRole['armored'] || 0) });
+        }
+        var alloc = lairAllocate(pop, posts);
+        var guards = alloc.allocations;
+        (state.entrances.sides || []).forEach(function (side) {
+            if (side.type !== 'constructed') return;
+            var value = decisions && decisions['sideGuard:' + side.id] !== undefined ? lairWhole(decisions['sideGuard:' + side.id], 'Стража бокового входа') : null;
+            if (value === null) return;
+            var one = lairAllocate(alloc.population, [{ id: side.id + '-guard', label: 'Стража ' + side.label, roleKey: 'unarmored', count: value }]);
+            alloc.population = one.population;
+            guards = guards.concat(one.allocations);
+        });
+        state.population = alloc.population;
+        var elements = [];
+        elements.push({ id: 'throne-room', kind: 'throne-room', label: 'Тронный зал', separate: true, wallLength: { status: 'referee' } });
+        for (var i = 0; i < chambers; i++) {
+            elements.push({ id: 'chamber-' + (i + 1), kind: 'chamber', label: 'Помещение ' + (i + 1), wallLength: { status: 'referee' } });
+        }
+        return {
+            kind: 'goblin-cave-complex',
+            type: lairType('cave-complex'),
+            populationBasis: goblins,
+            tunnelLengthM: tunnels,
+            tunnelRule: '0,6 м тоннелей на каждого гоблина',
+            chambers: chambers,
+            elements: elements,
+            throneRoom: { separate: true, label: 'Центральный тронный зал', dimensions: { status: 'referee' } },
+            wallLimitM: tunnels,
+            wallCheck: { status: 'referee', note: 'Сумма наибольших стен всех помещений не может превышать длину тоннелей' },
+            levels: null,
+            levelNote: 'Число уровней гоблинского комплекса книгой не задано',
+            entrances: state.entrances,
+            guards: guards,
+            guardShortages: alloc.shortages,
+            source: 'Пещерные комплексы фэйри. Комплекс гоблинов'
+        };
+    }
+
+    function lairDwarfStructure(state, decisions, rng) {
+        var pop = state.population;
+        var dwarfRoles = pop.roles.filter(function (r) { return r.creatureId === 'dwarf'; });
+        var dwarfs = dwarfRoles.reduce(function (s, r) { return s + r.count; }, 0);
+        var levels = Math.ceil(dwarfs / 100);
+        var perLevel = decisions && decisions.chambersPerLevel !== undefined ? lairWhole(decisions.chambersPerLevel, 'Помещения на уровне') : null;
+        if (levels > 0 && perLevel === null) perLevel = null;
+        var posts = [];
+        posts.push({ id: 'dwarf-main-masters', label: 'Мастера рун главного входа', roleKey: 'rune-masters', count: 6 });
+        posts.push({ id: 'dwarf-main-guard', label: 'Дварфы главного входа', roleKey: 'dwarves', count: 30 });
+        posts.push({ id: 'dwarf-throne-masters', label: 'Мастера рун тронного зала', roleKey: 'rune-masters', count: 12 });
+        posts.push({ id: 'dwarf-throne-guard', label: 'Дварфы тронного зала', roleKey: 'dwarves', count: 60 });
+        (state.entrances.sides || []).forEach(function (side, index) {
+            if (side.type !== 'constructed') return;
+            var detail = (state.guardDetails || [])[index];
+            if (detail) {
+                var masters = detail.magi.filter(function (m) { return m.caste === 'dwarf-rune-master'; }).reduce(function (s, m) { return s + m.count; }, 0);
+                posts.push({ id: side.id + '-masters', label: 'Мастера рун ' + side.label, roleKey: 'rune-masters', count: masters });
+                posts.push({ id: side.id + '-guard', label: 'Стража ' + side.label, roleKey: 'dwarves', count: detail.rankAndFile });
+            } else {
+                var value = decisions && decisions['sideGuardMasters:' + side.id] !== undefined ? lairWhole(decisions['sideGuardMasters:' + side.id], 'Мастера рун бокового входа') : null;
+                if (value !== null) {
+                    posts.push({ id: side.id + '-masters', label: 'Мастера рун ' + side.label, roleKey: 'rune-masters', count: value });
+                    posts.push({ id: side.id + '-guard', label: 'Стража ' + side.label, roleKey: 'dwarves', count: value * 5 });
+                }
+            }
+        });
+        var alloc = lairAllocate(pop, posts);
+        state.population = alloc.population;
+        var levelList = [];
+        for (var l = 1; l <= levels; l++) {
+            levelList.push({
+                index: l,
+                role: l === 1 ? 'upper' : 'lower',
+                chambers: perLevel,
+                chamberCapacity: [1, 10],
+                throneRoom: l === 1,
+                mainPassages: l === 1,
+                dwellings: l > 1,
+                mines: l > 1
+            });
+        }
+        return {
+            kind: 'dwarf-cave-complex',
+            type: lairType('cave-complex'),
+            populationBasis: dwarfs,
+            levels: levelList,
+            levelCount: levels,
+            chambersPerLevel: perLevel,
+            chambersKnown: perLevel !== null,
+            chamberCapacity: [1, 10],
+            throneRoom: {
+                level: 1,
+                dimensions: { minWidthM: 30, minLengthM: 60, status: 'referee', note: 'Не менее 30 × 60 м' },
+                guards: alloc.allocations.filter(function (a) { return a.id.indexOf('throne') >= 0; }),
+                guardRule: '12 мастеров рун и 60 дварфов либо меньший отряд при ограниченном населении'
+            },
+            entrances: state.entrances,
+            guards: alloc.allocations,
+            guardShortages: alloc.shortages,
+            sideEntranceLevels: (state.entrances.sides || []).map(function (side) {
+                return { sideId: side.id, level: levels === 1 ? 1 : { status: 'referee', note: 'Точное распределение уровней книгой не задано' } };
+            }),
+            source: 'Пещерные комплексы фэйри. Комплекс дварфов'
+        };
+    }
+
+    function lairTrollStructure(state, decisions, rng) {
+        var pop = state.population;
+        var trolls = pop.roles.filter(function (r) { return r.creatureId === 'troll' || r.creatureId === 'troll-lord' || r.creatureId === 'troll-king'; }).reduce(function (s, r) { return s + r.count; }, 0);
+        var levels = Math.ceil(trolls / 300);
+        var posts = [];
+        var mainLords = state.rolled.mainLords !== undefined ? state.rolled.mainLords : 0;
+        posts.push({ id: 'troll-main-lords', label: 'Владыки главного входа', roleKey: 'troll-lords', count: mainLords });
+        var mainTrolls = decisions && decisions.mainTrolls !== undefined ? lairWhole(decisions.mainTrolls, 'Тролли главного входа') : null;
+        if (mainTrolls !== null) posts.push({ id: 'troll-main-guard', label: 'Тролли главного входа', roleKey: 'trolls', count: mainTrolls });
+        (state.entrances.sides || []).forEach(function (side, index) {
+            if (side.type !== 'constructed') return;
+            var branch = state.sideBranches && state.sideBranches[index];
+            if (!branch) return;
+            if (branch.branch <= 4) {
+                posts.push({ id: side.id + '-lord', label: 'Владыка ' + side.label, roleKey: 'troll-lords', count: 1 });
+                posts.push({ id: side.id + '-guard', label: 'Тролли ' + side.label, roleKey: 'trolls', count: branch.trolls });
+            } else {
+                posts.push({ id: side.id + '-ogres', label: 'Огры ' + side.label, roleKey: 'ogres', count: 2 });
+            }
+        });
+        posts.push({ id: 'troll-hoard-guard', label: 'Стража общего клада', roleKey: pop.byRole['troll-king'] ? 'troll-king' : 'troll-lords', count: 1 });
+        var alloc = lairAllocate(pop, posts);
+        state.population = alloc.population;
+        var communal = [{
+            id: 'main-communal-cave',
+            label: 'Общая пещера у главного входа',
+            level: 1,
+            capacity: 100,
+            occupants: null,
+            note: 'Вмещает до 100 троллей; при обнаружении в ней находится 1–100 троллей в пределах действительного населения'
+        }];
+        return {
+            kind: 'troll-cave-complex',
+            type: lairType('cave-complex'),
+            populationBasis: trolls,
+            levels: levels,
+            levelCount: levels,
+            communalCaves: communal,
+            communalCapacity: 100,
+            additionalCommunalCaves: { status: 'referee', note: 'Число общих пещер сверх главной книгой не задано' },
+            upperLevel: 'Общие пещеры',
+            deeperLevels: 'Покои владык, короля и кладовые',
+            throneRoom: null,
+            entrances: state.entrances,
+            guards: alloc.allocations,
+            guardShortages: alloc.shortages,
+            hoardGuard: alloc.allocations.filter(function (a) { return a.id === 'troll-hoard-guard'; })[0] || null,
+            sideEntranceLevels: (state.entrances.sides || []).map(function (side) {
+                return { sideId: side.id, level: levels === 1 ? 1 : { status: 'referee', note: 'Случайное распределение уровней книгой не задано' } };
+            }),
+            source: 'Пещерные комплексы фэйри. Комплекс троллей'
+        };
+    }
+
+    function lairDarkElfStructure(state) {
+        var pop = state.population;
+        var total = pop.total;
+        var tunnels = Math.round(total * 0.6 * 10) / 10;
+        var chambers = Math.floor(total / 30);
+        var elements = [{ id: 'central-hall', kind: 'central-hall', label: 'Центральный зал', separate: true, note: 'Без короля и тронного зала свартальвов' }];
+        for (var i = 0; i < chambers; i++) elements.push({ id: 'chamber-' + (i + 1), kind: 'chamber', label: 'Помещение ' + (i + 1), wallLength: { status: 'referee' } });
+        return {
+            kind: 'dark-elf-cave-complex',
+            type: lairType('cave-complex'),
+            populationBasis: total,
+            tunnelLengthM: tunnels,
+            tunnelRule: 'Архитектура по образцу гоблинского комплекса; 0,6 м тоннелей на каждого свартальва',
+            chambers: chambers,
+            elements: elements,
+            throneRoom: null,
+            centralHall: { label: 'Центральный зал', note: 'Не тронный зал: у свартальвов нет короля' },
+            wallLimitM: tunnels,
+            wallCheck: { status: 'referee', note: 'Сумма наибольших стен помещений не может превышать длину тоннелей' },
+            levels: null,
+            entrances: state.entrances,
+            guards: [],
+            guardNote: 'Свартальвы не владеют магией; охранные Руны и особые стражи статьёй не заданы',
+            magicDefenses: { status: 'none', note: 'Свартальвы не владеют магией' },
+            source: 'Приложение I. Чёрный эльф; Пещерные комплексы фэйри'
+        };
+    }
+
+    function lairValidateChamberWalls(chambers, tunnelLengthM) {
+        if (!Array.isArray(chambers)) throw new Error('Нужен список помещений');
+        if (typeof tunnelLengthM !== 'number' || tunnelLengthM < 0) throw new Error('Нужна длина тоннелей');
+        var sum = 0;
+        var missing = [];
+        chambers.forEach(function (chamber, index) {
+            var value = typeof chamber === 'number' ? chamber : chamber.longestWallM;
+            if (typeof value !== 'number' || value < 0) {
+                missing.push(index);
+                return;
+            }
+            sum += value;
+        });
+        return {
+            tunnelLengthM: tunnelLengthM,
+            wallSumM: missing.length ? null : sum,
+            limitM: tunnelLengthM,
+            ok: missing.length ? null : sum <= tunnelLengthM,
+            missing: missing,
+            note: 'Размеры помещений не входят в длину тоннелей; сумма наибольших стен не может её превышать'
+        };
+    }
+
+    // ---------- lair entity ----------
+
+    function lairDecision(id, label, min, max, note) {
+        return { id: id, label: label, kind: 'count', min: min, max: max, note: note || null, required: true };
+    }
+
+    function lairDecisionValue(opts, id) {
+        if (opts.decisions && opts.decisions[id] !== undefined) return opts.decisions[id];
+        if (opts[id] !== undefined) return opts[id];
+        return undefined;
+    }
+
+    function lairMergeDecisions(state, decisions) {
+        var values = Object.assign({}, state.values || {});
+        if (decisions) {
+            Object.keys(decisions).forEach(function (key) {
+                if (key === 'state') return;
+                values[key] = decisions[key];
+            });
+        }
+        return values;
+    }
+
+    function lairValidateDecisions(state, values) {
+        var missing = [];
+        var errors = [];
+        state.decisions.forEach(function (spec) {
+            if (values[spec.id] === undefined) {
+                missing.push(spec);
+                return;
+            }
+            var value = values[spec.id];
+            if (!isWholeNumber(value) || value < spec.min || (spec.max !== null && value > spec.max)) {
+                errors.push({ code: 'decision-out-of-range', id: spec.id, message: spec.label + ': нужно целое ' + spec.min + '–' + (spec.max === null ? '…' : spec.max), value: value });
+            }
+        });
+        return { missing: missing, errors: errors };
+    }
+
+    function lairPending(state, missing, extra) {
+        return Object.assign({
+            status: 'needs-decision',
+            articleId: state.articleId,
+            name: state.name,
+            missing: missing || [],
+            decisions: state.decisions,
+            rolled: state.rolled,
+            population: state.population || null,
+            note: 'Известные броски сохранены; продолжение не повторяет завершённые проверки'
+        }, extra || {});
+    }
+
+    function lairStart(articleId, opts, rng) {
+        opts = opts || {};
+        var cls = lairClass(articleId);
+        if (cls.support === 'none') {
+            return { status: 'not-applicable', articleId: articleId, name: REGISTRY[articleId].name, note: 'Книга не задаёт логова', source: cls.note };
+        }
+        if (!rng) rng = createRollSource([]);
+        var before = rng.log().length;
+        var state = {
+            version: VERSION,
+            kind: 'lair',
+            status: 'started',
+            articleId: articleId,
+            baseId: cls.baseId,
+            name: REGISTRY[articleId].name,
+            support: cls.support,
+            typeIds: (cls.types || []).slice(),
+            lairType: null,
+            mode: opts.mode || 'prepare',
+            source: REGISTRY[articleId].source,
+            startOptions: {
+                terrain: opts.terrain || null,
+                shore: opts.shore === undefined ? null : Boolean(opts.shore),
+                largeLair: Boolean(opts.largeLair),
+                lairKind: opts.lairKind || null
+            },
+            discovered: null,
+            rolled: {},
+            values: {},
+            decisions: [],
+            unresolved: [],
+            issues: [],
+            population: null,
+            popInfo: null,
+            guardDetails: null,
+            entrances: null,
+            runePlan: [],
+            sideBranches: [],
+            checks: {},
+            structure: null,
+            magic: null,
+            treasure: null,
+            generated: { population: false, structure: false, magic: false, treasure: false }
+        };
+        var allowedTypes = cls.types || [];
+        var preferredType = opts.lairType || (allowedTypes.indexOf('cave-complex') >= 0 ? 'cave-complex' : allowedTypes[0]);
+        if (preferredType && allowedTypes.indexOf(preferredType) < 0) throw new Error('Тип логова ' + preferredType + ' не задан статьёй ' + articleId);
+        state.lairType = preferredType || null;
+        if (opts.mode === 'encounter' && !opts.encounter) {
+            var discovery = lairDiscovery(articleId, opts, rng);
+            state.discovered = discovery;
+            if (discovery.status === 'outside' || discovery.status === 'not-found' || discovery.status === 'impossible' || discovery.status === 'not-applicable') {
+                state.status = 'outside';
+                state.note = discovery.note || 'Встреча не происходит в логове';
+                return state;
+            }
+            if (discovery.status === 'needs-context' || discovery.status === 'needs-rng') {
+                state.status = 'needs-decision';
+                state.issues.push({ code: discovery.code || discovery.status, message: discovery.note || 'Нужен контекст' });
+                return state;
+            }
+        } else {
+            state.discovered = { status: opts.mode === 'visit' ? 'known' : 'prepared', rng: false, note: 'Логово готовится или уже известно' };
+        }
+
+        var popInfo = lairPopulationFor(articleId, opts, rng);
+        state.popInfo = {
+            status: popInfo.status,
+            source: popInfo.source || null,
+            generated: Boolean(popInfo.generated),
+            party: popInfo.party || null,
+            needsBuild: Boolean(popInfo.party && !popInfo.population),
+            reason: popInfo.reason || null,
+            lairKind: popInfo.lairKind || null,
+            rolled: popInfo.rolled || null,
+            spells: popInfo.spells || null,
+            gems: popInfo.gems || null,
+            hoardCount: popInfo.hoardCount === undefined ? null : popInfo.hoardCount,
+            ifrit: popInfo.ifrit || null,
+            roc: popInfo.roc || null,
+            griffin: popInfo.griffin || null,
+            companions: popInfo.companions || null,
+            features: popInfo.features || null,
+            dragon: popInfo.dragon || null
+        };
+        state.population = popInfo.population || null;
+        state.generated.population = Boolean(popInfo.generated && popInfo.population);
+        state.rolled = Object.assign(state.rolled, popInfo.rolled || {});
+        (popInfo.decisions || []).forEach(function (d) {
+            var knownValue = lairDecisionValue(opts, d.id);
+            if (knownValue === undefined) state.decisions.push(d);
+            else state.values[d.id] = knownValue;
+        });
+        (popInfo.issues || []).forEach(function (i) { state.issues.push(i); });
+        (popInfo.unresolved || []).forEach(function (u) { state.unresolved.push(u); });
+        if (popInfo.guardDetails) state.guardDetails = popInfo.guardDetails;
+        if (popInfo.party && popInfo.party.guardDetails) state.guardDetails = popInfo.party.guardDetails;
+
+        var clsTypes = cls.types || [];
+        if (state.lairType === 'cave-complex') {
+            state.entrances = lairPlanEntrances(articleId, opts, rng);
+            state.runePlan = lairPlanGuardRunes(articleId, state.entrances, opts, rng);
+            var base = lairBaseId(articleId);
+            if (base === 'goblin') {
+                var mainGuard = lairDecisionValue(opts, 'mainGuard');
+                if (mainGuard === undefined) state.decisions.push(lairDecision('mainGuard', 'Стража главного входа', 10, 100));
+                else state.values.mainGuard = mainGuard;
+                (state.entrances.sides || []).forEach(function (side) {
+                    if (side.type !== 'constructed') return;
+                    var id = 'sideGuard:' + side.id;
+                    var value = lairDecisionValue(opts, id);
+                    if (value === undefined) state.decisions.push(lairDecision(id, 'Стража ' + side.label, 2, 20));
+                    else state.values[id] = value;
+                });
+            } else if (base === 'dwarf') {
+                var perLevel = lairDecisionValue(opts, 'chambersPerLevel');
+                if (perLevel === undefined) state.decisions.push(lairDecision('chambersPerLevel', 'Помещений на уровне', 21, 30));
+                else state.values.chambersPerLevel = perLevel;
+                (state.entrances.sides || []).forEach(function (side, index) {
+                    if (side.type !== 'constructed') return;
+                    if (state.guardDetails && state.guardDetails[index]) return;
+                    var id = 'sideGuardMasters:' + side.id;
+                    var value = lairDecisionValue(opts, id);
+                    if (value === undefined) state.decisions.push(lairDecision(id, 'Мастера рун ' + side.label, 1, 6, 'Отряд стражи: к6 мастеров, при каждом 5 дварфов'));
+                    else state.values[id] = value;
+                });
+            } else if (base === 'troll') {
+                state.rolled.mainLords = opts.mainLords !== undefined ? lairWhole(opts.mainLords, 'Владыки главного входа') : rng.d6('к6 владык главного входа');
+                var mainTrolls = lairDecisionValue(opts, 'mainTrolls');
+                if (mainTrolls === undefined) state.decisions.push(lairDecision('mainTrolls', 'Тролли главного входа', 21, 30));
+                else state.values.mainTrolls = mainTrolls;
+                (state.entrances.sides || []).forEach(function (side, index) {
+                    if (side.type !== 'constructed') return;
+                    var branch = rng.d6('к6 стражи бокового входа ' + (index + 1));
+                    var entry = { sideId: side.id, branch: branch, trolls: null };
+                    if (branch <= 4) entry.trolls = rng.d6('к6 троллей при владыке ' + (index + 1));
+                    state.sideBranches.push(entry);
+                });
+            }
+        }
+        if (opts.treasure !== undefined) state.knownTreasure = opts.treasure;
+        else if (opts.encounter && opts.encounter.treasure !== undefined) state.knownTreasure = opts.encounter.treasure;
+        else if (opts.encounter) state.encounterLinked = true;
+        if (opts.traps) state.traps = opts.traps;
+        if (opts.defenders) state.defenders = opts.defenders;
+        if (opts.maintainers) state.maintainers = opts.maintainers;
+        if (opts.intersections) state.intersections = opts.intersections;
+        if (opts.trollRunes) state.trollRunes = opts.trollRunes;
+        if (opts.treasuryRolls !== undefined) state.treasuryRolls = opts.treasuryRolls;
+        if (opts.hoards !== undefined) state.hoardCount = opts.hoards;
+        if (opts.communalTreasure) state.communalTreasure = opts.communalTreasure;
+        if (opts.removedTreasure) state.removedTreasure = opts.removedTreasure;
+        if (opts.artifactState) state.artifactState = opts.artifactState;
+        if (opts.mode === 'visit') state.status = 'known';
+        state.rolls = rng.log().slice(before);
+        return state;
+    }
+
+    function lairBuildPopulationFromDecisions(state, values, rng) {
+        var base = state.baseId;
+        var popInfo = state.popInfo || {};
+        function value(id) {
+            if (values[id] === undefined) throw new Error('Нет решения: ' + id);
+            return lairWhole(values[id], id);
+        }
+        if (base === 'elf' || base === 'fairy') {
+            var count = value('castlePopulation');
+            return {
+                status: 'ready',
+                population: lairPopulation([{
+                    key: base === 'elf' ? 'elves' : 'fairies',
+                    label: base === 'elf' ? 'Эльфы замка' : 'Феи замка',
+                    count: count,
+                    creatureId: base,
+                    category: 'rankAndFile',
+                    note: 'Полное население задано Рефери; встреченный отряд не равен населению'
+                }], { source: 'castle-population-referee' }),
+                decisions: [],
+                issues: []
+            };
+        }
+        if (base === 'ghoul') {
+            return { status: 'ready', population: lairPopulation([{ key: 'ghouls', label: 'Гули', count: value('ghouls'), creatureId: 'ghoul', category: 'rankAndFile' }], { source: 'ghoul-lair' }), decisions: [], issues: [] };
+        }
+        if (base === 'lycanthrope') {
+            return { status: 'ready', population: lairPopulation([{ key: 'lycanthropes', label: 'Ликантропы', count: value('lycanthropes'), creatureId: state.articleId, category: 'rankAndFile' }], { source: 'lycanthrope-lair' }), decisions: [], issues: [] };
+        }
+        if (base === 'ogre') {
+            var ogres = value('ogres');
+            var females = value('ogreFemales');
+            return {
+                status: 'ready',
+                population: lairPopulation([
+                    { key: 'ogres', label: 'Огры', count: ogres, creatureId: 'ogre', category: 'rankAndFile' },
+                    { key: 'ogresses', label: 'Самки огров', count: females, creatureId: 'ogre', category: 'rankAndFile' }
+                ], { source: 'ogre-lair' }), decisions: [], issues: []
+            };
+        }
+        if (base === 'tengu') {
+            return { status: 'ready', population: lairPopulation([{ key: 'tengu', label: 'Воины тэнгу', count: value('tenguWarriors'), creatureId: 'tengu', category: 'rankAndFile' }], { source: 'tengu-city' }), decisions: [], issues: [] };
+        }
+        if (base === 'cyclops') {
+            var sheep = value('sheep');
+            return {
+                status: 'ready',
+                population: lairPopulation([
+                    { key: 'cyclops', label: 'Циклоп', count: 1, creatureId: 'cyclops', category: 'leaders' },
+                    { key: 'sheep', label: 'Овцы', count: sheep, creatureId: 'goat-sheep', category: 'separate' }
+                ], { source: 'cyclops-cave' }), decisions: [], issues: []
+            };
+        }
+        if (base === 'trau') {
+            return { status: 'ready', population: lairPopulation([{ key: 'trau', label: 'Трау', count: value('trau'), creatureId: 'trau', category: 'rankAndFile' }], { source: 'trau-cave' }), decisions: [], issues: [] };
+        }
+        if (base === 'dragon') {
+            var dragon = createDragonForEncounter(state.articleId === 'dragon-great' ? 'dragon-great' : 'dragon', { ageStep: value('ageStep') }, rng || createRollSource([]));
+            state.popInfo.dragon = dragon;
+            state.rolled.dragon = dragon;
+            return {
+                status: 'ready',
+                population: lairPopulation([{ key: 'dragon', label: 'Вирм', count: 1, creatureId: state.articleId, category: 'leaders', dragon: dragon }], { source: 'dragon-lair' }),
+                decisions: [], issues: []
+            };
+        }
+        if (base === 'djinn' && popInfo.lairKind === 'castle') {
+            var ordinary = value('ordinaryDjinn');
+            return {
+                status: 'ready',
+                population: lairPopulation([
+                    { key: 'djinns', label: 'Обычные джинны', count: ordinary, creatureId: 'djinn', category: 'rankAndFile' },
+                    { key: 'djinn-lord', label: 'Повелитель джиннов', count: 1, creatureId: 'djinn', category: 'leaders' }
+                ], { source: 'djinn-castle' }), decisions: [], issues: []
+            };
+        }
+        if (values.population !== undefined) {
+            return {
+                status: 'ready',
+                population: lairPopulation([{ key: 'inhabitants', label: 'Обитатели логова', count: value('population'), creatureId: state.articleId, category: 'rankAndFile', note: 'Численность задана Рефери' }], { source: 'referee-population' }),
+                decisions: [], issues: []
+            };
+        }
+        return { status: 'needs-decision', missing: state.decisions, decisions: state.decisions, issues: [], note: 'Нет сборщика населения для решения' };
+    }
+
+    function lairResolvePopulation(state, values, rng) {
+        var popInfo = state.popInfo || {};
+        if (state.population && state.status === 'ready') {
+            return { status: 'ready', population: state.population, guardDetails: state.guardDetails || null, known: true, cached: true };
+        }
+        if (state.population && popInfo.status === 'ready') {
+            return { status: 'ready', population: state.population, guardDetails: state.guardDetails || null, known: true };
+        }
+        if (popInfo.needsBuild && popInfo.party) {
+            var built = faeFinishParty(popInfo.party, values);
+            if (!built || built.status !== 'ready') {
+                return {
+                    status: 'needs-decision',
+                    missing: (built && built.decisions) || state.decisions,
+                    issues: (built && built.issues) || [],
+                    note: 'Отряд ждёт решения Рефери; завершённые броски сохранены'
+                };
+            }
+            return {
+                status: 'ready',
+                population: lairPopulation(built.parts, { source: 'fae-population', rng: false, partyKind: built.kind, partyPeople: built.people }),
+                guardDetails: built.guardDetails || state.guardDetails || null,
+                generated: true
+            };
+        }
+        if (popInfo.status === 'needs-decision') {
+            var builtPop = lairBuildPopulationFromDecisions(state, values, rng);
+            if (builtPop.status === 'ready') {
+                state.generated.population = false;
+                return builtPop;
+            }
+            return builtPop;
+        }
+        if (state.population) return { status: 'ready', population: state.population, guardDetails: state.guardDetails || null, known: true };
+        return { status: 'invalid', issues: [{ code: 'no-population', message: 'Население логова не определено' }] };
+    }
+
+    function lairMastersFromPopulation(state) {
+        var pop = state.population;
+        if (!pop) return { masters: [], note: 'Население не определено' };
+        var masters = [];
+        var base = lairBaseId(state.articleId);
+        if (base === 'dwarf') {
+            var masterCount = (pop.byRole['rune-masters'] || 0);
+            var lordCount = (pop.byRole['rune-lords'] || 0);
+            var kingCount = (pop.byRole['king'] || 0);
+            var i;
+            for (i = 0; i < masterCount; i++) {
+                masters.push(lairCreateMaster({
+                    id: 'dwarf-rune-master-' + (i + 1), name: 'Мастер рун ' + (i + 1), people: 'dwarf', role: 'rune-master', limit: 12,
+                    knownRunes: faeRepertoire('dwarf', 'dwarf-rune-master').runes, permanentMastery: true
+                }));
+            }
+            for (i = 0; i < lordCount; i++) {
+                masters.push(lairCreateMaster({
+                    id: 'dwarf-rune-lord-' + (i + 1), name: 'Владыка рун ' + (i + 1), people: 'dwarf', role: 'rune-lord', limit: 18,
+                    knownRunes: faeRepertoire('dwarf', 'dwarf-rune-lord').runes, permanentMastery: true
+                }));
+            }
+            for (i = 0; i < kingCount; i++) {
+                masters.push(lairCreateMaster({
+                    id: 'dwarf-king-' + (i + 1), name: 'Король дварфов', people: 'dwarf', role: 'king', limit: 24,
+                    knownRunes: faeRepertoire('dwarf', 'dwarf-king').runes, permanentMastery: true
+                }));
+            }
+        } else if (base === 'troll') {
+            var lords = (pop.byRole['troll-lords'] || 0) + (pop.byRole['troll-lord-magi'] || 0);
+            var trollKing = pop.byRole['troll-king'] || 0;
+            var known = state.trollRunes || [];
+            for (var t = 0; t < lords; t++) {
+                masters.push(lairCreateMaster({
+                    id: 'troll-lord-' + (t + 1), name: 'Владыка троллей ' + (t + 1), people: 'troll', role: 'lord', limit: 18,
+                    knownRunes: known.slice(), permanentMastery: false
+                }));
+            }
+            for (var k = 0; k < trollKing; k++) {
+                masters.push(lairCreateMaster({
+                    id: 'troll-king-' + (k + 1), name: 'Король троллей', people: 'troll', role: 'king', limit: 24,
+                    knownRunes: known.slice(), permanentMastery: false
+                }));
+            }
+            if (!known.length) {
+                masters.forEach(function (m) {
+                    m.authorizedMaintainers = true;
+                    m.note = 'Владыка может возобновлять существующие узоры логова, но не создавать новые без знания Руны';
+                });
+            }
+        }
+        return { masters: masters, base: base };
+    }
+
+    function lairCapableMaster(masters, runeId) {
+        return masters.filter(function (m) { return (m.knownRunes || []).indexOf(runeId) >= 0; })[0] || masters[0] || null;
+    }
+
+    function lairBuildMagic(state, values, rng) {
+        var cls = lairClass(state.articleId);
+        if (cls.defenses !== 'dwarf' && cls.defenses !== 'troll') {
+            var special = state.popInfo || {};
+            if (baseLairDefenseSpecial(state)) return baseLairDefenseSpecial(state);
+            return { status: 'none', patterns: [], masters: [], planned: state.runePlan || [], note: 'Особые магические защиты статьёй не заданы' };
+        }
+        var base = lairBaseId(state.articleId);
+        var people = cls.defenses;
+        var built = lairMastersFromPopulation(state);
+        var masters = built.masters;
+        var patterns = [];
+        var incomplete = [];
+        var assigned = [];
+        function assign(pattern, placement, entranceId) {
+            pattern.placement = placement;
+            pattern.entranceId = entranceId || null;
+            if (pattern.status !== 'charged') {
+                incomplete.push(pattern);
+                patterns.push(pattern);
+                return;
+            }
+            var chosen = null;
+            for (var i = 0; i < masters.length; i++) {
+                var m = masters[i];
+                if ((m.knownRunes || []).indexOf(pattern.runeId) < 0 && !(m.people === 'troll' && m.role === 'lord')) continue;
+                var capacity = lairRuneCapacity(m);
+                if (capacity.available >= pattern.cost) { chosen = m; break; }
+            }
+            if (!chosen) {
+                pattern.unassigned = true;
+                pattern.note = 'Нет доступной ёмкости или знающего мастера; узор не считается распределённым';
+                incomplete.push(pattern);
+                patterns.push(pattern);
+                return;
+            }
+            if ((chosen.knownRunes || []).indexOf(pattern.runeId) < 0) {
+                pattern.status = 'incomplete';
+                pattern.code = 'unknown-rune';
+                pattern.note = 'Владыка троллей может возобновлять, но не создавать новую Руну без знания';
+                incomplete.push(pattern);
+                patterns.push(pattern);
+                return;
+            }
+            var attached = lairAttachPattern(chosen, pattern);
+            if (attached.status !== 'attached') {
+                pattern.unassigned = true;
+                pattern.note = 'Недостаточно доступной ёмкости';
+                incomplete.push(pattern);
+                patterns.push(pattern);
+                return;
+            }
+            attached.pattern.lairOwned = true;
+            attached.pattern.placement = placement;
+            attached.pattern.entranceId = entranceId || null;
+            m = chosen;
+            if (people === 'troll' && m.role === 'lord') {
+                attached.pattern.authorizedMaintainers = (attached.pattern.authorizedMaintainers || []).concat([m.id]);
+            }
+            assigned.push(attached.pattern);
+            patterns.push(attached.pattern);
+        }
+        (state.runePlan || []).forEach(function (rune) {
+            var trap = null;
+            if (rune.id === 'rune-traps') {
+                trap = state.traps && state.traps[rune.entranceId] ? state.traps[rune.entranceId] : null;
+            }
+            var pattern = lairCreatePattern({
+                id: 'guard-' + (patterns.length + 1),
+                runeId: rune.id,
+                mode: 'guard',
+                master: lairCapableMaster(masters, rune.id),
+                carrier: 'structure',
+                focus: rune.entranceId,
+                protectedArea: rune.placement,
+                protectedCreatures: state.defenders || [],
+                validTargets: 'враги охраняемого',
+                defenders: state.defenders || [],
+                trigger: 'нарушитель в охраняемой области',
+                trap: trap,
+                authorizedMaintainers: state.maintainers || []
+            });
+            if (rune.selected) pattern.selected = true;
+            if (rune.fixed) pattern.fixed = true;
+            assign(pattern, rune.placement, rune.entranceId);
+        });
+        // Дверные и перекрёстковые проверки — только для действительных элементов.
+        var doorElements = lairDoorElements(state);
+        doorElements.forEach(function (element) {
+            var key = 'door:' + element.id;
+            var check = state.checks[key];
+            if (!check) {
+                check = lairDoorCheck(rng.d2d6('2к6 двери ' + element.label));
+                state.checks[key] = check;
+            }
+            if (!check.rune) return;
+            var rune = lairRollRuneAt(state, people, rng, key + ':rune');
+            var pattern = lairCreatePattern({
+                id: 'guard-' + (patterns.length + 1),
+                runeId: rune.id,
+                mode: 'guard',
+                master: lairCapableMaster(masters, rune.id),
+                carrier: 'structure',
+                focus: element.id,
+                protectedArea: element.label,
+                defenders: state.defenders || [],
+                trigger: 'открытие двери или враждебное намерение',
+                trap: rune.id === 'rune-traps' ? (state.traps && state.traps[element.id] ? state.traps[element.id] : null) : null
+            });
+            pattern.check = check;
+            assign(pattern, 'door', element.id);
+        });
+        var intersections = state.intersections || [];
+        intersections.forEach(function (element, index) {
+            var key = 'intersection:' + (element.id || index);
+            var check = state.checks[key];
+            if (!check) {
+                check = lairIntersectionCheck(rng.d2d6('2к6 перекрёстка ' + (index + 1)));
+                state.checks[key] = check;
+            }
+            if (!check.rune) return;
+            var rune = lairRollRuneAt(state, people, rng, key + ':rune');
+            var pattern = lairCreatePattern({
+                id: 'guard-' + (patterns.length + 1),
+                runeId: rune.id,
+                mode: 'guard',
+                master: lairCapableMaster(masters, rune.id),
+                carrier: 'structure',
+                focus: element.id || ('intersection-' + (index + 1)),
+                protectedArea: 'перекрёсток',
+                defenders: state.defenders || [],
+                trigger: 'нарушитель на перекрёстке',
+                trap: rune.id === 'rune-traps' ? (state.traps && state.traps[element.id] ? state.traps[element.id] : null) : null
+            });
+            pattern.check = check;
+            assign(pattern, 'intersection', element.id || ('intersection-' + (index + 1)));
+        });
+        return {
+            status: patterns.length ? (incomplete.length ? 'partial' : 'ready') : 'none',
+            people: people,
+            masters: masters.map(function (m) { return { id: m.id, name: m.name, people: m.people, role: m.role, limit: m.limit, tension: m.tension, knownRunes: m.knownRunes, capacity: lairRuneCapacity(m) }; }),
+            patterns: patterns,
+            incomplete: incomplete,
+            planned: state.runePlan || [],
+            checks: state.checks,
+            note: 'Заряженные узоры учитываются за последним зарядившим мастером; постоянные фокусы — за создателем'
+        };
+    }
+
+    function baseLairDefenseSpecial(state) {
+        var base = lairBaseId(state.articleId);
+        var info = state.popInfo || {};
+        if (base === 'anakim') {
+            return { status: 'referee', kind: 'anakim-castle', permanentSpells: { status: 'referee', count: 'к6', group: 'dark', note: 'к6 постоянных Чар Тьмы; конкретные формулы выбирает Рефери' }, source: 'Приложение I. Анаким. Замок' };
+        }
+        if (base === 'djinn' && (info.lairKind || (state.startOptions && state.startOptions.lairKind)) === 'castle') {
+            return { status: 'resolved', kind: 'djinn-castle', permanentSpells: info.spells || [], count: (info.rolled && info.rolled.permanentSpells) || 0, source: 'Приложение I. Джинн. Замок' };
+        }
+        if (base === 'ifrit') {
+            var ifrit = info.ifrit || {};
+            return { status: 'referee', kind: 'ifrit-cave', permanentSpells: { status: 'referee', count: ifrit.permanentSpells ? ifrit.permanentSpells.count : null, note: 'к6 + 4 постоянных Чары; не менее четырёх служат заточению' }, source: 'Приложение I. Ифрит' };
+        }
+        return null;
+    }
+
+    function lairRollRuneAt(state, people, rng, key) {
+        var rune = state.checks[key];
+        if (rune) return rune;
+        var total = rng.d2d6('2к6 Руны ' + key);
+        var branch = null;
+        if (total === 7 && people === 'dwarf') branch = rng.d6('к6 ветви Руны ' + key);
+        rune = lairGuardTable(people, total, branch);
+        state.checks[key] = rune;
+        return rune;
+    }
+
+    function lairDoorElements(state) {
+        var structure = state.structure || {};
+        var out = [];
+        if (structure.kind === 'dwarf-cave-complex' && structure.chambersPerLevel !== null) {
+            for (var l = 0; l < (structure.levelCount || 0); l++) {
+                for (var c = 0; c < structure.chambersPerLevel; c++) {
+                    out.push({ id: 'level-' + (l + 1) + '-chamber-' + (c + 1), label: 'Дверь помещения ' + (l + 1) + '.' + (c + 1) });
+                }
+            }
+            out.push({ id: 'throne-room-door', label: 'Дверь тронного зала' });
+        } else if (structure.kind === 'troll-cave-complex') {
+            out.push({ id: 'main-communal-door', label: 'Вход в общую пещеру' });
+            var lords = (state.population && state.population.byRole['troll-lords']) || 0;
+            for (var i = 0; i < lords; i++) out.push({ id: 'lord-' + (i + 1) + '-door', label: 'Дверь покоев владыки ' + (i + 1) });
+            if (state.population && state.population.byRole['troll-king']) out.push({ id: 'king-door', label: 'Дверь покоев короля' });
+            out.push({ id: 'hoard-door', label: 'Дверь кладовой' });
+        }
+        return out;
+    }
+
+    // ---------- treasure ----------
+
+    function lairHoardFromCounts(counts, opts) {
+        opts = opts || {};
+        var keys = ['bronze', 'silver', 'gold', 'magic', 'gems', 'jewelry', 'books', 'other'];
+        var normal = {};
+        keys.forEach(function (key) { normal[key] = lairWhole((counts && counts[key]) || 0, 'Количество ' + key); });
+        var hoard = {
+            type: 'hoard',
+            profile: opts.profile || 'lair-counts',
+            ageStep: 1,
+            maximum: false,
+            interests: [],
+            baseCounts: Object.assign({}, normal),
+            baseRolls: [],
+            countMultiplier: 1,
+            counts: normal,
+            coins: { bronze: normal.bronze, silver: normal.silver, gold: normal.gold },
+            slots: { magic: normal.magic, gems: normal.gems, jewelry: normal.jewelry, books: normal.books, other: normal.other },
+            items: { magic: [], gems: [], jewelry: [], books: [], other: [] },
+            state: opts.state || null,
+            source: opts.source || 'Приложение III; количества заданы известными значениями',
+            notes: ['Количества заданы; предметы раскрываются лениво']
+        };
+        return hoard;
+    }
+
+    function lairTreasureEntry(id, category, fields) {
+        return Object.assign({ id: id, category: category, status: 'aggregate' }, fields || {});
+    }
+
+    function lairBuildTreasure(state, values, rng) {
+        if (state.treasure && state.treasure.final) return state.treasure;
+        var cls = lairClass(state.articleId);
+        if (state.encounterLinked && !state.knownTreasure) {
+            state.treasure = { status: 'not-created', final: true, entries: [], note: 'Добыча относится к уже сгенерированной встрече; второй сбор не создаётся' };
+            return state.treasure;
+        }
+        var known = state.knownTreasure;
+        if (known) {
+            if (known.entries) {
+                state.treasure = Object.assign({}, known, { status: known.status || 'known', final: true, source: known.source || 'known' });
+                state.treasure.note = state.treasure.note || 'Известная добыча не перегенерируется';
+            } else {
+                state.treasure = { status: 'known', final: true, source: 'known', entries: [known], note: 'Известная добыча не перегенерируется' };
+            }
+            return state.treasure;
+        }
+        var base = lairBaseId(state.articleId);
+        var pop = state.population || { roles: [], byRole: {} };
+        var entries = [];
+        function add(entry) { entries.push(entry); }
+        if (cls.treasure === 'goblin') {
+            var gobMultiplier = 2;
+            add(lairTreasureEntry('goblin-unarmored', 'individual', {
+                owner: 'Гоблины без доспехов', roleKey: 'unarmored', count: pop.byRole['unarmored'] || 0,
+                profile: { coins: [{ metal: 'bronze', dice: 'd6', min: 1, max: 6 }] }, multiplier: gobMultiplier, carried: true, storage: 'при себе',
+                source: 'Приложение I. Гоблин. Добыча; в логове количество удваивается'
+            }));
+            add(lairTreasureEntry('goblin-armored', 'individual', {
+                owner: 'Гоблины в кожаных доспехах', roleKey: 'armored', count: pop.byRole['armored'] || 0,
+                profile: { coins: [{ metal: 'bronze', min: 10, max: 100 }] }, multiplier: gobMultiplier, carried: true, storage: 'при себе',
+                source: 'Приложение I. Гоблин. Добыча; в логове количество удваивается'
+            }));
+            add(lairTreasureEntry('goblin-king', 'individual', {
+                owner: 'Гоблинский король', roleKey: 'king', count: (pop.byRole['king'] || 0) || 1,
+                profile: { coins: [{ metal: 'gold', min: 10, max: 100 }], jewelry: { dice: 'd3', min: 1, max: 3 } }, multiplier: gobMultiplier, carried: true, storage: 'при короле',
+                source: 'Приложение I. Гоблин. Добыча короля; в логове количество удваивается'
+            }));
+            state.treasure = { status: 'aggregate', final: true, entries: entries, multiplier: 2, equipment: FAE_EQUIPMENT.goblin, note: 'Количество сокровищ в гоблинском логове удваивается' };
+            return state.treasure;
+        }
+        if (cls.treasure === 'dwarf') {
+            var profiles = FAE_TREASURE.dwarf.castes;
+            Object.keys(profiles).forEach(function (caste) {
+                var roleKey = caste === 'dwarf' ? 'dwarves' : (caste === 'dwarf-rune-master' ? 'rune-masters' : (caste === 'dwarf-rune-lord' ? 'rune-lords' : 'king'));
+                add(lairTreasureEntry('dwarf-' + caste, 'individual', {
+                    owner: caste, roleKey: roleKey, count: pop.byRole[roleKey] || 0,
+                    profile: profiles[caste].lair || profiles[caste],
+                    stored: true, storage: caste === 'dwarf-king' ? 'тронный зал и тайники' : 'личные покои',
+                    valueMultipliersApplyTo: 'items',
+                    source: 'Приложение I. Дварф. Сокровища; множители относятся к стоимости предметов'
+                }));
+            });
+            state.treasure = { status: 'aggregate', final: true, entries: entries, equipment: FAE_EQUIPMENT.dwarf, valueMultipliersApplyTo: 'items', note: 'Множители дварфов применяются к стоимости предметов, а не к количеству' };
+            return state.treasure;
+        }
+        if (cls.treasure === 'troll') {
+            add(lairTreasureEntry('troll-rank', 'individual', { owner: 'Рядовые тролли', roleKey: 'trolls', count: pop.byRole['trolls'] || 0, profile: FAE_TREASURE.troll.rank, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
+            add(lairTreasureEntry('ogre-rank', 'individual', { owner: 'Огры', roleKey: 'ogres', count: pop.byRole['ogres'] || 0, profile: FAE_TREASURE.troll.ogre, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
+            add(lairTreasureEntry('trau-rank', 'individual', { owner: 'Трау', roleKey: 'trau', count: pop.byRole['trau'] || 0, profile: FAE_TREASURE.troll.trau, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
+            add(lairTreasureEntry('troll-lords', 'additional', {
+                owner: 'Владыки', roleKey: 'troll-lords', count: pop.byRole['troll-lords'] || 0,
+                outsideProfile: FAE_TREASURE.troll.lord.outside, lairExtraProfile: FAE_TREASURE.troll.lord.lairExtra,
+                additionalInLair: true, stored: true, storage: 'покои и тайники',
+                carriedBy: 'rank-troll', onBehalfOf: 'lord', jewelryWornByOwner: true
+            }));
+            add(lairTreasureEntry('troll-king', 'additional', {
+                owner: 'Король троллей', roleKey: 'troll-king', count: pop.byRole['troll-king'] || 0,
+                outsideProfile: FAE_TREASURE.troll.king.outside, lairExtraProfile: FAE_TREASURE.troll.king.lairExtra,
+                additionalInLair: true, stored: true, storage: 'покои и тайники',
+                carriedBy: 'trau-or-ogre', onBehalfOf: 'king', jewelryWornByOwner: true
+            }));
+            var communal;
+            var supplied = state.communalTreasure || values.communalTreasure;
+            if (supplied) {
+                communal = {
+                    status: 'resolved',
+                    hoard: lairHoardFromCounts({
+                        gold: supplied.gold !== undefined ? supplied.gold : supplied.coins && supplied.coins.gold,
+                        gems: supplied.gems,
+                        other: supplied.other !== undefined ? supplied.other : supplied.things
+                    }, { profile: 'troll-tribe', state: state.artifactState }),
+                    guard: (state.structure && state.structure.hoardGuard) || null,
+                    source: 'Приложение I. Тролль. Общий клад племени'
+                };
+            } else {
+                communal = {
+                    status: 'needs-decision',
+                    ranges: { gold: [100, 600], gems: [1, 100], things: [1, 10] },
+                    guard: (state.structure && state.structure.hoardGuard) || null,
+                    note: 'Диапазоны без явной кости: количества определяет Рефери; известный клад не перегенерируется'
+                };
+            }
+            state.treasure = { status: 'aggregate', final: communal.status === 'resolved', entries: entries, communal: communal, equipment: FAE_EQUIPMENT.troll, note: 'Походные сокровища отделены от дополнительных в логове' };
+            return state.treasure;
+        }
+        if (cls.treasure === 'hoard:anakim') {
+            state.treasure = { status: 'resolved', final: true, entries: [{ id: 'anakim-hoard', category: 'communal', hoard: anakimHoard({ state: state.artifactState }, rng), source: 'Приложение I. Анаким. Клад' }] };
+            return state.treasure;
+        }
+        if (cls.treasure === 'hoard:ghoul') {
+            var ghouls = pop.byRole['ghouls'] || 0;
+            state.treasure = { status: 'resolved', final: true, entries: [
+                { id: 'ghoul-hoard', category: 'communal', hoard: ghoulHoard({ ghouls: ghouls, state: state.artifactState }, rng), source: 'Приложение I. Гуль. Сокровища', note: 'Клад включает к6 бронзовых за каждого гуля' }
+            ] };
+            return state.treasure;
+        }
+        if (cls.treasure === 'hoard:djinn') {
+            var info = state.popInfo || {};
+            var djinnLairKind = info.lairKind || (state.startOptions && state.startOptions.lairKind) || null;
+            var hoards = [];
+            if (djinnLairKind === 'castle') {
+                var ordinary = pop.byRole['djinns'] || 0;
+                for (var o = 0; o < ordinary; o++) hoards.push(djinnHoard({ state: state.artifactState }, rng));
+                hoards.push(djinnHoard({ lord: true, state: state.artifactState }, rng));
+            } else {
+                var count = info.hoardCount === null || info.hoardCount === undefined ? (state.hoardCount === undefined ? 0 : state.hoardCount) : info.hoardCount;
+                for (var d = 0; d < count; d++) hoards.push(djinnHoard({ state: state.artifactState }, rng));
+            }
+            state.treasure = { status: 'resolved', final: true, entries: hoards.map(function (h, i) { return { id: 'djinn-hoard-' + (i + 1), category: i === hoards.length - 1 && djinnLairKind === 'castle' ? 'communal' : 'stored', hoard: h, source: 'Приложение I. Джинн. Клад' }; }) };
+            return state.treasure;
+        }
+        if (cls.treasure === 'hoard:ifrit') {
+            var ifritInfo = state.popInfo || {};
+            state.treasure = { status: 'resolved', final: true, entries: [{
+                id: 'ifrit-hoard', category: 'communal',
+                hoard: ifritHoard({ trapped: ifritInfo.ifrit ? ifritInfo.ifrit.trapped : false, trapMultiplier: ifritInfo.ifrit ? ifritInfo.ifrit.multiplier : 1, state: state.artifactState }, rng),
+                source: 'Приложение I. Ифрит. Сокровища'
+            }] };
+            return state.treasure;
+        }
+        if (cls.treasure === 'hoard:naga') {
+            var nagas = pop.byRole['nagas'] || 0;
+            var nagaHoards = [];
+            for (var n = 0; n < nagas; n++) nagaHoards.push(nagaHoard({ state: state.artifactState }, rng));
+            state.treasure = { status: 'resolved', final: true, entries: [
+                { id: 'naga-gems', category: 'individual', gems: (state.popInfo && state.popInfo.gems) || [], note: 'Самоцвет во лбу каждой наги отдельно от кладов' }
+            ].concat(nagaHoards.map(function (h, i) { return { id: 'naga-hoard-' + (i + 1), category: 'stored', hoard: h, source: 'Приложение I. Нага. Дворец' }; })) };
+            return state.treasure;
+        }
+        if (cls.treasure === 'hoard:rakshasa') {
+            state.treasure = { status: 'resolved', final: true, entries: [{ id: 'rakshasa-hoard', category: 'communal', hoard: rakshasaHoard({ state: state.artifactState }, rng), source: 'Приложение I. Ракшас. Сокровища' }] };
+            return state.treasure;
+        }
+        if (cls.treasure === 'hoard:dragon') {
+            var dragonRole = pop.roles.filter(function (r) { return r.dragon; })[0];
+            var dragon = (state.popInfo && state.popInfo.dragon) || (dragonRole ? dragonRole.dragon : null);
+            if (!dragon || !dragon.ageStep) {
+                state.treasure = { status: 'needs-decision', final: false, entries: [], note: 'Клад вирма требует возрастной ступени' };
+                return state.treasure;
+            }
+            state.treasure = { status: 'resolved', final: true, entries: [{ id: 'dragon-hoard', category: 'communal', hoard: dragonHoardFor(dragon, { state: state.artifactState }, rng), source: 'Приложение I. Дракон. Клад' }] };
+            return state.treasure;
+        }
+        if (cls.treasure.indexOf('caches:') === 0) {
+            var cacheCount = Number(cls.treasure.slice('caches:'.length));
+            var trigger = null;
+            var roll = null;
+            if (base === 'dryad') {
+                roll = values.dryadTreasureRoll !== undefined ? values.dryadTreasureRoll : rng.d2d6('2к6 сокровищ дриад');
+                trigger = roll >= 8;
+            } else if (base === 'nymph') {
+                roll = values.nymphTreasureRoll !== undefined ? values.nymphTreasureRoll : rng.d2d6('2к6 сокровищ нимф');
+                trigger = roll >= 7 && roll <= 8;
+            } else if (base === 'minotaur') {
+                roll = values.minotaurTreasureRoll !== undefined ? values.minotaurTreasureRoll : rng.d2d6('2к6 сокровищ минотавра');
+                trigger = roll >= 4 && roll <= 5;
+            } else if (base === 'sphinx') {
+                roll = values.sphinxTreasureRoll !== undefined ? values.sphinxTreasureRoll : rng.d2d6('2к6 сокровищ сфинкса');
+                trigger = roll >= 4 && roll <= 5;
+            } else {
+                trigger = true;
+            }
+            if (!trigger) {
+                state.treasure = { status: 'none', final: true, entries: [], roll: roll, note: 'Проверка не дала добычи' };
+                return state.treasure;
+            }
+            var caches = [];
+            for (var c = 0; c < cacheCount; c++) caches.push(rollCache({ state: state.artifactState }, rng));
+            state.treasure = { status: 'resolved', final: true, entries: caches.map(function (cache, i) { return { id: 'cache-' + (i + 1), category: 'stored', cache: cache, source: 'Приложение III. Что лежит в логове' }; }), roll: roll };
+            return state.treasure;
+        }
+        if (cls.treasure === 'griffin') {
+            var rolls = rng.d6('к6 бросков сокровищ гнезда грифона');
+            var griffinCaches = [];
+            for (var gc = 0; gc < rolls; gc++) griffinCaches.push(rollCache({ state: state.artifactState }, rng));
+            state.treasure = { status: 'resolved', final: true, entries: griffinCaches.map(function (cache, i) { return { id: 'griffin-cache-' + (i + 1), category: 'stored', cache: cache, source: 'Приложение I. Грифон. Гнездо' }; }), rolls: rolls };
+            return state.treasure;
+        }
+        if (cls.treasure === 'roc-gems') {
+            state.treasure = { status: 'resolved', final: true, entries: [{ id: 'roc-nest', category: 'stored', nest: rocNestTreasure(rng), source: 'Приложение I. Рух. Сокровища' }] };
+            return state.treasure;
+        }
+        if (cls.treasure === 'special:ogre') {
+            var ogreRoll = values.ogreTreasureRoll !== undefined ? values.ogreTreasureRoll : rng.d2d6('2к6 добычи огра');
+            state.treasure = { status: ogreRoll >= 11 ? 'aggregate' : 'none', final: true, roll: ogreRoll, entries: ogreRoll >= 11 ? [lairTreasureEntry('ogre-money', 'individual', { owner: 'Огры', roleKey: 'ogres', count: pop.byRole['ogres'] || 0, profile: { coins: [{ metal: 'bronze', min: 1, max: 10 }] }, note: 'На 11–12 (2к6) у огра 1–10 бронзовых' })] : [] };
+            return state.treasure;
+        }
+        if (cls.treasure === 'special:trau') {
+            var trauRoll = values.trauTreasureRoll !== undefined ? values.trauTreasureRoll : rng.d2d6('2к6 добычи трау');
+            state.treasure = { status: trauRoll >= 11 ? 'aggregate' : 'none', final: true, roll: trauRoll, entries: trauRoll >= 11 ? [lairTreasureEntry('trau-gems', 'individual', { owner: 'Трау', roleKey: 'trau', count: pop.byRole['trau'] || 0, profile: { gems: { dice: 'd3', min: 1, max: 3 } }, note: 'На 11–12 (2к6) к3 самоцветов' })] : [] };
+            return state.treasure;
+        }
+        if (cls.treasure === 'special:cyclops') {
+            var cycCaches = [rollCache({ state: state.artifactState }, rng), rollCache({ state: state.artifactState }, rng)];
+            state.treasure = { status: 'resolved', final: true, entries: cycCaches.map(function (cache, i) { return { id: 'cyclops-cache-' + (i + 1), category: 'stored', cache: cache, source: 'Приложение I. Циклоп. Сокровища' }; }).concat([{ id: 'cyclops-flock', category: 'separate', status: 'aggregate', count: pop.byRole['sheep'] || 0, valueSilverEach: 3, note: 'Овцы по 3 серебряных' }]) };
+            return state.treasure;
+        }
+        if (cls.treasure === 'special:lycanthrope') {
+            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('lycanthrope-money', 'stored', { owner: 'Ликантропы', roleKey: 'lycanthropes', count: pop.byRole['lycanthropes'] || 0, profile: { coins: [{ metal: 'bronze', min: 10, max: 100 }] }, note: 'В логове по 10–100 бронзовых на каждого оборотня' })] };
+            return state.treasure;
+        }
+        if (cls.treasure === 'special:naga') {
+            var nagasSpecial = pop.byRole['nagas'] || 0;
+            var nagaSpecialHoards = [];
+            for (var ns = 0; ns < nagasSpecial; ns++) nagaSpecialHoards.push(nagaHoard({ state: state.artifactState }, rng));
+            state.treasure = { status: 'resolved', final: true, entries: [
+                { id: 'naga-gems', category: 'individual', gems: (state.popInfo && state.popInfo.gems) || pop.roles.map(function (r) { return r.gem; }).filter(Boolean), note: 'Самоцвет во лбу каждой наги отдельно от кладов' }
+            ].concat(nagaSpecialHoards.map(function (h, i) { return { id: 'naga-hoard-' + (i + 1), category: 'stored', hoard: h, source: 'Приложение I. Нага. Дворец' }; })) };
+            return state.treasure;
+        }
+        if (cls.treasure === 'elf-castle' || cls.treasure === 'fairy-castle') {
+            var suppliedRolls = values.treasuryRolls !== undefined ? values.treasuryRolls : state.treasuryRolls;
+            if (suppliedRolls === undefined || suppliedRolls === null) {
+                state.treasure = { status: 'needs-decision', final: false, entries: [], missing: [{ id: 'treasuryRolls', label: 'Число бросков казны эльфийского замка', kind: 'count', min: 0, max: null }], note: 'Книга не задаёт число бросков; известное число должен дать Рефери' };
+                return state.treasure;
+            }
+            var multiplier = cls.treasure === 'fairy-castle' ? 2 : 1;
+            var totalRolls = lairWhole(suppliedRolls, 'Броски казны') * multiplier;
+            var treasuryCaches = [];
+            for (var tc = 0; tc < totalRolls; tc++) treasuryCaches.push(rollCache({ state: state.artifactState }, rng));
+            state.treasure = { status: 'resolved', final: true, entries: treasuryCaches.map(function (cache, i) { return { id: 'treasury-' + (i + 1), category: 'communal', cache: cache, source: 'Приложение III. Что лежит в логове' }; }), baseRolls: suppliedRolls, multiplier: multiplier, note: cls.treasure === 'fairy-castle' ? 'Для замка фей — вдвое больше бросков, чем для эльфийского замка того же размера' : null };
+            return state.treasure;
+        }
+        if (cls.treasure === 'referee') {
+            state.treasure = { status: 'referee', final: true, entries: [], note: 'Книга не задаёт числовую добычу; Рефери' };
+            return state.treasure;
+        }
+        state.treasure = { status: 'none', final: true, entries: [], note: 'Сокровища статьёй не заданы' };
+        return state.treasure;
+    }
+
+    function lairFinish(state, decisions, rng) {
+        if (!state || state.version !== VERSION) throw new Error('Нужно состояние логова версии ' + VERSION);
+        var previousValues = state.values || {};
+        var values = lairMergeDecisions(state, decisions);
+        var declared = {};
+        (state.decisions || []).forEach(function (d) { declared[d.id] = true; });
+        var changed = Object.keys(values).filter(function (k) {
+            return declared[k] && previousValues[k] !== undefined && JSON.stringify(previousValues[k]) !== JSON.stringify(values[k]);
+        });
+        if (state.status === 'ready' && changed.length) {
+            return {
+                status: 'locked',
+                articleId: state.articleId,
+                name: state.name,
+                changed: changed,
+                note: 'Готовое логово не пересобирается; для изменения численности используйте correctPopulation'
+            };
+        }
+        state.values = values;
+        var check = lairValidateDecisions(state, values);
+        if (check.missing.length) return lairPending(state, check.missing, { issues: check.errors });
+        if (check.errors.length) return Object.assign(lairPending(state, [], { issues: check.errors }), { status: 'invalid' });
+        var popRes = lairResolvePopulation(state, values, rng || createRollSource([]));
+        if (popRes.status !== 'ready') {
+            return lairPending(state, popRes.missing || check.missing, { issues: (popRes.issues || []).concat(check.errors) });
+        }
+        state.population = popRes.population;
+        if (popRes.guardDetails) state.guardDetails = popRes.guardDetails;
+        if (!state.structure) {
+            state.structure = lairBuildStructure(state.articleId, state, values, rng || createRollSource([]));
+            state.generated.structure = true;
+            if (state.structure.guardShortages && state.structure.guardShortages.length) state.issues = state.issues.concat(state.structure.guardShortages);
+        }
+        if (!state.magic) {
+            state.magic = lairBuildMagic(state, values, rng || createRollSource([]));
+            state.generated.magic = true;
+        }
+        if (!state.treasure) {
+            state.treasure = lairBuildTreasure(state, values, rng || createRollSource([])) || { status: 'none', final: true, entries: [] };
+            state.generated.treasure = state.treasure.status !== 'needs-decision';
+        }
+        state.values = values;
+        if (state.removedTreasure && state.treasure) state.treasure.removed = state.removedTreasure;
+        state.reinforcements = (state.population.unassigned || []).filter(function (u) { return u.includedInTotal !== false; }).map(function (u) { return { roleKey: u.roleKey, label: u.label, count: u.count }; });
+        state.status = 'ready';
+        if (state.treasure && state.treasure.status === 'needs-decision') {
+            state.generated.treasure = false;
+            state.unresolved = (state.unresolved || []).concat([{ code: 'treasure-unresolved', message: state.treasure.note || 'Добыча требует решения Рефери' }]);
+        }
+        state.type = (state.typeIds || []).length ? lairType(state.typeIds[0]) : null;
+        state.source = REGISTRY[state.articleId] ? REGISTRY[state.articleId].source : state.source;
+        return state;
+    }
+
+    function lairCreate(articleId, opts, rng) {
+        var state = lairStart(articleId, opts, rng);
+        return lairFinish(state, (opts && opts.decisions) || {}, rng);
+    }
+
+    function lairFromEncounter(encounter, opts) {
+        opts = opts || {};
+        if (!encounter) throw new Error('Нужна сгенерированная встреча');
+        var articleId = opts.articleId || encounter.people || encounter.creatureId || encounter.id;
+        if (!articleId) throw new Error('Встреча не указывает статью');
+        var copy = Object.assign({}, opts, { encounter: encounter, mode: opts.mode || 'visit' });
+        var state = lairStart(articleId, copy, createRollSource([]));
+        state.generated.population = false;
+        state.note = 'Население и добыча взяты из встречи; второй сбор не создаётся';
+        return state;
+    }
+
+    function lairFromPopulation(articleId, population, opts) {
+        var copy = Object.assign({}, opts || {}, { population: population, mode: (opts && opts.mode) || 'prepare' });
+        return lairStart(articleId, copy, createRollSource([]));
+    }
+
+    function lairCorrectPopulation(lair, corrections) {
+        if (!lair || lair.kind !== 'lair' || !lair.population) throw new Error('Нужно готовое логово с населением');
+        var out = lairClone(lair);
+        var list = Array.isArray(corrections) ? corrections : Object.keys(corrections || {}).map(function (key) {
+            return { roleKey: key, count: corrections[key] };
+        });
+        out.population.assigned = [];
+        out.population.absent = [];
+        list.forEach(function (c) {
+            var role = out.population.roles.filter(function (r) { return r.key === (c.roleKey || c.key); })[0];
+            if (!role) throw new Error('Неизвестная роль: ' + (c.roleKey || c.key));
+            role.count = lairWhole(c.count, role.label);
+        });
+        lairRefreshPopulation(out.population);
+        var recalculated = [];
+        var invalidated = [];
+        if (out.structure && out.structure.kind === 'goblin-cave-complex') {
+            var goblins = (out.population.byRole['unarmored'] || 0) + (out.population.byRole['armored'] || 0);
+            out.structure.populationBasis = goblins;
+            out.structure.tunnelLengthM = Math.round(goblins * 0.6 * 10) / 10;
+            out.structure.wallLimitM = out.structure.tunnelLengthM;
+            out.structure.chambers = Math.floor(goblins / 30);
+            out.structure.elements = [{ id: 'throne-room', kind: 'throne-room', label: 'Тронный зал', separate: true, wallLength: { status: 'referee' } }];
+            for (var gc = 0; gc < out.structure.chambers; gc++) {
+                out.structure.elements.push({ id: 'chamber-' + (gc + 1), kind: 'chamber', label: 'Помещение ' + (gc + 1), wallLength: { status: 'referee' } });
+            }
+            recalculated.push('structure.tunnelLengthM', 'structure.chambers', 'structure.elements');
+            out.structure.guards = [];
+            invalidated.push('guards', 'magic', 'treasure');
+        } else if (out.structure && (out.structure.kind === 'dwarf-cave-complex' || out.structure.kind === 'troll-cave-complex')) {
+            var count = out.population.roles.filter(function (r) { return r.creatureId && (r.creatureId.indexOf('dwarf') === 0 || r.creatureId.indexOf('troll') === 0); }).reduce(function (s, r) { return s + r.count; }, 0);
+            out.structure.populationBasis = count;
+            if (out.structure.kind === 'dwarf-cave-complex') {
+                out.structure.levelCount = Math.ceil(count / 100);
+                out.structure.levels = [];
+                for (var dl = 1; dl <= out.structure.levelCount; dl++) {
+                    out.structure.levels.push({ index: dl, role: dl === 1 ? 'upper' : 'lower', chambers: out.structure.chambersPerLevel, chamberCapacity: [1, 10], throneRoom: dl === 1, mainPassages: dl === 1, dwellings: dl > 1, mines: dl > 1 });
+                }
+                recalculated.push('structure.levelCount', 'structure.levels');
+            } else {
+                out.structure.levelCount = Math.ceil(count / 300);
+                out.structure.levels = out.structure.levelCount;
+                recalculated.push('structure.levelCount', 'structure.levels');
+            }
+            out.structure.guards = [];
+            invalidated.push('guards', 'magic', 'treasure');
+        } else if (out.structure && out.structure.kind === 'dark-elf-cave-complex') {
+            var total = out.population.total;
+            out.structure.populationBasis = total;
+            out.structure.tunnelLengthM = Math.round(total * 0.6 * 10) / 10;
+            out.structure.wallLimitM = out.structure.tunnelLengthM;
+            out.structure.chambers = Math.floor(total / 30);
+            out.structure.elements = [{ id: 'central-hall', kind: 'central-hall', label: 'Центральный зал', separate: true, note: 'Без короля и тронного зала свартальвов' }];
+            for (var dc = 0; dc < out.structure.chambers; dc++) {
+                out.structure.elements.push({ id: 'chamber-' + (dc + 1), kind: 'chamber', label: 'Помещение ' + (dc + 1), wallLength: { status: 'referee' } });
+            }
+            recalculated.push('structure.tunnelLengthM', 'structure.chambers', 'structure.elements');
+            out.structure.guards = [];
+            invalidated.push('guards', 'magic', 'treasure');
+        }
+        if (invalidated.length) {
+            out.magic = { status: 'invalidated', note: 'Распределение охраны и узоров зависит от прежней численности', reason: 'population-corrected' };
+            if (out.treasure) out.treasure = Object.assign({}, out.treasure, { invalidated: true, note: 'Добыча, зависящая от прежней численности, требует пересмотра' });
+            out.issues = (out.issues || []).concat([{ code: 'population-corrected', message: 'Зависимые данные явно помечены как недействительные', invalidated: invalidated.slice() }]);
+        }
+        out.invalidated = (out.invalidated || []).concat(invalidated);
+        out.recalculated = (out.recalculated || []).concat(recalculated);
+        return { status: 'updated', lair: out, recalculated: recalculated, invalidated: invalidated };
+    }
+
+    function lairSerialize(lair) {
+        return JSON.stringify(lair);
+    }
+
+    function lairDeserialize(json) {
+        var out = JSON.parse(json);
+        if (out.version !== VERSION) throw new Error('Неподдерживаемая версия логова: ' + out.version);
+        return out;
+    }
+
+    // <<< II.4C LAIRS >>>
+
     // ---------- exports ----------
 
     return {
@@ -8933,6 +11643,7 @@ var PSIU316 = (function () {
         },
         hoards: {
             generate: generateHoard,
+            fromCounts: lairHoardFromCounts,
             expandItem: expandHoardItem,
             expand: expandHoard,
             totals: hoardTotals,
@@ -8946,6 +11657,54 @@ var PSIU316 = (function () {
             rakshasa: rakshasaHoard,
             interests: rollInterests,
             interestInfo: INTEREST_INFO
+        },
+        lairs: {
+            coverage: lairCoverage,
+            article: lairArticle,
+            types: LAIR_TYPES,
+            type: lairType,
+            discovery: lairDiscovery,
+            populationFor: lairPopulationFor,
+            population: {
+                fromParty: function (party, meta) { return lairPopulation(party, meta); },
+                known: function (roles, meta) { return lairPopulation(roles, meta); },
+                refresh: lairRefreshPopulation,
+                allocate: lairAllocate,
+                markAbsent: lairMarkAbsent,
+                conservation: lairConservation,
+                remaining: lairRemaining
+            },
+            structure: {
+                validateWalls: lairValidateChamberWalls
+            },
+            magic: {
+                guardTable: lairGuardTable,
+                beneficialRunes: LAIR_BENEFICIAL_RUNES,
+                createMaster: lairCreateMaster,
+                createPattern: lairCreatePattern,
+                attach: lairAttachPattern,
+                activate: lairActivatePattern,
+                recharge: lairRechargePattern,
+                addFocus: lairAddFocus,
+                setLimit: lairSetLimit,
+                capacity: lairRuneCapacity,
+                removeMasking: lairRemoveMasking,
+                resetTrap: lairResetTrap,
+                doorCheck: lairDoorCheck,
+                intersectionCheck: lairIntersectionCheck,
+                patternFromTable: lairPatternFromTable
+            },
+            treasure: {
+                fromCounts: lairHoardFromCounts
+            },
+            start: lairStart,
+            finish: lairFinish,
+            create: lairCreate,
+            fromEncounter: lairFromEncounter,
+            fromPopulation: lairFromPopulation,
+            correctPopulation: lairCorrectPopulation,
+            serialize: lairSerialize,
+            deserialize: lairDeserialize
         },
         dragons: {
             ages: DRAGON_AGES,

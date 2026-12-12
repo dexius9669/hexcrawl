@@ -95,8 +95,8 @@ The generator shares the character sheet's design system
 - Новое нормативное ядро — отдельный блок
   `<script id="psiu316-rules">` перед основным скриптом. Он объявляет
   `var PSIU316` и **не подключён** к вкладкам. Не вызывайте его из публичных
-  обработчиков, пока II.3–II.5 не готовы; не удаляйте старый движок раньше
-  времени.
+  обработчиков, пока интеграция II.5 не готова; не удаляйте старый движок
+  раньше времени.
 - `PSIU316` содержит: `table`/`cell` (121 ячейка 3.3.16), `registry`
   (114 записей Приложения I), `resolveCell`/`rollEncounter` (контекст и
   равновероятный выбор), `population` (`fixed`/`dice`/`range`/`unknown`/
@@ -110,7 +110,9 @@ The generator shares the character sheet's design system
   `dragons` (возраст/величина, облик, характер, магия, дыхание, логово,
   потомство, клад), `bestiary` (матрица 114 статей и частные процедуры
   II.4a), `fae` (20 Песен и 20 Рун, народные репертуары, составы отрядов,
-  население, свет/железо/отношения, постоянные и охранные Руны).
+  население, свет/железо/отношения, постоянные и охранные Руны),
+  `lairs` (114 классификаций, обнаружение, население и распределение
+  охраны, пещерные комплексы, заряженные узоры, добыча).
 - Правила миграции: диапазон численности — ориентир Рефери, а не бросок;
   отсутствие числа — решение Рефери; `THREAT2`/`RANGE2_DICE` не входят в
   новую цепочку; известная местная встреча приоритетнее случайной; ночные
@@ -121,22 +123,35 @@ The generator shares the character sheet's design system
   отфильтрованные списки кандидатов. Составы народов фэйри используют
   `fae.parties.start` (броски) и `fae.parties.finish` (решения Рефери без
   повторных бросков); один и тот же список частей служит встречам и
-  населению II.4c.
+  населению логова II.4c. Логово не создаёт второе население или второй
+  сбор добычи, если они уже пришли из встречи.
 - Документы: `docs/RULES_MAPPING_3.3.16.md` (статус по областям),
   `docs/MIGRATION_REPORT.md`, `docs/RULES_QUESTIONS.md`,
   `docs/FORMULAS_3.3.16.md` (каталог 85 формул),
-  `docs/TEST_REPORT.md` (разделы II.1–II.4b),
-  `docs/BESTIARY_MAPPING_3.3.16.md`, `docs/FAE_MAGIC_3.3.16.md`.
+  `docs/TEST_REPORT.md` (разделы II.1–II.4c),
+  `docs/BESTIARY_MAPPING_3.3.16.md`, `docs/FAE_MAGIC_3.3.16.md`,
+  `docs/LAIRS_3.3.16.md` (модель, API, население, ёмкость и добыча).
   Нормативные тесты: `node tests/rules316/run-all.js` — 36 проверок II.1,
-  45 II.2, 45 II.3a, 23 II.3b, 46 II.4a и 96 II.4b, всего 291 (каталог
-  формул, 7×11 составов, оружие/доспехи/щиты, мирные жители, «Что при
-  человеке», Заклинатель, тайники, сокровища, артефакты, общий клад, вирмы,
-  матрица 114 статей, частные процедуры бестиария, 40 Песен и Рун,
-  народы фэйри и составы).
+  45 II.2, 45 II.3a, 23 II.3b, 46 II.4a, 96 II.4b и 74 II.4c, всего 365
+  (каталог формул, 7×11 составов, оружие/доспехи/щиты, мирные жители,
+  «Что при человеке», Заклинатель, тайники, сокровища, артефакты, общий
+  клад, вирмы, матрица 114 статей, частные процедуры бестиария, 40 Песен
+  и Рун, народы фэйри и составы, логова и распределение охраны).
 - Реестр 3.3.16 и матрица II.4a покрывают основные характеристики всех 114
-  статей; II.4b добавляет народы фэйри, их магию и составы. Логова,
-  распределение охраны и заряженные узоры уточняются в II.4c. Не выдавайте
+  статей; II.4b добавляет народы фэйри, их магию и составы; II.4c —
+  логова, распределение охраны, заряженные узоры и добычу. Не выдавайте
   `stats-ready` или `procedures-ready` за полную реализацию статьи.
+- Логова II.4c не строят геометрическую карту подземелья. Уровни,
+  помещения, входы и вместимость — структурное описание; точные размеры,
+  распределение боковых входов по уровням и приоритет нехватки стражи
+  остаются решениями Рефери. Гоблинский король по-прежнему вне `total`
+  (`includedInTotal: false`); не переносите его в общую сумму без
+  авторского ответа.
+- `lairs.magic` учитывает назначенную стоимость заряженных узоров и
+  постоянных фокусов, но не накопленное Напряжение. Срабатывание
+  освобождает стоимость; возобновление даёт 1 Напряжение и занимает
+  полную назначенную стоимость. Владыка троллей может возобновлять
+  Ловушки и Мираж своего логова, но не создавать новые Руны без знания.
 
 ## Where the encounter rules live in the HTML
 
@@ -323,8 +338,11 @@ The 3.3.16 foundation has committed normative test runners (no build step):
 `tests/rules316/encounter-matrix.js`, and checks context selection, population
 models, dice sources and the creature registry. `run-humans316.js` checks the
 85-formula catalog, soldier composition/weapons/armor/shields, civilians,
-«Что при человеке» and the spellcaster. The fixtures are transcribed from the
-book; regenerate them only from the book, never from the application data.
+«Что при человеке» and the spellcaster. `run-lairs316.js` checks the 114
+lair classifications, population conservation, cave complexes, guard Rune
+capacity/recharge, treasure reuse and JSON resume. The fixtures are
+transcribed from the book; regenerate them only from the book, never from the
+application data.
 
 No other test suite; the rest of the JS is inline in `DaD_Hexcrawl.html`.
 Sanity-check syntax by extracting each `<script>` body and running
