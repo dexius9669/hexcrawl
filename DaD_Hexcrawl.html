@@ -2365,7 +2365,8 @@ var PSIU316 = (function () {
         number: dice(2, 6),
         features: ['железо наносит двойные ранения', '−1 к спасброску против Жгучего света'],
         behavior: 'Охотится на людей; при их превосходстве следит за отрядом.',
-        lair: 'В гоблинском логове не менее 15 багбиров.'
+        lair: 'В гоблинском логове не менее 15 багбиров.',
+        status: 'procedures-ready'
     });
     defineCreature('will-o-wisp', 'Блуждающий огонёк', GROUPS.peoples, [3, 4], '—', -2, { hover: [12, 24] }, {
         number: fixed(1)
@@ -2376,12 +2377,14 @@ var PSIU316 = (function () {
         behavior: 'Нападает при превосходстве не менее 3:2; иначе слежка на 1–3 (к6), сбор к3 дня.',
         lair: 'В логове к6×30 гоблинов, 1/5 в кожаных доспехах, один король, не менее 15 багбиров.',
         lairNumber: dice(1, 6, 30),
-        treasure: 'К6 бронзовых; в доспехе 10–100 бронзовых; король 10–100 золотых и к3 украшения; в логове удвоение.'
+        treasure: 'К6 бронзовых; в доспехе 10–100 бронзовых; король 10–100 золотых и к3 украшения; в логове удвоение.',
+        status: 'procedures-ready'
     });
     defineCreature('dwarf', 'Дварф', GROUPS.peoples, 3, '1 (по оружию)', 0, { ground: [9, 18] }, {
         number: complex('Состав и численность по статье «Дварф» (II.4)'),
         features: ['железо не наносит двойных ранений', 'видит в темноте как человек в сумерках'],
-        behavior: 'Нападает на гоблинов и всякого, кто препятствует.'
+        behavior: 'Нападает на гоблинов и всякого, кто препятствует.',
+        status: 'procedures-ready'
     });
     defineCreature('ogre', 'Огр', GROUPS.peoples, 9, '2 (кулаки) или 1 (бревно)', -1, { ground: [15, 30] }, {
         number: complex('Вне логова по статье; в логове 11–20 огров'),
@@ -2400,21 +2403,25 @@ var PSIU316 = (function () {
         features: ['рядовой: дубина или каменный топор, без доспеха', 'без предводителя Мораль не проверяет'],
         behavior: 'Охотится, совершает набеги; состав зависит от типа отряда.',
         lair: 'На 1 (к6) — пещерный комплекс; в логове к6 огров и 2 трау.',
-        treasure: '1–10 бронзовых у рядового; остальное по ролям.'
+        treasure: '1–10 бронзовых у рядового; остальное по ролям.',
+        status: 'procedures-ready'
     });
     defineCreature('troll-lord', 'Тролль-владыка', GROUPS.peoples, 4, 2, 1, { ground: [15, 30] }, {
         number: complex('Входит в отряды по статье «Тролль»'),
         features: ['оружие и доспех из цветного металла'],
-        parent: 'troll'
+        parent: 'troll',
+        status: 'procedures-ready'
     });
     defineCreature('troll-king', 'Король троллей', GROUPS.peoples, 6, 3, 2, { ground: [15, 30] }, {
         number: complex('Один на отряд; по усмотрению Рефери'),
         features: ['зачарованные оружие и доспех'],
-        parent: 'troll'
+        parent: 'troll',
+        status: 'procedures-ready'
     });
     defineCreature('troll-horse', 'Конь троллей', GROUPS.peoples, 13, '2 (копыта)', 0, { ground: [18, 36] }, {
         number: N('по усмотрению Рефери'),
-        features: ['избегает дневного света']
+        features: ['избегает дневного света'],
+        status: 'procedures-ready'
     });
     defineCreature('tengu', 'Тэнгу', GROUPS.peoples, 3, [1, 2, 'копьё или короткий лук'], 1, { ground: [12, 24], fly: [36, 72] }, {
         number: complex('Дозор 1–10; подкрепление 11–20, всего к6 отрядов'),
@@ -2425,22 +2432,26 @@ var PSIU316 = (function () {
     defineCreature('fairy', 'Фея', GROUPS.peoples, 1, '1 (маленький лук)', 0, { ground: [9, 18], fly: [18, 36] }, {
         number: N(),
         features: ['невидимость по желанию', 'первое ранение в ближнем бою от крупного существа убивает'],
-        behavior: 'Редко нападает без причины; похищает детей.'
+        behavior: 'Редко нападает без причины; похищает детей.',
+        status: 'procedures-ready'
     });
     defineCreature('dark-elf', 'Чёрный эльф (свартальв)', GROUPS.peoples, 3, '1 (по оружию)', 0, { ground: [12, 24] }, {
         number: approximate(3, 30, 'вне логова'),
         lairNumber: approximate(30, 180, 'в логове'),
         features: ['железо наносит двойные ранения', 'солнечный свет превращает в камень'],
         behavior: 'Ложный проводник; засада по статье.',
-        lair: 'По образцу гоблинского пещерного комплекса; 1/10 в кольчугах.'
+        lair: 'По образцу гоблинского пещерного комплекса; 1/10 в кольчугах.',
+        status: 'procedures-ready'
     });
     defineCreature('elf', 'Эльф', GROUPS.peoples, 3, '1 (лук или клинок)', 0, { ground: [15, 30] }, {
         number: complex('Состав и численность по статье «Эльф» (II.4)'),
         features: ['вооружены луками и мечами'],
-        behavior: 'Обычно враждебны к людям; в пределах 10 гексов от замка возможен конный отряд.'
+        behavior: 'Обычно враждебны к людям; в пределах 10 гексов от замка возможен конный отряд.',
+        status: 'procedures-ready'
     });
     defineCreature('elf-horse', 'Эльфийский конь', GROUPS.peoples, 5, '1 (копыта)', -1, { ground: [48, 96] }, {
-        number: N()
+        number: N(),
+        status: 'procedures-ready'
     });
 
     // --- Джинны, демоны и хранители вод ---
@@ -6908,6 +6919,1870 @@ var PSIU316 = (function () {
         return { size: row.size, attacks: row.attacks, speed: row.speed, note: 'Смена облика не меняет предел ранений и не даёт атак в текущем раунде' };
     }
 
+    // >>> II.4B FAE PEOPLES AND MAGIC >>>
+    // Приложение I, «Народы фэйри», и Приложение II, «Песни и руны фэйри».
+    // Только данные и чистые процедуры; публичный UI не подключён.
+
+    var FAE_SONG_DATA = [
+        { id: 'song-shield', name: 'Песня Щита', cost: 1, prep: 1, save: '6+', range: 'на себя', area: null, duration: '8 раундов', special: ['+1 к БЗ против физических атак, даже без доспеха'] },
+        { id: 'song-sword', name: 'Песня Меча', cost: 1, prep: 1, save: '6+', range: 'на себя', area: null, duration: '6 раундов', special: ['+1 к БА любым мечом'] },
+        { id: 'song-horse', name: 'Песня Коня', cost: 1, prep: 1, save: '6+', range: 'на своего скакуна', area: null, duration: '4 раунда', special: ['скорость лошади удваивается', '+1 к БА и +1 к БЗ, если есть право на БЗ', 'обычная лошадь — один раз за 24 часа, конь фэйри — трижды', 'ограничения Усталости и Нагрузки сохраняются'] },
+        { id: 'song-arrow', name: 'Песня Стрелы', cost: 1, prep: 1, save: '6+', range: 'одна собственная стрела', area: null, duration: 'до выстрела', special: ['человеческая стрела +1, стрела фэйри +2, зачарованная +3', 'для Эльфийской стрелы прибавка к броску силы попадания'] },
+        { id: 'song-forest', name: 'Песня Леса', cost: 2, prep: 1, save: '6+', range: 'на себя', area: null, duration: '12 часов', special: ['бесшумное движение по лесу', 'невидимость, пока исполнитель в лесу и не атакован', 'прекращается при атаке или получении атаки'] },
+        { id: 'song-path', name: 'Песня Пути', cost: 3, prep: 1, save: '7+', range: 'на себя', area: null, duration: '1 день или ночь', special: ['стратегическое расстояние за день утраивается', 'для народа фэйри — за ночь', 'тактическая скорость не меняется'] },
+        { id: 'song-wind', name: 'Песня Ветра', cost: 3, prep: 1, save: '7+', range: '36 м', area: null, duration: 'как у Ветра', special: ['действует как Чары Ветра со стоимостью и спасброском Песни', 'поддержание парусов — 1 Напряжение за час'] },
+        { id: 'song-shapes', name: 'Песня Обликов', cost: 3, prep: 1, save: '7+', range: 'на себя', area: null, duration: '10 минут', special: ['как Смена облика, но повторные превращения без дополнительного Напряжения', 'превращение — минута, между началами не менее двух минут', 'при ранении в изменённом облике спасбросок 7+', 'добровольное возвращение — минута; по окончании обязательное'] },
+        { id: 'song-air', name: 'Песня Воздуха', cost: 3, prep: 1, save: '7+', range: 'в пределах слышимости', area: null, duration: '4 минуты', special: ['разговор с хищными птицами', 'призыв до трёх орлов', 'длительность с прибытия птиц', 'орлы принимают не более одного опасного поручения за сутки'] },
+        { id: 'song-darkness', name: 'Песня Тьмы', cost: 4, prep: 2, save: '7+', range: null, area: 'радиус 6 м вокруг исполнителя', duration: '4 минуты', special: ['темнота, подобная ночной', 'источники света и ночное зрение действуют обычным образом'] },
+        { id: 'song-desire', name: 'Песня Желания', cost: 5, prep: 2, save: '7+', range: '36 м', area: null, duration: 'до выполнения или снятия', special: ['как Желание, цель получает +1 к спасброску', 'неразумное существо можно принудить к самоубийству'] },
+        { id: 'song-vengeance', name: 'Песня Мести', cost: 5, prep: 2, save: '7+', range: 'на себя или разумного добровольца', area: null, duration: 'до гибели мстителя или врага', special: ['магически скрепляет обоснованную клятву мести', 'против названного врага две базовые атаки за раунд', '−1 к физическому БЗ', 'клятва не поддаётся рассеиванию', 'человек-мститель на 1–2 (к6) возвращается злобным призраком'] },
+        { id: 'song-fire', name: 'Песня Огня', cost: 6, prep: 5, save: '8+', range: null, area: 'полоса 3 × 18 м', duration: 'мгновенно', special: ['одно ранение всем в области, успешный спасбросок отменяет', 'драконы, стихийные духи, джинны и ифриты невосприимчивы', 'дождь и метель гасят пламя'] },
+        { id: 'song-battle', name: 'Песня Битвы', cost: 6, prep: 5, save: '8+', range: 'на себя', area: null, duration: 'пока исполнитель сражается', special: ['+1 к БА и проверкам силы, равновесия и проворства', 'в следующем раунде нужно атаковать', 'раунд без атаки прекращает Песню', 'пока действует, другая магия невозможна'] },
+        { id: 'song-storm', name: 'Песня Бури', cost: 6, prep: 5, save: '8+', range: '18 м', area: 'участок 6 × 6 м', duration: '3 раунда', special: ['одновременно Дождь и Ветер', 'каждый раунд к6 за каждое существо: на 1 молния, провал спасброска — гибель', 'все спасброски 8+', 'исполнитель также подвержен воздействию'] },
+        { id: 'song-dead', name: 'Песня Мёртвых', cost: 6, prep: 5, save: '8+', range: null, area: null, duration: 'три вопроса', special: ['как Некромантия, но дух не может напасть на исполнителя'] },
+        { id: 'song-corpse', name: 'Песня Трупа', cost: 7, prep: 5, save: '8+', range: 'рядом с собой', area: null, duration: 'до победы или поражения духа', special: ['призывает астральный труп против указанного врага'] },
+        { id: 'song-omen', name: 'Песня Зловещего знамения', cost: 8, prep: 10, save: null, range: 'враг или вор в прямой видимости', area: null, duration: 'до снятия', special: ['без спасброска', 'проклятие: потеря ранения в сутки, ежедневная опасная встреча или несчастье сравнимой тяжести', 'при сотворении определяют осуществимое условие освобождения', 'записывают личный Предел Напряжения исполнителя', 'снять может только другой исполнитель с большим личным пределом', 'жертва не может снять собственной магией'] },
+        { id: 'song-small-lords', name: 'Песня Малых владык', cost: 8, prep: 10, save: '8+', range: 'рядом с собой', area: null, duration: '6 раундов', special: ['только ночью', 'призывает одного альва для помощи или боя'] },
+        { id: 'song-eternity', name: 'Песня Вечности', cost: 10, prep: 10, save: '9+', range: null, area: 'радиус 9 м вокруг исполнителя', duration: null, special: ['доступна только феям', 'не чаще одного раза за 24 местных часа', 'выбирают одно из трёх воздействий: защита от старения, призыв Иномирья, изменение возраста на сто лет', 'защита от старения 24 часа; путник должен быть в области перед переходом', 'взрослый человек погибает при изменении возраста более чем на 60 лет', 'долгоживущие народы невосприимчивы; нижняя граница — новорождённый'] }
+    ];
+
+    var FAE_RUNE_DATA = [
+        { id: 'rune-passage', name: 'Руна Перехода', cost: 2, prep: 1, save: '6+', range: 'узор на месте перехода', area: null, duration: '28 суток мира смертных', special: ['открывает путь между Иномирьем и миром смертных', 'в Иномирье срок около 66 секунд', 'возобновляют повторным сотворением в первый день месяца', 'новый срок отсчитывают с завершения подготовки', 'другой переход создают в новом подходящем месте'] },
+        { id: 'rune-paralysis', name: 'Руна Паралича', cost: 2, prep: 1, save: '6+', range: '18 м', area: null, duration: '10 раундов', special: ['при провале цель полностью парализована', 'атаки попадают автоматически, но не критически', 'обычные доспех и щит не дают БЗ', 'магическая защита действует по описанию'] },
+        { id: 'rune-sea', name: 'Руна Моря', cost: 2, prep: 1, save: '6+', range: 'одно судно', area: null, duration: 'один дневной морской переход', special: ['скорость судна удваивается', 'случайная встреча только при двух единицах на 2к6', 'не распространяется на суда фэйри и подготовленные события'] },
+        { id: 'rune-glamour', name: 'Руна Заворожения', cost: 3, prep: 1, save: '7+', range: null, area: 'радиус 6 м вокруг исполнителя', duration: '6 раундов', special: ['как Заворожение, но поражает всех противников в области'] },
+        { id: 'rune-foresight', name: 'Руна Прозрения', cost: 3, prep: 1, save: '7+', range: 'на себя', area: null, duration: '5 раундов', special: ['+1 к БА и физическому БЗ, даже без доспеха'] },
+        { id: 'rune-mirage', name: 'Руна Миража', cost: 3, prep: 1, save: '7+', range: '18 м', area: null, duration: '1 день', special: ['неодушевлённый предмет выглядит как другой неживой предмет', 'свойства не меняются', 'успешный спасбросок распознаёт иллюзию, но не истинный облик', 'при постоянном зачаровании скрывает сооружения или их части'] },
+        { id: 'rune-traps', name: 'Руна Ловушек', cost: 3, prep: 1, save: '7+', range: 'касание или радиус 9 м', area: null, duration: null, special: ['скрытие: ловушка необнаружима без магии до первого срабатывания', 'после повторного взведения Руну возобновляют', 'раскрытие: все ловушки в 9 м, снятие маскировки и немедленное срабатывание', 'постоянный оберег: обычные ловушки обнаруживаются автоматически, магические — на 7+'] },
+        { id: 'rune-treasure', name: 'Руна Сокровищ', cost: 3, prep: 1, save: '7+', range: 'узор на кладе', area: null, duration: '3 месяца', special: ['скрывает клад и проклинает похитителей', 'без магии клад находят на 1 (к6) при первом самостоятельном осмотре', 'вор получает одно ранение в сутки до возврата вещей или снятия проклятия', 'каждую неделю на 1 (к6) оставшаяся добыча возвращается к кладу', 'проклятие сохраняется после окончания Руны'] },
+        { id: 'rune-smith', name: 'Руна Кузнеца', cost: 4, prep: 2, save: '7+', range: 'касание предмета из цветного металла', area: null, duration: '24 часа или постоянно', special: ['оружие +1 к БА либо доспех или щит +1 к спасброскам против Чар', 'постоянная Руна — основа для других Рун на оружии'] },
+        { id: 'rune-blade', name: 'Руна Клинка', cost: 4, prep: 2, save: '7+', range: 'касание железного или стального оружия либо доспеха', area: null, duration: '24 часа или постоянно', special: ['как Руна Кузнеца, но для чёрных металлов', 'доступна исполнителям, способным работать с железом'] },
+        { id: 'rune-might', name: 'Руна Мощи', cost: 5, prep: 2, save: '7+', range: 'на себя', area: null, duration: '10 минут', special: ['удваивает Силу, позволяя превысить естественный предел Черты', 'категория Силы и Вместимость пересчитываются', 'предел ранений не меняется', 'ограничения объёма, размеров и способа переноски сохраняются'] },
+        { id: 'rune-bloodsight', name: 'Руна Кровавого зрения', cost: 6, prep: 5, save: '8+', range: 'доброволец в пределах 6 м', area: null, duration: '6 раундов', special: ['две базовые атаки за раунд с +1 к БА каждой и −1 к физическому БЗ', 'цель может прекратить Руну основным действием', 'при любом прекращении к6: 1 — смерть от изнеможения, 2–6 — потеря сознания на 24 часа', 'повтор не ранее 24 часов после окончания, когда цель в сознании и Отдохнувшая'] },
+        { id: 'rune-quick-return', name: 'Руна Скорого возвращения', cost: 6, prep: 5, save: '8+', range: 'на себя', area: null, duration: 'мгновенно', special: ['возвращает в заранее выбранное родное место из любой точки, включая другой мир', 'привязка — восемь часов полноценного отдыха в безопасном месте', 'прибытие в ближайшую свободную точку; если её нет, перенос не происходит', 'переносится только снаряжение в пределах вместимости; других существ нельзя', 'зачарованный предмет использует привязку носителя', 'правила старения при возвращении из Иномирья сохраняются'] },
+        { id: 'rune-astral-night', name: 'Руна Астральной ночи', cost: 6, prep: 5, save: '8+', range: '15 м', area: 'участок 3 × 3 м', duration: '1 раунд', special: ['все существа в области делают спасбросок', 'провал — гибель, успех — на 1 (к6) временное Безумие', 'уроженцы Иномирья, астральные трупы и духи невосприимчивы'] },
+        { id: 'rune-foreknowledge', name: 'Руна Предвидения', cost: 6, prep: 5, save: '8+', range: 'касание или на себя', area: null, duration: 'один ответ или один учебный день', special: ['действует как Знание', 'вместо ответа засчитывает день полноценного обучения за два', 'на каждый учебный день нужно новое сотворение', 'не ускоряет Черты, физическое восстановление, отдых и изготовление предметов'] },
+        { id: 'rune-changeling', name: 'Руна Подменыша', cost: 7, prep: 5, save: '8+', range: null, area: null, duration: 'постоянно', special: ['создаёт подменыша изменением облика старого сородича или обрядом с пленником', 'заменить можно только человеческого ребёнка, не посвящённого высшей силе', 'вероятность найти ребёнка — 1 (к6) за месяц на расстоянии к6 гексов', 'создание, подмена и возвращение — за одну ночь', 'застигнутые или опоздавшие не повторяют попытку с тем же ребёнком'] },
+        { id: 'rune-tomorrow', name: 'Руна Завтрашнего дня', cost: 8, prep: 10, save: '8+', range: '18 м', area: 'участок 6 × 6 м', duration: 'туман 2 раунда, сон 24 часа', special: ['все существа, кроме фэйри, при первом попадании в туман делают спасбросок', 'провал — непробудный сон на 24 местных часа', 'успех — −1 к БА на к6 раундов', 'во втором раунде бодрствующие, уже сделавшие спасбросок, повторяют его', 'штрафы не складываются; разбудить досрочно можно только снятием магии'] },
+        { id: 'rune-invulnerability', name: 'Руна Неуязвимости', cost: 9, prep: 10, save: '9+', range: null, area: 'радиус 36 м вокруг исполнителя или постоянного узора', duration: '20 раундов', special: ['союзные дварфы в области не сдаются и не проверяют Мораль'] },
+        { id: 'rune-astral-lord', name: 'Руна Астрального владыки', cost: 10, prep: 10, save: '9+', range: 'рядом с собой', area: null, duration: '6 раундов', special: ['как Песня Малых владык, но призывает трёх альвов'] },
+        { id: 'rune-death', name: 'Руна Смерти', cost: 13, prep: 20, save: '10+', range: null, area: 'радиус 15 м вокруг исполнителя', duration: 'мгновенно', special: ['все живые существа в области, включая исполнителя, делают спасбросок', 'провал — гибель', 'исполнитель получает +1 к спасброску', 'существа, лишённые жизненной силы, невосприимчивы'] }
+    ];
+
+    function faeCatalogBuild(rows, kind) {
+        return rows.map(function (row, index) {
+            return Object.assign({}, row, { kind: kind, order: index + 1, special: (row.special || []).slice() });
+        });
+    }
+
+    var FAE_SONGS = faeCatalogBuild(FAE_SONG_DATA, 'song');
+    var FAE_RUNES = faeCatalogBuild(FAE_RUNE_DATA, 'rune');
+    var FAE_BY_ID = {};
+    FAE_SONGS.concat(FAE_RUNES).forEach(function (entry) {
+        if (FAE_BY_ID[entry.id]) throw new Error('Повторная формула фэйри: ' + entry.id);
+        FAE_BY_ID[entry.id] = entry;
+    });
+
+    var FAE_SEQUENCES = {
+        dwarf: {
+            songs: ['song-shield', 'song-sword', 'song-arrow', 'song-path', 'song-shapes', 'song-darkness', 'song-vengeance', 'song-fire', 'song-battle', 'song-omen'],
+            runes: ['rune-passage', 'rune-paralysis', 'rune-sea', 'rune-mirage', 'rune-traps', 'rune-treasure', 'rune-smith', 'rune-blade', 'rune-might', 'rune-bloodsight', 'rune-quick-return', 'rune-astral-night', 'rune-foreknowledge', 'rune-tomorrow', 'rune-invulnerability', 'rune-death']
+        },
+        troll: {
+            songs: ['song-sword', 'song-forest', 'song-path', 'song-wind', 'song-air', 'song-darkness', 'song-desire', 'song-vengeance', 'song-battle', 'song-storm', 'song-omen'],
+            runes: ['rune-passage', 'rune-glamour', 'rune-foresight', 'rune-might', 'rune-foreknowledge', 'rune-death']
+        },
+        elf: {
+            songs: ['song-shield', 'song-sword', 'song-horse', 'song-arrow', 'song-forest', 'song-wind', 'song-shapes', 'song-air', 'song-darkness', 'song-desire', 'song-vengeance', 'song-fire', 'song-battle', 'song-storm', 'song-dead', 'song-corpse', 'song-omen', 'song-small-lords'],
+            runes: ['rune-passage', 'rune-sea', 'rune-glamour', 'rune-foresight', 'rune-mirage', 'rune-traps', 'rune-smith', 'rune-bloodsight', 'rune-astral-night', 'rune-foreknowledge', 'rune-changeling', 'rune-tomorrow', 'rune-invulnerability', 'rune-astral-lord', 'rune-death']
+        },
+        fairy: {
+            songs: ['song-horse', 'song-arrow', 'song-forest', 'song-shapes', 'song-air', 'song-darkness', 'song-desire', 'song-vengeance', 'song-fire', 'song-corpse', 'song-omen', 'song-small-lords', 'song-eternity'],
+            runes: ['rune-passage', 'rune-paralysis', 'rune-glamour', 'rune-foresight', 'rune-mirage', 'rune-traps', 'rune-quick-return', 'rune-foreknowledge', 'rune-changeling']
+        },
+        goblin: { songs: [], runes: [] }
+    };
+
+    var FAE_PEOPLE_NAMES = {
+        goblin: 'Гоблины', dwarf: 'Дварфы', troll: 'Тролли',
+        elf: 'Эльфы', fairy: 'Феи', 'dark-elf': 'Свартальвы'
+    };
+
+    var FAE_CASTES = {
+        'dwarf-rune-master': { people: 'dwarf', pn: 12, songs: 2, runes: 3, equipment: ['enchanted-armor'] },
+        'dwarf-rune-lord': { people: 'dwarf', pn: 18, songs: 6, runes: 8, equipment: ['enchanted-armor', 'enchanted-weapon'] },
+        'dwarf-king': { people: 'dwarf', pn: 24, songs: 10, runes: 16, equipment: ['enchanted-armor', 'enchanted-weapon'] },
+        'troll-lord': { people: 'troll', pn: 18, tracks: true },
+        'troll-king': { people: 'troll', pn: 24, refereeRepertoire: true, maxSongs: 11, maxRunes: 6 },
+        'elf-hunting-mage': { people: 'elf', pn: 12, tracks: true },
+        'elf-noble-hunting-mage': { people: 'elf', pn: 18, songs: 4, runes: 3 },
+        'elf-raiding-mage': { people: 'elf', pn: 18, songs: 6, runes: 4 },
+        'elf-prince': { people: 'elf', pn: 24, songs: 9, runes: 6, humanCommonMax: 6 },
+        'elf-master': { people: 'elf', pn: 24, songs: 12, runes: 8, humanCommonMax: 6, extraMagicItems: 2 }
+    };
+
+    var FAE_TRACKS = {
+        'troll-lord': [
+            { id: 'song-sword-run', label: 'Песня Меча и первые три Руны', songs: ['song-sword'], runes: ['rune-passage', 'rune-glamour', 'rune-foresight'] },
+            { id: 'four-songs-passage', label: 'Первые четыре Песни и Руна Перехода', songs: ['song-sword', 'song-forest', 'song-path', 'song-wind'], runes: ['rune-passage'] }
+        ],
+        'elf-hunting-mage': [
+            { id: 'first-song-three-runes', label: 'Первая Песня и первые три Руны', songs: ['song-shield'], runes: ['rune-passage', 'rune-sea', 'rune-glamour'] },
+            { id: 'four-songs-first-rune', label: 'Первые четыре Песни и первая Руна', songs: ['song-shield', 'song-sword', 'song-horse', 'song-arrow'], runes: ['rune-passage'] }
+        ]
+    };
+
+    function faeSequences(people) {
+        if (!FAE_SEQUENCES[people]) throw new Error('Неизвестный народ фэйри: ' + people);
+        return {
+            songs: FAE_SEQUENCES[people].songs.slice(),
+            runes: FAE_SEQUENCES[people].runes.slice()
+        };
+    }
+
+    function faeCatalog(kind) {
+        if (kind === 'song') return FAE_SONGS.slice();
+        if (kind === 'rune') return FAE_RUNES.slice();
+        return 0;
+    }
+
+    function faeValidateRepertoire(people, songs, runes) {
+        var seq = faeSequences(people);
+        var issues = [];
+        var seen = {};
+        function check(kind, list, sequence) {
+            list.forEach(function (id) {
+                if (seen[id]) issues.push({ code: 'duplicate', id: id, message: 'Формула уже изучена: ' + id });
+                seen[id] = true;
+                if (sequence.indexOf(id) < 0) issues.push({ code: 'foreign', id: id, message: 'Формула не входит в последовательность народа: ' + id });
+            });
+            var prefix = sequence.slice(0, list.length);
+            if (prefix.join('|') !== list.join('|')) {
+                issues.push({ code: 'sequence', message: 'Нарушена народная последовательность ' + kind });
+            }
+        }
+        check('Песен', songs || [], seq.songs);
+        check('Рун', runes || [], seq.runes);
+        return { ok: issues.length === 0, issues: issues };
+    }
+
+    function faeFairyRank(rank) {
+        if (!isWholeNumber(rank) || rank < 1) throw new Error('Ранг феи должен быть целым положительным');
+        var seq = faeSequences('fairy');
+        return {
+            status: 'resolved',
+            people: 'fairy',
+            caste: 'fairy-rank-' + rank,
+            rank: rank,
+            pn: 6 + rank,
+            songs: seq.songs.slice(0, Math.min(rank, seq.songs.length)),
+            runes: seq.runes.slice(0, Math.min(rank, seq.runes.length)),
+            silver: rank <= 6 ? 1 : rank,
+            gems: rank > 6 ? 1 : 0,
+            creatureId: 'fairy'
+        };
+    }
+
+    function faeRepertoire(people, caste, opts) {
+        opts = opts || {};
+        if (/^fairy-rank-/.test(caste)) {
+            return faeFairyRank(Number(caste.slice('fairy-rank-'.length)));
+        }
+        var entry = FAE_CASTES[caste];
+        if (!entry) throw new Error('Неизвестное сословие фэйри: ' + caste);
+        if (entry.people !== people) throw new Error('Сословие ' + caste + ' не принадлежит народу ' + people);
+        var seq = faeSequences(people);
+        var base = {
+            people: people,
+            caste: caste,
+            pn: entry.pn,
+            equipment: (entry.equipment || []).slice(),
+            humanCommonMax: entry.humanCommonMax || null,
+            extraMagicItems: entry.extraMagicItems || 0
+        };
+        if (entry.tracks) {
+            if (opts.track) {
+                var track = FAE_TRACKS[caste].filter(function (t) { return t.id === opts.track; })[0];
+                if (!track) throw new Error('Неизвестный путь обучения: ' + opts.track);
+                return Object.assign(base, {
+                    status: 'resolved',
+                    track: track.id,
+                    tracks: FAE_TRACKS[caste].map(function (t) { return { id: t.id, label: t.label, songs: t.songs.slice(), runes: t.runes.slice() }; }),
+                    songs: track.songs.slice(),
+                    runes: track.runes.slice()
+                });
+            }
+            return Object.assign(base, {
+                status: 'needs-decision',
+                reason: 'training-path',
+                tracks: FAE_TRACKS[caste].map(function (t) { return { id: t.id, label: t.label, songs: t.songs.slice(), runes: t.runes.slice() }; })
+            });
+        }
+        if (entry.refereeRepertoire) {
+            if (!opts.songs && !opts.runes) {
+                return Object.assign(base, {
+                    status: 'needs-decision',
+                    reason: 'referee-repertoire',
+                    maxSongs: entry.maxSongs,
+                    maxRunes: entry.maxRunes,
+                    sequence: seq
+                });
+            }
+            var songs = opts.songs || [];
+            var runes = opts.runes || [];
+            if (songs.length > entry.maxSongs || runes.length > entry.maxRunes) {
+                return Object.assign(base, { status: 'invalid', issues: [{ code: 'limit', message: 'Репертуар превышает доступное число формул' }] });
+            }
+            var check = faeValidateRepertoire(people, songs, runes);
+            if (!check.ok) return Object.assign(base, { status: 'invalid', issues: check.issues });
+            return Object.assign(base, { status: 'resolved', songs: songs.slice(), runes: runes.slice() });
+        }
+        return Object.assign(base, {
+            status: 'resolved',
+            songs: seq.songs.slice(0, entry.songs),
+            runes: seq.runes.slice(0, entry.runes)
+        });
+    }
+
+    function faeCommonModes(opts) {
+        opts = opts || {};
+        var maxCost = opts.maxCost === undefined ? 6 : opts.maxCost;
+        var pn = opts.pn;
+        var exclude = opts.exclude || [];
+        var candidates = [];
+        FORMULAS.filter(function (f) { return f.group === 'common'; }).forEach(function (entry) {
+            if (exclude.indexOf(entry.id) >= 0) return;
+            var modes = formulaModes(entry, 'independent', null, pn).filter(function (m) {
+                return m.available && m.cost <= maxCost;
+            });
+            if (!modes.length) return;
+            candidates.push({
+                id: entry.id,
+                name: entry.name,
+                modes: modes.map(function (m) { return { cost: m.cost, prep: m.prep, save: m.save, available: m.available }; })
+            });
+        });
+        return { maxCost: maxCost, pn: pn, candidates: candidates };
+    }
+
+    function faeGoblinKingMagic() {
+        return {
+            art: 'human-common',
+            pn: 12,
+            maxCost: 3,
+            exclude: ['common-telepathy'],
+            candidates: faeCommonModes({ maxCost: 3, pn: 12, exclude: ['common-telepathy'] }).candidates,
+            faeSongs: [],
+            faeRunes: [],
+            note: 'Только человеческие Общие Чары стоимостью не более 3, кроме Телепатии; Песен и Рун нет'
+        };
+    }
+
+    function faeHumanCommonForCaste(caste) {
+        var entry = FAE_CASTES[caste];
+        if (!entry || !entry.humanCommonMax) throw new Error('Сословие не изучает человеческие Общие Чары: ' + caste);
+        return Object.assign(
+            { caste: caste, pn: entry.pn, sharedTension: true },
+            faeCommonModes({ maxCost: entry.humanCommonMax, pn: entry.pn })
+        );
+    }
+
+    function faeElfHumanSpellCompletion(rng) {
+        var roll = rng.d6('к6 завершения человеческих Чар эльфа');
+        return {
+            roll: roll,
+            active: roll !== 1,
+            tensionRetained: true,
+            sharedTension: true,
+            note: roll === 1
+                ? 'На 1 человеческие Чары не действуют; накопленное Напряжение сохраняется'
+                : 'Человеческие Чары действуют; оба искусства используют общий Предел Напряжения'
+        };
+    }
+
+    var FAE_PERMANENT_RUNES = [
+        { id: 'rune-paralysis', carrier: 'item-or-structure', mode: 'renewable', duration: '10 раундов' },
+        { id: 'rune-might', carrier: 'item-or-structure', mode: 'renewable', duration: '10 минут' },
+        { id: 'rune-tomorrow', carrier: 'structure', mode: 'renewable', duration: 'туман 2 раунда; сон 24 местных часа цели' },
+        { id: 'rune-invulnerability', carrier: 'item-or-structure', mode: 'renewable', duration: '20 раундов' },
+        { id: 'rune-glamour', carrier: 'structure', mode: 'renewable', duration: '6 раундов' },
+        { id: 'rune-mirage', carrier: 'structure', mode: 'renewable', duration: 'одни местные сутки' },
+        { id: 'rune-foresight', carrier: 'item', mode: 'renewable', duration: '5 раундов' },
+        { id: 'rune-bloodsight', carrier: 'item', mode: 'renewable', duration: '6 раундов; повтор только после полного восстановления' },
+        { id: 'rune-quick-return', carrier: 'item', mode: 'renewable', duration: 'мгновенно' },
+        { id: 'rune-traps', carrier: 'item-or-structure', mode: 'renewable', duration: 'скрытие до первого срабатывания; раскрытие и запуск однократны' },
+        { id: 'rune-traps', carrier: 'item-or-structure', mode: 'permanent-property', duration: 'по описанию' },
+        { id: 'rune-smith', carrier: 'weapon', mode: 'permanent-base', duration: 'по описанию' },
+        { id: 'rune-blade', carrier: 'weapon', mode: 'permanent-base', duration: 'по описанию' }
+    ];
+
+    function faeCanBindPermanent(runeId, carrier, mode) {
+        return FAE_PERMANENT_RUNES.some(function (entry) {
+            if (entry.id !== runeId || entry.mode !== mode) return false;
+            if (entry.carrier === carrier) return true;
+            return entry.carrier === 'item-or-structure' && (carrier === 'item' || carrier === 'structure');
+        });
+    }
+
+    function faeGuardRune(people, total, branch) {
+        if (!isWholeNumber(total) || total < 2 || total > 12) throw new Error('Нужна сумма 2к6: ' + total);
+        var id;
+        if (people === 'dwarf') {
+            if (total <= 6) id = 'rune-traps';
+            else if (total === 7) {
+                if (!isWholeNumber(branch) || branch < 1 || branch > 6) throw new Error('Для суммы 7 нужна дополнительная к6');
+                id = branch <= 3 ? 'rune-traps' : 'rune-paralysis';
+            } else if (total === 8) id = 'rune-paralysis';
+            else if (total === 9) id = 'rune-tomorrow';
+            else if (total === 10) id = 'rune-might';
+            else id = 'rune-invulnerability';
+        } else if (people === 'troll') {
+            if (total <= 7) id = 'rune-traps';
+            else if (total === 8 || total === 11) id = 'rune-glamour';
+            else if (total === 9) id = 'rune-might';
+            else id = 'rune-mirage';
+        } else {
+            throw new Error('Охранные Руны заданы только для дварфов и троллей: ' + people);
+        }
+        return { id: id, rune: id, name: FAE_BY_ID[id].name, source: 'Пещерные комплексы фэйри. Охранные Руны' };
+    }
+
+    var FAE_CRAFT = {
+        permanentRitualDays: 7,
+        ritualApplicationsPerDay: 2,
+        completion: { spellcaster: 'extra-application-on-eighth-day', fae: 'second-application-on-seventh-day' },
+        pnCost: { ordinary: 2, foreign: 4 },
+        annualLimitDays: 365,
+        baseRuneCost: 4,
+        baseRuneDays: 7,
+        structureResidenceDays: 28,
+        structureCleansingDays: 14,
+        structureCleansingTensionPerDay: 13,
+        source: 'Начертательная магия и постоянное зачарование'
+    };
+
+    var FAE_LEARNING = {
+        fae: {
+            initialMonths: 6,
+            daysPerMonth: 20,
+            furtherWeeksPerFormula: 2,
+            paths: [
+                { id: 'first-song-three-runes', songs: 1, runes: 3, peoples: ['dwarf'] },
+                { id: 'four-songs-passage', songs: 4, runes: 1, peoples: ['fairy'] }
+            ]
+        },
+        human: {
+            monthsPerFormula: 1,
+            access: {
+                ordinary: { songs: 3, runes: 4 },
+                faeRaised: { songs: 10, runes: 5 },
+                druid: { songs: 6, runes: 'all' }
+            }
+        },
+        improvement: { months: 6, daysPerMonth: 10, oneFormula: true, parameterMultiplier: 4 / 3, except: ['rune-traps'] },
+        source: 'Песни и руны фэйри. Обучение'
+    };
+
+    var FAE_LIGHT_IRON = {
+        goblin: { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'double-wounds', normalShadow: 'does-not-protect', darkRoom: 'no-restriction', underground: 'no-restriction' },
+        dwarf: { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'immune', normalShadow: 'does-not-protect', darkRoom: 'no-restriction', underground: 'no-restriction' },
+        troll: { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'double-wounds', normalShadow: 'does-not-protect', darkRoom: 'no-restriction', underground: 'no-restriction' },
+        elf: { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'double-wounds', normalShadow: 'does-not-protect', darkRoom: 'no-restriction', underground: 'no-restriction' },
+        fairy: { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'double-wounds', normalShadow: 'does-not-protect', darkRoom: 'no-restriction', underground: 'no-restriction' },
+        bugbear: { daylightPenalty: false, iron: 'double-wounds', searingLightSaveModifier: -1, lightSpell: 'as-normal-daylight', artificialLight: 'none' },
+        'dark-elf': { daylight: 'petrified-no-save', lightSpell: 'petrified-no-save', searingLight: 'petrified-no-save', artificialLight: 'none', iron: 'double-wounds', darkvision: true },
+        'elf-horse': { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'double-wounds' },
+        'troll-horse': { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'double-wounds' },
+        'human-fae': { daylightPenalty: false, iron: 'none', note: 'Человек, освоивший искусство фэйри, не приобретает природных уязвимостей; особые условия каждой формулы сохраняются' }
+    };
+
+    function faeLightIron(people) {
+        var entry = FAE_LIGHT_IRON[people];
+        if (!entry) throw new Error('Нет правил света и железа для: ' + people);
+        return Object.assign({ people: people }, entry);
+    }
+
+    function faeResolveLightAndFae() {
+        return {
+            lightSpell: 'active',
+            faeFormula: 'active',
+            bothTakeEffect: true,
+            note: 'При одновременном завершении Чар Света и Песни или Руны оба воздействия вступают в силу'
+        };
+    }
+
+    var FAE_RELATIONS = {
+        'elf-troll': { attitude: 'war', action: 'attack-on-sight', capturesNobles: '1-10 months of torture before death', randomOverride: false },
+        'elf-fairy': { attitude: 'ally', action: 'never-attack', randomOverride: false },
+        'dwarf-goblin': { attitude: 'hostile', action: 'attack', note: 'нападают на гоблинов и всякого, кто этому препятствует', randomOverride: false },
+        'dwarf-troll': { attitude: 'no-dealings', action: 'avoid', randomOverride: false },
+        'fairy-troll': { attitude: 'hostile', action: 'attack', randomOverride: false },
+        'goblin-troll': { attitude: 'dominant', action: 'tolerate-while-they-acknowledge-supremacy', randomOverride: false },
+        'elf-elf': { attitude: 'kin', action: 'never-attack', magicAgainstKin: false, randomOverride: false },
+        'fairy-fairy': { attitude: 'kin', action: 'never-attack-with-magic', magicAgainstKin: false, randomOverride: false }
+    };
+
+    function faeRelationKey(a, b) {
+        return [a, b].sort().join('-');
+    }
+
+    function faeBetween(a, b) {
+        var rule = FAE_RELATIONS[faeRelationKey(a, b)];
+        if (!rule) return { attitude: 'none', action: 'no-special-rule', randomOverride: false };
+        return Object.assign({ a: a, b: b }, rule);
+    }
+
+    var FAE_TREASURE = {
+        goblin: {
+            normal: { coins: [{ metal: 'bronze', dice: 'd6', min: 1, max: 6 }] },
+            armored: { coins: [{ metal: 'bronze', min: 10, max: 100 }] },
+            king: { coins: [{ metal: 'gold', min: 10, max: 100 }], jewelry: { dice: 'd3', min: 1, max: 3 } },
+            lairMultiplier: 2,
+            scope: 'individual'
+        },
+        dwarf: {
+            castes: {
+                dwarf: { outside: { coins: [{ metal: 'bronze', dice: 'd6', min: 1, max: 6 }] }, lair: { coins: [{ metal: 'silver', min: 2, max: 20 }], gems: { count: { dice: 'd6', min: 1, max: 6 } } } },
+                'dwarf-rune-master': { outside: { coins: [{ metal: 'silver', dice: 'd3', min: 1, max: 3 }] }, lair: { coins: [{ metal: 'silver', min: 1, max: 100 }], jewelry: { dice: 'd3', min: 1, max: 3 } } },
+                'dwarf-rune-lord': { outside: { coins: [{ metal: 'silver', min: 1, max: 10 }] }, lair: { coins: [{ metal: 'silver', min: 20, max: 200 }], jewelry: { dice: 'd6', min: 1, max: 6, valueMultiplier: 2 }, things: { count: 1 }, magic: { count: 1 } } },
+                'dwarf-king': { outside: { coins: [{ metal: 'silver', min: 10, max: 100 }] }, lair: { coins: [{ metal: 'gold', min: 10, max: 1000 }], gems: { min: 1, max: 10, valueMultiplier: 10 }, jewelry: { min: 2, max: 20, valueMultiplier: 5 }, things: { min: 2, max: 20 }, magic: { dice: 'd6', min: 1, max: 6 } } }
+            },
+            valueMultipliersApplyTo: 'items',
+            note: 'Множители применяются к стоимости предметов, а не к монетам'
+        },
+        troll: {
+            rank: { on2d6: { min: 11, max: 12 }, coins: [{ metal: 'bronze', min: 1, max: 10 }] },
+            ogre: { on2d6: { min: 11, max: 12 }, coins: [{ metal: 'bronze', min: 1, max: 10 }] },
+            trau: { on2d6: { min: 11, max: 12 }, gems: { dice: 'd3', min: 1, max: 3 } },
+            lord: {
+                outside: { coins: [{ metal: 'silver', min: 1, max: 100 }], gems: { dice: 'd6', min: 1, max: 6 }, jewelry: { dice: 'd3', min: 1, max: 3 } },
+                lairExtra: { coins: [{ metal: 'silver', min: 400, max: 1000 }], gems: { min: 1, max: 4 }, things: { dice: 'd3', min: 1, max: 3 } }
+            },
+            king: {
+                outside: { coins: [{ metal: 'silver', min: 1000, max: 1500 }], gems: { dice: 'd6', min: 1, max: 6 }, jewelry: { count: 1, valueMultiplier: 2 } },
+                lairExtra: { coins: [{ metal: 'silver', min: 500, max: 5000 }], gems: { min: 2, max: 20 }, jewelry: { count: 1, valueMultiplier: 4 } }
+            },
+            hoard: { coins: [{ metal: 'gold', min: 100, max: 600 }], gems: { min: 1, max: 100 }, things: { min: 1, max: 10 } },
+            hoardGuard: { withKing: 'king', withoutKing: 'lords' },
+            prisoners: { lordRooms: { on2d6: [1, 2], countDice: 'd3' }, kingRooms: { dice: 'd6' } },
+            ownership: { lordSilver: 'lord', kingSilver: 'king', jewelry: 'owner' },
+            carriers: { lordSilver: 'rank-troll', kingSilver: 'trau-or-ogre' },
+            carrierChoice: 'referee',
+            scope: 'individual-and-hoard'
+        },
+        elf: {
+            equipment: {
+                prince: ['enchanted-sword', 'enchanted-armor'],
+                master: ['enchanted-sword', 'enchanted-armor', 'two-magic-items']
+            },
+            castleTreasure: 'appendix-iii',
+            note: 'Свойства зачарованного снаряжения и сокровища замка определяются по Приложению III'
+        },
+        fairy: {
+            rank: { upTo6: { silver: 1, gems: 0 }, above6: { silver: 'rank', gems: 1 } },
+            gemValueModifier: -2,
+            gemValueMinimum: 1,
+            castleTreasuryMultiplier: 2,
+            note: 'Для казны замка в Иномирье — вдвое больше бросков, чем для эльфийского замка того же размера'
+        },
+        'dark-elf': { status: 'referee', note: 'Статья не задаёт таблицу сокровищ свартальвов' }
+    };
+
+    var FAE_EQUIPMENT = {
+        goblin: { rank: 'без доспехов вне логова; пятая часть логова в кожаных доспехах' },
+        dwarf: { rank: 'металлическое оружие и доспехи', 'dwarf-rune-master': 'зачарованный доспех', 'dwarf-rune-lord': 'зачарованные доспех и оружие', 'dwarf-king': 'зачарованные доспех и оружие' },
+        troll: { rank: 'дубина или каменный топор, без доспеха', 'troll-lord': 'оружие и доспех из цветного металла', 'troll-king': 'зачарованные оружие и доспех' },
+        elf: { rank: 'лук и меч', 'elf-prince': 'зачарованный меч и доспех эльфийской работы', 'elf-master': 'зачарованный меч и доспех, ещё два магических предмета' },
+        fairy: { rank: 'маленький лук' },
+        'dark-elf': { lair: 'десятая часть в кольчугах, остальные в кожаных доспехах', outside: 'снаряжение определяет Рефери' },
+        ogre: { rank: 'брёвна, ветви и камни; изготовленного оружия нет' },
+        trau: { rank: 'шкуры, в лучшем случае дубина' }
+    };
+
+    function faeTrollMounts(opts) {
+        opts = opts || {};
+        if (!opts.horsesIntroduced) {
+            return { status: 'none', riders: [], count: 0, reason: 'referee-not-introduced', note: 'Кони троллей вводятся на усмотрение Рефери' };
+        }
+        var riders = [];
+        if (opts.king) riders.push({ role: 'king', silver: null, creatureId: 'troll-horse', note: 'Король может ездить без порога серебра' });
+        (opts.lords || []).forEach(function (lord, index) {
+            if (lord && lord.silver > 500) {
+                riders.push({ role: 'lord', lord: index + 1, silver: lord.silver, creatureId: 'troll-horse', note: 'Владыка с более чем 500 серебряными' });
+            }
+        });
+        return { status: riders.length ? 'mounted' : 'eligible-none', riders: riders, count: riders.length, outsideOnly: true, source: 'Конь троллей' };
+    }
+
+    // <<< II.4B MAGIC DATA <<<
+
+    // >>> II.4B PARTY MODEL >>>
+    // Один список частей хранит численность. Производные виды (рядовые,
+    // предводители, маги, союзники, подчинённые, кони) не дублируют счётчики.
+
+    function faeWhole(value, label) {
+        if (!isWholeNumber(value) || value < 0) throw new Error((label || 'Численность') + ' должна быть неотрицательным целым: ' + value);
+        return value;
+    }
+
+    function faePart(key, category, label, count, extra) {
+        extra = extra || {};
+        faeWhole(count, label);
+        var part = {
+            key: key,
+            category: category,
+            label: label,
+            count: count,
+            includedInTotal: extra.includedInTotal === undefined ? true : extra.includedInTotal,
+            creatureId: extra.creatureId || null,
+            note: extra.note || null
+        };
+        if (extra.creatureId && BESTIARY_BY_ID[extra.creatureId]) part.stats = BESTIARY_BY_ID[extra.creatureId].stats;
+        if (extra.magic) part.magic = extra.magic;
+        if (extra.equipment) part.equipment = extra.equipment;
+        if (extra.armor) part.armor = extra.armor;
+        if (extra.pn !== undefined) part.pn = extra.pn;
+        if (extra.spells) part.spells = extra.spells;
+        if (extra.rank !== undefined) part.rank = extra.rank;
+        return part;
+    }
+
+    function faeCounts(parts) {
+        var total = 0;
+        var combatants = 0;
+        var rankAndFile = 0;
+        parts.forEach(function (part) {
+            if (part.category === 'mounts' || part.category === 'separate' || part.includedInTotal === false) return;
+            total += part.count;
+            if (part.combatant !== false) combatants += part.count;
+            if (part.category === 'rankAndFile') rankAndFile += part.count;
+        });
+        return { total: total, combatants: combatants, rankAndFile: rankAndFile };
+    }
+
+    function faePartView(part) {
+        var out = {
+            key: part.key,
+            label: part.label,
+            count: part.count,
+            category: part.category,
+            creatureId: part.creatureId,
+            includedInTotal: part.includedInTotal
+        };
+        if (part.magic) {
+            out.caste = part.magic.caste || null;
+            out.pn = part.magic.pn === undefined ? null : part.magic.pn;
+            out.magicStatus = part.magic.status || 'resolved';
+            out.repertoire = part.magic.repertoire || null;
+        }
+        if (part.equipment) out.equipment = part.equipment;
+        if (part.armor) out.armor = part.armor;
+        if (part.rank !== undefined) out.rank = part.rank;
+        if (part.pn !== undefined) out.pn = part.pn;
+        if (part.spells) out.spells = part.spells;
+        if (part.note) out.note = part.note;
+        if (part.stats) out.stats = part.stats;
+        return out;
+    }
+
+    function faePartyView(parts, extra) {
+        extra = extra || {};
+        var counts = faeCounts(parts);
+        var view = {
+            total: counts.total,
+            combatants: counts.combatants,
+            rankAndFile: counts.rankAndFile,
+            parts: parts,
+            leaders: parts.filter(function (p) { return p.category === 'leaders'; }).map(faePartView),
+            magi: parts.filter(function (p) { return p.magic && p.magic.countAsMage !== false; }).map(faePartView),
+            allies: parts.filter(function (p) { return p.category === 'allies'; }).map(faePartView),
+            subordinates: parts.filter(function (p) { return p.category === 'subordinates'; }).map(faePartView),
+            mounts: parts.filter(function (p) { return p.category === 'mounts'; }).map(faePartView),
+            separate: parts.filter(function (p) { return p.category === 'separate'; }).map(faePartView),
+            magicCandidates: parts.filter(function (p) { return p.magic && p.magic.countAsMage === false; }).map(faePartView)
+        };
+        if (extra.source) view.source = extra.source;
+        if (extra.kind) view.kind = extra.kind;
+        if (extra.people) view.people = extra.people;
+        if (extra.issue) view.issues = extra.issue.slice();
+        if (!extra.skipEngaged) {
+            view.engaged = extra.engagedParts
+                ? faePartyView(extra.engagedParts, { skipEngaged: true })
+                : { total: view.total, combatants: view.combatants, rankAndFile: view.rankAndFile };
+            if (extra.remainderParts) view.remainder = faePartyView(extra.remainderParts, { skipEngaged: true });
+        }
+        return view;
+    }
+
+    function faeApplyLocalForces(parts, localForces) {
+        if (localForces === undefined || localForces === null) {
+            return { parts: parts, localRemainder: null, issues: [] };
+        }
+        faeWhole(localForces, 'Местные силы');
+        var total = faeCounts(parts).total;
+        if (total <= localForces) {
+            return { parts: parts, localRemainder: localForces - total, issues: [] };
+        }
+        var protectedCount = parts.filter(function (p) {
+            if (p.category === 'mounts' || p.category === 'separate' || p.includedInTotal === false) return false;
+            return p.category === 'leaders' || p.magic;
+        }).reduce(function (s, p) { return s + p.count; }, 0);
+        if (protectedCount > localForces) {
+            return {
+                status: 'invalid',
+                code: 'local-forces-below-command',
+                issues: [{ code: 'local-forces-below-command', message: 'Местных сил меньше, чем предводителей и магов; требуется решение Рефери', available: localForces, required: protectedCount }]
+            };
+        }
+        var excess = total - localForces;
+        var removable = parts.filter(function (p) {
+            return p.category === 'rankAndFile' || p.category === 'subordinates' || p.category === 'allies';
+        });
+        // Сначала снимаем рядовых, затем подчинённых и союзников. Внутри
+        // рядовых идём с конца, чтобы сохранить более защищённые группы.
+        var order = removable.filter(function (p) { return p.category === 'rankAndFile'; }).reverse()
+            .concat(removable.filter(function (p) { return p.category === 'subordinates'; }))
+            .concat(removable.filter(function (p) { return p.category === 'allies'; }));
+        var removed = 0;
+        var next = parts.map(function (p) { return Object.assign({}, p); });
+        order.forEach(function (part) {
+            if (excess <= 0) return;
+            var target = next.filter(function (p) { return p.key === part.key; })[0];
+            var take = Math.min(target.count, excess);
+            target.count -= take;
+            excess -= take;
+            removed += take;
+        });
+        return {
+            parts: next,
+            localRemainder: 0,
+            issues: removed ? [{ code: 'local-forces-capped', message: 'Численность ограничена известными местными силами', removed: removed, available: localForces }] : []
+        };
+    }
+
+    function faeDateDecision(id, label, min, max, note) {
+        return { id: id, label: label, min: min, max: max, note: note || null };
+    }
+
+    function faeReadDecisions(decisions, specs) {
+        var values = {};
+        var missing = [];
+        var errors = [];
+        specs.forEach(function (spec) {
+            if (!decisions || decisions[spec.id] === undefined) {
+                missing.push(spec);
+                return;
+            }
+            var value = decisions[spec.id];
+            if (!isWholeNumber(value) || value < spec.min || value > spec.max) {
+                errors.push({ code: 'decision-out-of-range', id: spec.id, message: spec.label + ': нужно целое ' + spec.min + '–' + spec.max, value: value });
+            } else {
+                values[spec.id] = value;
+            }
+        });
+        return { values: values, missing: missing, errors: errors };
+    }
+
+    function faeOptionalDecision(decisions, id, min, max) {
+        if (!decisions || decisions[id] === undefined) return undefined;
+        var value = decisions[id];
+        if (!isWholeNumber(value) || value < min || value > max) return { __error: { code: 'decision-out-of-range', id: id, message: 'Решение ' + id + ': нужно целое ' + min + '–' + max, value: value } };
+        return value;
+    }
+
+    function faePending(state, missing) {
+        return {
+            status: 'needs-decision',
+            people: state.people,
+            kind: state.kind,
+            source: state.source,
+            rolled: state.rolled,
+            rolls: state.rolls,
+            decisions: state.decisions,
+            missing: missing,
+            issues: state.issues || []
+        };
+    }
+
+    function faeInvalid(state, code, issues) {
+        return {
+            status: 'invalid',
+            code: code,
+            people: state.people,
+            kind: state.kind,
+            source: state.source,
+            rolled: state.rolled,
+            rolls: state.rolls,
+            issues: issues
+        };
+    }
+
+    function faeFinish(state, parts, extra) {
+        extra = extra || {};
+        var local = faeApplyLocalForces(parts, state.options.localForces);
+        if (local.status === 'invalid') return faeInvalid(state, local.code, local.issues);
+        var view = faePartyView(local.parts, {
+            source: state.source,
+            kind: state.kind,
+            people: state.people,
+            issue: (state.issues || []).concat(local.issues),
+            engagedParts: extra.engagedParts,
+            remainderParts: extra.remainderParts
+        });
+        view.status = 'ready';
+        view.rolled = state.rolled;
+        view.rolls = state.rolls;
+        view.decisions = state.decisions;
+        if (extra.extra) Object.keys(extra.extra).forEach(function (k) { view[k] = extra.extra[k]; });
+        view.localRemainder = local.localRemainder;
+        if (local.localRemainder === null && state.options.localForces !== undefined) view.localRemainder = null;
+        return view;
+    }
+
+    function faeMagicForCaste(caste) {
+        var entry = FAE_CASTES[caste];
+        if (!entry) return null;
+        var repertoire = faeRepertoire(entry.people, caste);
+        return { caste: caste, pn: entry.pn, status: repertoire.status, repertoire: repertoire };
+    }
+
+    // ---------- goblins ----------
+
+    function faeGoblinAttack(total, opponents) {
+        faeWhole(total, 'Численность гоблинов');
+        if (opponents === undefined || opponents === null) {
+            return { status: 'needs-context', note: 'Для правила 3:2 нужна численность противника', total: total };
+        }
+        faeWhole(opponents, 'Численность противника');
+        if (opponents === 0) return { status: 'resolved', attacks: true, total: total, opponents: 0, note: 'Противников нет' };
+        var attacks = total * 2 >= opponents * 3;
+        return {
+            status: 'resolved',
+            attacks: attacks,
+            total: total,
+            opponents: opponents,
+            threshold: opponents * 3 / 2,
+            note: attacks ? 'Гоблины превосходят не менее чем три к двум' : 'Гоблины уступают правилу три к двум'
+        };
+    }
+
+    function faeGoblinStart(opts, rng) {
+        opts = opts || {};
+        var location = opts.location || 'outside';
+        if (location !== 'outside' && location !== 'lair') throw new Error('Неизвестное место встречи гоблинов: ' + location);
+        var rolled = {};
+        var issues = [];
+        var kind = location;
+        if (location === 'outside') {
+            rolled.total = opts.total === undefined ? rng.d6n(5, '5к6 гоблинов вне логова').reduce(function (s, x) { return s + x; }, 0) : faeWhole(opts.total, 'Численность гоблинов');
+            if (opts.bugbears !== undefined) {
+                rolled.bugbears = faeWhole(opts.bugbears, 'Багбиры');
+            } else if (opts.bugbearCheck === 'success' || opts.bugbearCheck === true) {
+                rolled.bugbears = Math.floor(rolled.total / 10);
+            } else if (opts.bugbearCheck === 'fail' || opts.bugbearCheck === false) {
+                rolled.bugbears = 0;
+            } else {
+                var check = rng.d2d6('2к6 проверки багбиров');
+                rolled.bugbearCheck = check;
+                rolled.bugbears = check >= 8 ? Math.floor(rolled.total / 10) : 0;
+            }
+            if (rolled.bugbears > rolled.total) issues.push({ code: 'bugbears-exceed-total', message: 'Багбиров больше, чем гоблинов' });
+        } else {
+            rolled.population = opts.population === undefined ? rng.d6('к6×30 гоблинов в логове') * 30 : faeWhole(opts.population, 'Население логова');
+            rolled.bugbears = opts.bugbears === undefined ? Math.max(15, Math.floor(rolled.population / 10)) : faeWhole(opts.bugbears, 'Багбиры');
+            issues.push({ code: 'goblin-king-accounting', message: 'Король учитывается отдельно до авторского уточнения', status: 'open' });
+        }
+        return {
+            status: issues.some(function (i) { return i.code === 'bugbears-exceed-total'; }) ? 'invalid' : 'ready',
+            people: 'goblin',
+            kind: kind,
+            source: 'Приложение I. Гоблин' + (location === 'lair' ? '. Логово' : '. Встреча'),
+            options: opts,
+            rolled: rolled,
+            decisions: [],
+            issues: issues,
+            rolls: []
+        };
+    }
+
+    function faeGoblinBuild(state) {
+        var rolled = state.rolled;
+        var parts = [];
+        var treasure = {
+            personal: FAE_TREASURE.goblin,
+            lairMultiplier: state.kind === 'lair' ? FAE_TREASURE.goblin.lairMultiplier : 1
+        };
+        if (state.kind === 'outside') {
+            var bugbears = rolled.bugbears;
+            if (bugbears > rolled.total) return faeInvalid(state, 'bugbears-exceed-total', state.issues);
+            parts.push(faePart('unarmored', 'rankAndFile', 'Гоблины без доспехов', rolled.total - bugbears, { creatureId: 'goblin', armor: 'none' }));
+            parts.push(faePart('bugbears', 'subordinates', 'Багбиры', bugbears, { creatureId: 'bugbear', note: 'Заменяют гоблинов без доспехов' }));
+        } else {
+            var armored = Math.floor(rolled.population / 5);
+            parts.push(faePart('unarmored', 'rankAndFile', 'Гоблины без доспехов', rolled.population - armored, { creatureId: 'goblin', armor: 'none' }));
+            parts.push(faePart('armored', 'rankAndFile', 'Гоблины в кожаных доспехах', armored, { creatureId: 'goblin', armor: 'leather' }));
+            parts.push(faePart('bugbears', 'subordinates', 'Багбиры', rolled.bugbears, { creatureId: 'bugbear', note: 'Дополнительно в логове, не менее 15' }));
+            parts.push(faePart('king', 'separate', 'Гоблинский король', 1, {
+                creatureId: 'goblin',
+                includedInTotal: false,
+                magic: { art: 'human-common', caste: 'goblin-king', pn: 12, status: 'resolved', repertoire: faeGoblinKingMagic(), faeSongs: [], faeRunes: [], countAsMage: false },
+                note: 'Учёт короля отдельно до авторского уточнения'
+            }));
+        }
+        var view = faeFinish(state, parts, { extra: { treasure: treasure } });
+        if (view.status === 'ready') {
+            view.attack = faeGoblinAttack(faeCounts(parts).total, state.options.opponents);
+            view.king = state.kind === 'lair' ? view.separate[0] : null;
+        }
+        return view;
+    }
+
+    // ---------- dwarves ----------
+
+    var DWARF_KINDS = {
+        2: 'hunt', 3: 'hunt', 4: 'hunt',
+        5: 'noble-hunt', 6: 'noble-hunt',
+        7: 'watch',
+        8: 'guard', 9: 'guard',
+        10: 'army', 11: 'army',
+        12: 'great-army'
+    };
+
+    function faeDwarfKindFromSum(sumValue) {
+        if (!isWholeNumber(sumValue) || sumValue < 2 || sumValue > 12) throw new Error('Сумма 2к6 вне диапазона: ' + sumValue);
+        return DWARF_KINDS[sumValue];
+    }
+
+    function faeDwarfStart(opts, rng) {
+        opts = opts || {};
+        var kind = opts.kind;
+        var rolled = {};
+        if (!kind) {
+            var sumValue = opts.sum;
+            if (sumValue === undefined) sumValue = rng.d2d6('2к6 состава дварфов');
+            rolled.sum = sumValue;
+            kind = faeDwarfKindFromSum(sumValue);
+        }
+        var decisions = [];
+        var masters = 0;
+        var lords = 0;
+        var king = 0;
+        if (kind === 'hunt') {
+            rolled.rankAndFile = opts.rankAndFile === undefined ? rng.d6('к6 дварфов на охоте') : faeWhole(opts.rankAndFile, 'Дварфы');
+        } else if (kind === 'noble-hunt') {
+            rolled.rankAndFile = opts.rankAndFile;
+            if (rolled.rankAndFile === undefined) decisions.push(faeDateDecision('rankAndFile', 'Численность знатной охоты', 1, 10));
+            masters = 1;
+        } else if (kind === 'watch') {
+            rolled.rankAndFile = opts.rankAndFile;
+            if (rolled.rankAndFile === undefined) decisions.push(faeDateDecision('rankAndFile', 'Численность дозора', 10, 20));
+            masters = 1;
+        } else if (kind === 'guard') {
+            masters = opts.masters === undefined ? rng.d6('к6 мастеров рун стражи') : faeWhole(opts.masters, 'Мастера рун');
+            rolled.rankAndFile = masters * 5;
+        } else if (kind === 'army') {
+            lords = opts.lords === undefined ? rng.d3('к3 владык рун') : faeWhole(opts.lords, 'Владыки рун');
+            rolled.rankAndFile = opts.rankAndFile === undefined ? lords * 200 : faeWhole(opts.rankAndFile, 'Дварфы');
+            masters = opts.masters === undefined ? lords : faeWhole(opts.masters, 'Мастера рун');
+        } else if (kind === 'great-army') {
+            lords = opts.lords === undefined ? rng.d6('к6 владык рун великого войска') : faeWhole(opts.lords, 'Владыки рун');
+            rolled.rankAndFile = opts.rankAndFile === undefined ? lords * 200 : faeWhole(opts.rankAndFile, 'Дварфы');
+            masters = opts.masters === undefined ? lords : faeWhole(opts.masters, 'Мастера рун');
+            king = opts.king === false ? 0 : 1;
+        } else {
+            throw new Error('Неизвестный отряд дварфов: ' + kind);
+        }
+        return {
+            status: decisions.length ? 'needs-decision' : 'ready',
+            people: 'dwarf',
+            kind: kind,
+            source: 'Приложение I. Дварф. ' + kind,
+            options: opts,
+            rolled: Object.assign(rolled, { masters: masters, lords: lords, king: king }),
+            decisions: decisions,
+            issues: [],
+            rolls: []
+        };
+    }
+
+    function faeDwarfParts(state, values) {
+        var rolled = state.rolled;
+        var rank = values.rankAndFile === undefined ? rolled.rankAndFile : values.rankAndFile;
+        var masters = rolled.masters || 0;
+        var lords = rolled.lords || 0;
+        var king = rolled.king || 0;
+        var parts = [];
+        parts.push(faePart('dwarves', 'rankAndFile', 'Дварфы', rank, { creatureId: 'dwarf', equipment: FAE_EQUIPMENT.dwarf.rank }));
+        if (masters) parts.push(faePart('rune-masters', 'magi', 'Мастера рун', masters, {
+            creatureId: 'dwarf',
+            equipment: FAE_EQUIPMENT.dwarf['dwarf-rune-master'],
+            magic: faeMagicForCaste('dwarf-rune-master')
+        }));
+        if (lords) parts.push(faePart('rune-lords', 'leaders', 'Владыки рун', lords, {
+            creatureId: 'dwarf',
+            equipment: FAE_EQUIPMENT.dwarf['dwarf-rune-lord'],
+            magic: faeMagicForCaste('dwarf-rune-lord')
+        }));
+        if (king) parts.push(faePart('king', 'leaders', 'Король дварфов', king, {
+            creatureId: 'dwarf',
+            equipment: FAE_EQUIPMENT.dwarf['dwarf-king'],
+            magic: faeMagicForCaste('dwarf-king')
+        }));
+        return parts;
+    }
+
+    function faeDwarfBuild(state, decisions) {
+        var read = faeReadDecisions(decisions, state.decisions);
+        if (read.missing.length) return faePending(state, read.missing);
+        if (read.errors.length) return faeInvalid(state, 'decision-out-of-range', read.errors);
+        if (read.values.rankAndFile !== undefined) state.rolled.rankAndFile = read.values.rankAndFile;
+        var parts = faeDwarfParts(state, read.values);
+        var view = faeFinish(state, parts, {
+            extra: {
+                equipment: FAE_EQUIPMENT.dwarf,
+                treasure: FAE_TREASURE.dwarf
+            }
+        });
+        if (view.status === 'ready') {
+            view.reinforcement = state.kind === 'watch'
+                ? { status: 'not-created', note: 'Подкрепление дозора создаётся отдельной процедурой только по вызову' }
+                : { status: 'not-applicable', note: 'Подкрепление предусмотрено только для дозора' };
+        }
+        return view;
+    }
+
+    function faeDwarfReinforcement(opts, rng) {
+        opts = opts || {};
+        if (!opts.called) return { status: 'none', reason: 'not-called', note: 'Вызова подкрепления не было' };
+        if (opts.known) return opts.known;
+        var roll = rng.d6('к6 вида подкрепления дварфов');
+        var kind = roll <= 5 ? 'army' : 'great-army';
+        var state = faeDwarfStart({ kind: kind }, rng);
+        var party = faeDwarfBuild(state, {});
+        return { status: 'reinforcement', kind: kind, roll: roll, party: party };
+    }
+
+    function faeDwarfTribe(opts, rng) {
+        opts = opts || {};
+        var guardParties = opts.guardParties === undefined ? rng.d6('к6 отрядов стражи племени') : faeWhole(opts.guardParties, 'Отряды стражи');
+        var rank = 0;
+        var masters = 0;
+        var guardDetails = [];
+        for (var i = 0; i < guardParties; i++) {
+            var guard = faeDwarfBuild(faeDwarfStart({ kind: 'guard' }, rng), {});
+            guardDetails.push(guard);
+            rank += guard.rankAndFile;
+            masters += guard.magi.filter(function (m) { return m.caste === 'dwarf-rune-master'; }).reduce(function (s, m) { return s + m.count; }, 0);
+        }
+        var great = faeDwarfBuild(faeDwarfStart({ kind: 'great-army' }, rng), {});
+        rank += great.rankAndFile;
+        masters += great.magi.filter(function (m) { return m.caste === 'dwarf-rune-master'; }).reduce(function (s, m) { return s + m.count; }, 0);
+        var lords = great.magi.filter(function (m) { return m.caste === 'dwarf-rune-lord'; }).reduce(function (s, m) { return s + m.count; }, 0);
+        var king = great.magi.filter(function (m) { return m.caste === 'dwarf-king'; }).reduce(function (s, m) { return s + m.count; }, 0);
+        var parts = [
+            faePart('dwarves', 'rankAndFile', 'Дварфы племени', rank, { creatureId: 'dwarf' })
+        ];
+        if (masters) parts.push(faePart('rune-masters', 'magi', 'Мастера рун', masters, { creatureId: 'dwarf', magic: faeMagicForCaste('dwarf-rune-master') }));
+        if (lords) parts.push(faePart('rune-lords', 'leaders', 'Владыки рун', lords, { creatureId: 'dwarf', magic: faeMagicForCaste('dwarf-rune-lord') }));
+        if (king) parts.push(faePart('king', 'leaders', 'Король дварфов', king, { creatureId: 'dwarf', magic: faeMagicForCaste('dwarf-king') }));
+        var state = {
+            people: 'dwarf', kind: 'tribe', source: 'Приложение I. Дварф. Население племени',
+            options: opts, rolled: { guardParties: guardParties }, decisions: [], issues: [], rolls: []
+        };
+        var view = faeFinish(state, parts, { extra: { guardDetails: guardDetails, greatArmy: great } });
+        return view;
+    }
+
+    function faeDwarfSpecialMission(rng) {
+        var roll = rng.d6('к6 особого поручения знатной охоты');
+        return { roll: roll, specialMission: roll === 1, source: 'Приложение I. Дварф. Знатная охота' };
+    }
+
+    function faeDwarfGreatArmyEnemy(rng) {
+        var roll = rng.d6('к6 противника великого войска');
+        var enemy = roll === 1 ? 'humans' : (roll <= 4 ? 'goblins' : (roll === 5 ? 'elves' : 'trolls'));
+        return { roll: roll, enemy: enemy, source: 'Приложение I. Дварф. Великое войско' };
+    }
+
+    function faeDwarfHumanAffiliation(rng) {
+        var roll = rng.d6('к6 принадлежности человеческого войска');
+        return { roll: roll, affiliation: roll <= 2 ? 'light' : (roll <= 4 ? 'neutral' : 'dark') };
+    }
+
+    // ---------- trolls ----------
+
+    var TROLL_OUTSIDE = {
+        2: 'hunt-one', 3: 'hunt-one', 4: 'hunt-one', 5: 'hunt-one', 6: 'hunt-one',
+        7: 'hunt-many', 8: 'hunt-many',
+        9: 'noble-hunt', 10: 'noble-hunt',
+        11: 'raids', 12: 'raids'
+    };
+
+    function faeTrollOutsideKind(sumValue, extra) {
+        if (!isWholeNumber(sumValue) || sumValue < 2 || sumValue > 12) throw new Error('Сумма 2к6 вне диапазона: ' + sumValue);
+        if (sumValue < 11) return { kind: TROLL_OUTSIDE[sumValue] };
+        if (!isWholeNumber(extra) || extra < 1 || extra > 6) throw new Error('Для 11–12 нужна дополнительная к6');
+        if (extra <= 3) return { kind: 'small-raid', extra: extra };
+        if (extra <= 5) return { kind: 'large-raid', extra: extra };
+        return { kind: 'royal-army', extra: extra };
+    }
+
+    function faeTrollTribeKind(sumValue, extra) {
+        if (sumValue >= 2 && sumValue <= 6) return { kind: 'small-raid' };
+        if (sumValue === 7) {
+            if (!isWholeNumber(extra) || extra < 1 || extra > 6) throw new Error('Для суммы 7 нужна дополнительная к6');
+            return { kind: extra <= 3 ? 'small-raid' : 'large-raid' };
+        }
+        if (sumValue >= 8 && sumValue <= 10) return { kind: 'large-raid' };
+        if (sumValue >= 11 && sumValue <= 12) return { kind: 'royal-army' };
+        throw new Error('Сумма 2к6 вне диапазона: ' + sumValue);
+    }
+
+    function faeTrollAlliedCheck(opts, rng) {
+        if (opts.alliedSpellcaster !== undefined) return { present: Boolean(opts.alliedSpellcaster), source: 'known', roll: null };
+        var roll = rng.d6('к6 союзного Заклинателя Тьмы');
+        return { present: roll <= 2, source: 'roll', roll: roll };
+    }
+
+    function faeTrollStart(opts, rng) {
+        opts = opts || {};
+        var location = opts.location || 'outside';
+        if (location !== 'outside' && location !== 'lair') throw new Error('Неизвестное место встречи троллей: ' + location);
+        var rolled = {};
+        var decisions = [];
+        var kind;
+        if (location === 'lair' && opts.largeLair) {
+            kind = 'large-raid';
+            rolled.largeLair = true;
+            rolled.rankAndFile = opts.rankAndFile === undefined ? 200 : faeWhole(opts.rankAndFile, 'Рядовые тролли');
+            rolled.lords = opts.lords === undefined ? 10 : faeWhole(opts.lords, 'Владыки');
+            if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+            rolled.lairTrau = 2;
+            rolled.king = opts.king ? 1 : 0;
+        } else if (location === 'lair' && opts.kind) {
+            kind = opts.kind;
+            if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+            rolled.lairTrau = 2;
+        } else if (location === 'lair') {
+            var tribeSum = opts.tribeSum === undefined ? rng.d2d6('2к6 численности племени троллей') : opts.tribeSum;
+            rolled.tribeSum = tribeSum;
+            var extra = null;
+            if (tribeSum === 7) extra = opts.tribeExtra === undefined ? rng.d6('к6 численности племени при сумме 7') : opts.tribeExtra;
+            rolled.tribeExtra = extra;
+            kind = faeTrollTribeKind(tribeSum, extra).kind;
+            if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+            rolled.lairTrau = 2;
+        } else {
+            var sumValue = opts.sum;
+            if (opts.kind) {
+                kind = opts.kind;
+            } else {
+                if (sumValue === undefined) sumValue = rng.d2d6('2к6 состава троллей');
+                rolled.sum = sumValue;
+                var extraRoll = null;
+                if (sumValue >= 11) extraRoll = opts.extra === undefined ? rng.d6('к6 вида набега') : opts.extra;
+                rolled.extra = extraRoll;
+                kind = faeTrollOutsideKind(sumValue, extraRoll).kind;
+            }
+        }
+        if (['hunt-one', 'hunt-many', 'noble-hunt', 'small-raid', 'large-raid', 'royal-army'].indexOf(kind) < 0) throw new Error('Неизвестный отряд троллей: ' + kind);
+        var raidOrMore = ['small-raid', 'large-raid', 'royal-army'].indexOf(kind) >= 0;
+        if (rolled.largeLair) {
+            return {
+                status: 'ready',
+                people: 'troll',
+                kind: kind,
+                source: 'Приложение I. Тролль. Крупное логово',
+                options: Object.assign({}, opts, { location: location }),
+                rolled: rolled,
+                decisions: [],
+                issues: [],
+                rolls: [],
+                allied: faeTrollAlliedCheck(opts, rng)
+            };
+        }
+        if (kind === 'hunt-one') {
+            rolled.rankAndFile = opts.rankAndFile === undefined ? (function () {
+                var face = rng.d6('к6 числа троллей на охоте');
+                return face <= 3 ? 1 : (face <= 5 ? 2 : 3);
+            })() : faeWhole(opts.rankAndFile, 'Тролли');
+        } else if (kind === 'hunt-many') {
+            rolled.rankAndFile = opts.rankAndFile;
+            if (rolled.rankAndFile === undefined) decisions.push(faeDateDecision('rankAndFile', 'Численность охоты', 1, 10));
+        } else if (kind === 'noble-hunt') {
+            rolled.rankAndFile = opts.rankAndFile;
+            if (rolled.rankAndFile === undefined) decisions.push(faeDateDecision('rankAndFile', 'Численность знатной охоты', 11, 20));
+            rolled.lords = opts.lords === undefined ? rng.d3('к3 владык') : faeWhole(opts.lords, 'Владыки');
+            if (location === 'lair') {
+                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+                rolled.lairTrau = 2;
+            } else {
+                rolled.ogres = opts.ogres === undefined ? rng.d3('к3 огров') : faeWhole(opts.ogres, 'Огры');
+            }
+        } else if (kind === 'small-raid') {
+            rolled.lords = opts.lords === undefined ? rng.d6('к6 владык малого набега') : faeWhole(opts.lords, 'Владыки');
+            if (opts.rankPerLord === undefined) decisions.push(faeDateDecision('rankPerLord', 'Рядовых троллей при каждом владыке', 1, 10));
+            else rolled.rankPerLord = faeWhole(opts.rankPerLord, 'Рядовые при владыке');
+            if (location === 'lair') {
+                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+                rolled.lairTrau = 2;
+            } else {
+                rolled.ogres = rolled.lords;
+            }
+        } else if (kind === 'large-raid') {
+            rolled.lords = opts.lords;
+            if (rolled.lords === undefined) decisions.push(faeDateDecision('lords', 'Число владык большого набега', 1, 10));
+            if (location === 'lair') {
+                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+                rolled.lairTrau = 2;
+            } else {
+                if (opts.ogres === undefined) decisions.push(faeDateDecision('ogres', 'Огры на весь большой набег', 11, 20));
+                else rolled.ogres = faeWhole(opts.ogres, 'Огры');
+                rolled.trau = rolled.lords;
+            }
+            if (opts.king === true) rolled.king = 1;
+        } else if (kind === 'royal-army') {
+            rolled.lords = opts.lords;
+            if (rolled.lords === undefined) decisions.push(faeDateDecision('lords', 'Число владык королевского войска', 2, 13));
+            if (location === 'lair') {
+                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+                rolled.lairTrau = 2;
+            } else {
+                if (opts.trau === undefined) decisions.push(faeDateDecision('trau', 'Трау на всё королевское войско', 2, 20));
+                else rolled.trau = faeWhole(opts.trau, 'Трау');
+                rolled.ogres = opts.ogres === undefined ? rng.d2d6('2к6 огров королевского войска') : faeWhole(opts.ogres, 'Огры');
+            }
+            if (opts.king === true) rolled.king = 1;
+        }
+        var allied = raidOrMore ? faeTrollAlliedCheck(opts, rng) : { present: false, source: 'not-applicable', roll: null };
+        return {
+            status: decisions.length ? 'needs-decision' : 'ready',
+            people: 'troll',
+            kind: kind,
+            source: 'Приложение I. Тролль' + (location === 'lair' ? '. Логово' : '. Встреча'),
+            options: Object.assign({}, opts, { location: location }),
+            rolled: rolled,
+            decisions: decisions,
+            issues: [],
+            rolls: [],
+            allied: allied
+        };
+    }
+
+    function faeTrollBuild(state, decisions) {
+        var read = faeReadDecisions(decisions, state.decisions);
+        if (read.missing.length) return faePending(state, read.missing);
+        if (read.errors.length) return faeInvalid(state, 'decision-out-of-range', read.errors);
+        var rolled = state.rolled;
+        var values = read.values;
+        var rank = values.rankAndFile !== undefined ? values.rankAndFile : rolled.rankAndFile;
+        var lords = values.lords !== undefined ? values.lords : rolled.lords;
+        var rankPerLord = values.rankPerLord !== undefined ? values.rankPerLord : rolled.rankPerLord;
+        if (state.kind === 'small-raid') rank = lords * rankPerLord;
+        else if (state.kind === 'large-raid') rank = rolled.largeLair ? rolled.rankAndFile : lords * 20;
+        else if (state.kind === 'royal-army') rank = lords * 50;
+        var parts = [];
+        parts.push(faePart('trolls', 'rankAndFile', 'Рядовые тролли', rank, { creatureId: 'troll', equipment: FAE_EQUIPMENT.troll.rank }));
+        var lordMagic = state.options.lordMagic || null;
+        var magicLords = 0;
+        if (lordMagic) {
+            if (!Array.isArray(lordMagic) || lordMagic.length !== lords) return faeInvalid(state, 'lord-magic-length', [{ code: 'lord-magic-length', message: 'Список магии владык должен совпадать с числом владык' }]);
+            lordMagic.forEach(function (flag) { if (flag) magicLords++; });
+        }
+        if (lords - magicLords > 0) parts.push(faePart('troll-lords', 'leaders', 'Владыки троллей', lords - magicLords, {
+            creatureId: 'troll-lord',
+            equipment: FAE_EQUIPMENT.troll['troll-lord'],
+            magic: lordMagic ? null : { caste: 'troll-lord', pn: 18, status: 'procedure-required', countAsMage: false, procedure: 'trollLordMagic' }
+        }));
+        if (magicLords > 0) {
+            parts.push(faePart('troll-lord-magi', 'leaders', 'Владыки-маги', magicLords, {
+                creatureId: 'troll-lord',
+                equipment: FAE_EQUIPMENT.troll['troll-lord'],
+                magic: {
+                    caste: 'troll-lord', pn: 18, status: 'needs-decision',
+                    repertoire: faeRepertoire('troll', 'troll-lord')
+                }
+            }));
+        }
+        if (rolled.king) parts.push(faePart('troll-king', 'leaders', 'Король троллей', 1, {
+            creatureId: 'troll-king',
+            equipment: FAE_EQUIPMENT.troll['troll-king'],
+            magic: state.options.kingMagic === true
+                ? { caste: 'troll-king', pn: 24, status: 'needs-decision', repertoire: faeRepertoire('troll', 'troll-king') }
+                : { caste: 'troll-king', pn: 24, status: 'procedure-required', countAsMage: false, procedure: 'trollLordMagic' }
+        }));
+        var ogres = state.options.location === 'lair' ? rolled.lairOgres : (state.kind === 'small-raid' ? rolled.ogres : (values.ogres !== undefined ? values.ogres : rolled.ogres));
+        var trau = state.options.location === 'lair' ? rolled.lairTrau : (state.kind === 'small-raid' ? 0 : (values.trau !== undefined ? values.trau : rolled.trau));
+        if (state.kind === 'noble-hunt') {
+            ogres = state.options.location === 'lair' ? rolled.lairOgres : (values.ogres !== undefined ? values.ogres : rolled.ogres);
+            trau = state.options.location === 'lair' ? rolled.lairTrau : 0;
+        }
+        if (ogres) parts.push(faePart('ogres', 'subordinates', 'Огры', ogres, { creatureId: 'ogre' }));
+        if (trau) parts.push(faePart('trau', 'subordinates', 'Трау', trau, { creatureId: 'trau' }));
+        if (state.allied && state.allied.present) {
+            parts.push(faePart('allied-spellcaster', 'allies', 'Союзный Заклинатель Тьмы', 1, {
+                creatureId: 'human-spellcaster',
+                pn: 15,
+                spells: ['Коварство', 'Ненависть', 'Тьма', 'Левитация', 'Внушение'],
+                note: 'Добавляется только после проверки 1–2 (к6)'
+            }));
+        }
+        var view = faeFinish(state, parts, {
+            extra: {
+                equipment: FAE_EQUIPMENT.troll,
+                treasure: {
+                    personal: FAE_TREASURE.troll,
+                    ownership: FAE_TREASURE.troll.ownership,
+                    carriers: FAE_TREASURE.troll.carriers,
+                    carrierChoice: FAE_TREASURE.troll.carrierChoice,
+                    hoard: state.options.location === 'lair' ? FAE_TREASURE.troll.hoard : null
+                },
+                alliedCheck: state.allied
+            }
+        });
+        if (view.status === 'ready') {
+            view.magicNotice = 'Магические способности владык и короля троллей проверяются отдельно процедурой trollLordMagic; король не получает весь репертуар автоматически';
+        }
+        return view;
+    }
+
+    function faeTrollLordMagic(opts, rng) {
+        opts = opts || {};
+        var roll = opts.roll;
+        if (roll === undefined) {
+            if (opts.magic !== undefined) return { roll: null, magic: Boolean(opts.magic), source: 'known', repertoire: opts.magic ? faeRepertoire('troll', 'troll-lord') : null };
+            roll = rng.d2d6('2к6 магических способностей владыки');
+        }
+        var magic = roll >= 9;
+        return {
+            roll: roll,
+            magic: magic,
+            source: opts.roll === undefined ? 'roll' : 'known',
+            repertoire: magic ? faeRepertoire('troll', 'troll-lord') : null,
+            note: magic ? 'Ум не ниже 10; конкретный репертуар и путь обучения определяет Рефери' : 'Искусство фэйри недоступно'
+        };
+    }
+
+    function faeTrollPartyMagic(party, rng) {
+        if (!party || party.people !== 'troll') throw new Error('Нужен отряд троллей');
+        var magicLords = [];
+        var knownMagic = party.parts.filter(function (p) { return p.key === 'troll-lord-magi'; })[0];
+        if (knownMagic) {
+            for (var k = 0; k < knownMagic.count; k++) {
+                magicLords.push({
+                    magic: true,
+                    source: 'known',
+                    pn: 18,
+                    caste: 'troll-lord',
+                    repertoire: faeRepertoire('troll', 'troll-lord')
+                });
+            }
+        }
+        var candidateLords = party.parts.filter(function (p) { return p.key === 'troll-lords'; })[0];
+        var lordCount = candidateLords ? candidateLords.count : 0;
+        var nonMagicLords = 0;
+        for (var i = 0; i < lordCount; i++) {
+            var result = faeTrollLordMagic({}, rng);
+            if (result.magic) {
+                result.pn = 18;
+                result.caste = 'troll-lord';
+                magicLords.push(result);
+            } else {
+                nonMagicLords++;
+            }
+        }
+        var kingPart = party.parts.filter(function (p) { return p.key === 'troll-king'; })[0];
+        var king = null;
+        if (kingPart) {
+            if (kingPart.magic && kingPart.magic.status === 'needs-decision') {
+                king = { magic: true, source: 'known', pn: 24, caste: 'troll-king', repertoire: kingPart.magic.repertoire };
+            } else {
+                var kingRoll = rng.d2d6('2к6 магических способностей короля троллей');
+                king = {
+                    roll: kingRoll,
+                    magic: kingRoll >= 9,
+                    source: 'roll',
+                    pn: 24,
+                    caste: 'troll-king',
+                    repertoire: kingRoll >= 9 ? faeRepertoire('troll', 'troll-king') : null,
+                    note: 'Король не получает весь репертуар автоматически'
+                };
+            }
+        }
+        return {
+            status: 'resolved',
+            people: 'troll',
+            magicLords: magicLords,
+            nonMagicLords: nonMagicLords,
+            magicLordCount: magicLords.length,
+            king: king,
+            source: 'Приложение I. Тролль. Магия'
+        };
+    }
+
+    // ---------- elves ----------
+
+    var ELF_OUTSIDE = {
+        2: 'hunting', 3: 'hunting', 4: 'hunting', 5: 'hunting', 6: 'hunting',
+        7: 'noble-hunt', 8: 'noble-hunt', 9: 'noble-hunt',
+        10: 'small-raid',
+        11: 'special', 12: 'special'
+    };
+
+    function faeElfOutsideKind(sumValue, extra) {
+        if (!isWholeNumber(sumValue) || sumValue < 2 || sumValue > 12) throw new Error('Сумма 2к6 вне диапазона: ' + sumValue);
+        if (sumValue < 11) return { kind: ELF_OUTSIDE[sumValue] };
+        if (!isWholeNumber(extra) || extra < 1 || extra > 6) throw new Error('Для 11–12 нужна дополнительная к6');
+        if (extra <= 3) return { kind: 'noble-raiders' };
+        if (extra <= 5) return { kind: 'small-army' };
+        return { kind: 'royal-army' };
+    }
+
+    function faeElfCastleKind(sumValue, extra) {
+        if (!isWholeNumber(sumValue) || sumValue < 2 || sumValue > 12) throw new Error('Сумма 2к6 вне диапазона: ' + sumValue);
+        if (sumValue <= 4) return { kind: 'noble-hunt' };
+        if (sumValue === 5) return { kind: 'small-raid' };
+        if (sumValue === 6) {
+            if (!isWholeNumber(extra) || extra < 1 || extra > 6) throw new Error('Для суммы 6 внутри замка нужна дополнительная к6');
+            if (extra <= 3) return { kind: 'noble-raiders' };
+            if (extra <= 5) return { kind: 'small-army' };
+            return { kind: 'royal-army' };
+        }
+        return { kind: 'royal-army' };
+    }
+
+    function faeElfStart(opts, rng) {
+        opts = opts || {};
+        var location = opts.location || 'outside';
+        if (location !== 'outside' && location !== 'castle') throw new Error('Неизвестное место встречи эльфов: ' + location);
+        var rolled = {};
+        var decisions = [];
+        var kind;
+        if (opts.kind) {
+            kind = opts.kind;
+        } else {
+            var sumValue = opts.sum === undefined ? rng.d2d6('2к6 состава эльфов') : opts.sum;
+            rolled.sum = sumValue;
+            var extra = null;
+            if (location === 'outside' && sumValue >= 11) extra = opts.extra === undefined ? rng.d6('к6 вида отряда эльфов') : opts.extra;
+            if (location === 'castle' && sumValue === 6) extra = opts.extra === undefined ? rng.d6('к6 вида отряда эльфов в замке') : opts.extra;
+            rolled.extra = extra;
+            kind = location === 'castle' ? faeElfCastleKind(sumValue, extra).kind : faeElfOutsideKind(sumValue, extra).kind;
+        }
+        if (kind === 'hunting') {
+            rolled.total = opts.total === undefined ? rng.d6('к6 эльфов охотничьего отряда') : faeWhole(opts.total, 'Эльфы');
+            if (opts.huntingMage !== undefined) {
+                rolled.huntingMage = opts.huntingMage ? 1 : 0;
+                rolled.huntingMageSource = 'known';
+            } else {
+                var mageSum = rng.d2d6('2к6 мага охоты');
+                rolled.huntingMageSum = mageSum;
+                rolled.huntingMage = mageSum >= 2 && mageSum <= 3 ? 1 : 0;
+                rolled.huntingMageSource = 'roll';
+            }
+        } else if (kind === 'noble-hunt') {
+            rolled.total = opts.total;
+            if (rolled.total === undefined) decisions.push(faeDateDecision('total', 'Численность знатных охотников', 2, 20));
+            rolled.nobleMages = opts.nobleMages === undefined ? rng.d3('к3 магов знатной охоты') : faeWhole(opts.nobleMages, 'Маги знатной охоты');
+        } else if (kind === 'small-raid') {
+            rolled.total = opts.total;
+            if (rolled.total === undefined) decisions.push(faeDateDecision('total', 'Численность малого набега', 10, 60));
+            rolled.raidingMages = opts.raidingMages === undefined ? rng.d6('к6 магов набега') : faeWhole(opts.raidingMages, 'Маги набега');
+        } else if (kind === 'noble-raiders') {
+            rolled.total = opts.total;
+            if (rolled.total === undefined) decisions.push(faeDateDecision('total', 'Численность знатных налётчиков', 20, 120));
+            rolled.nobleMages = opts.nobleMages === undefined ? rng.d2d6('2к6 магов знатной охоты') : faeWhole(opts.nobleMages, 'Маги знатной охоты');
+            rolled.princes = 1;
+        } else if (kind === 'small-army') {
+            rolled.total = opts.total;
+            if (rolled.total === undefined) decisions.push(faeDateDecision('total', 'Численность малого войска', 50, 500));
+            rolled.raidingMages = opts.raidingMages;
+            if (rolled.raidingMages === undefined) decisions.push(faeDateDecision('raidingMages', 'Маги набега в малом войске', 1, 10));
+            rolled.princes = 1;
+        } else if (kind === 'royal-army') {
+            rolled.total = opts.total;
+            if (rolled.total === undefined) decisions.push(faeDateDecision('total', 'Численность королевского войска', 400, 1000));
+            rolled.raidingMages = opts.raidingMages;
+            if (rolled.raidingMages === undefined) decisions.push(faeDateDecision('raidingMages', 'Маги набега в королевском войске', 4, 10));
+            rolled.princes = opts.princes === undefined ? rng.d3('к3 принцев') : faeWhole(opts.princes, 'Принцы');
+            rolled.master = 1;
+        } else {
+            throw new Error('Неизвестный отряд эльфов: ' + kind);
+        }
+        if (opts.mounted !== undefined) {
+            rolled.mounted = Boolean(opts.mounted);
+            rolled.mountedSource = 'known';
+        } else if (opts.distanceHexes !== undefined) {
+            if (opts.distanceHexes > 10) {
+                rolled.mounted = true;
+                rolled.mountedSource = 'distance';
+            } else {
+                var mountSum = rng.d2d6('2к6 конного отряда в пределах десяти гексов');
+                rolled.mountSum = mountSum;
+                rolled.mounted = mountSum <= 7;
+                rolled.mountedSource = 'roll';
+            }
+        } else {
+            rolled.mounted = null;
+            rolled.mountedSource = 'needs-context';
+        }
+        return {
+            status: decisions.length ? 'needs-decision' : 'ready',
+            people: 'elf',
+            kind: kind,
+            source: 'Приложение I. Эльф. Состав отряда',
+            options: Object.assign({}, opts, { location: location }),
+            rolled: rolled,
+            decisions: decisions,
+            issues: [],
+            rolls: []
+        };
+    }
+
+    function faeElfBuild(state, decisions) {
+        var read = faeReadDecisions(decisions, state.decisions);
+        if (read.missing.length) return faePending(state, read.missing);
+        if (read.errors.length) return faeInvalid(state, 'decision-out-of-range', read.errors);
+        var rolled = state.rolled;
+        var values = read.values;
+        var raidingOverride = faeOptionalDecision(decisions, 'raidingMages', state.kind === 'royal-army' ? 4 : 1, 10);
+        var princeOverride = faeOptionalDecision(decisions, 'princes', 1, 3);
+        if (raidingOverride && raidingOverride.__error) return faeInvalid(state, 'decision-out-of-range', [raidingOverride.__error]);
+        if (princeOverride && princeOverride.__error) return faeInvalid(state, 'decision-out-of-range', [princeOverride.__error]);
+        var total = values.total !== undefined ? values.total : rolled.total;
+        if (total === undefined) throw new Error('Численность эльфов не определена');
+        var magi = [];
+        if (state.kind === 'hunting') {
+            if (rolled.huntingMage) magi.push({ key: 'hunting-mage', label: 'Маг охоты', count: 1, caste: 'elf-hunting-mage' });
+        } else if (state.kind === 'noble-hunt') {
+            if (rolled.nobleMages) magi.push({ key: 'noble-hunting-mages', label: 'Маги знатной охоты', count: rolled.nobleMages, caste: 'elf-noble-hunting-mage' });
+        } else if (state.kind === 'small-raid') {
+            if (rolled.raidingMages) magi.push({ key: 'raiding-mages', label: 'Маги набега', count: rolled.raidingMages, caste: 'elf-raiding-mage' });
+        } else if (state.kind === 'noble-raiders') {
+            if (rolled.nobleMages) magi.push({ key: 'noble-hunting-mages', label: 'Маги знатной охоты', count: rolled.nobleMages, caste: 'elf-noble-hunting-mage' });
+        } else if (state.kind === 'small-army') {
+            magi.push({ key: 'raiding-mages', label: 'Маги набега', count: values.raidingMages !== undefined ? values.raidingMages : (raidingOverride !== undefined ? raidingOverride : rolled.raidingMages), caste: 'elf-raiding-mage' });
+        } else if (state.kind === 'royal-army') {
+            magi.push({ key: 'raiding-mages', label: 'Маги набега', count: values.raidingMages !== undefined ? values.raidingMages : (raidingOverride !== undefined ? raidingOverride : rolled.raidingMages), caste: 'elf-raiding-mage' });
+        }
+        var princeCount = state.kind === 'noble-raiders' || state.kind === 'small-army' ? 1 : (state.kind === 'royal-army' ? (princeOverride !== undefined ? princeOverride : rolled.princes) : 0);
+        var masterCount = state.kind === 'royal-army' ? 1 : 0;
+        var mageTotal = magi.reduce(function (s, m) { return s + m.count; }, 0);
+        var fixedLeaders = princeCount + masterCount;
+        if (total < mageTotal + fixedLeaders) {
+            return faeInvalid(state, 'composition-does-not-fit', [{
+                code: 'composition-does-not-fit',
+                message: 'Численность не может быть меньше числа магов и предводителей; выберите большее число или действительный состав',
+                total: total,
+                magi: mageTotal,
+                leaders: fixedLeaders,
+                minimum: mageTotal + fixedLeaders
+            }]);
+        }
+        var rank = total - mageTotal - fixedLeaders;
+        var parts = [];
+        parts.push(faePart('rank', 'rankAndFile', 'Эльфы', rank, { creatureId: 'elf', equipment: FAE_EQUIPMENT.elf.rank }));
+        magi.forEach(function (m) {
+            parts.push(faePart(m.key, 'magi', m.label, m.count, {
+                creatureId: 'elf',
+                magic: faeMagicForCaste(m.caste)
+            }));
+        });
+        if (princeCount) parts.push(faePart('prince', 'leaders', 'Принцы', princeCount, {
+            creatureId: 'elf',
+            equipment: FAE_EQUIPMENT.elf['elf-prince'],
+            magic: faeMagicForCaste('elf-prince')
+        }));
+        if (masterCount) parts.push(faePart('master', 'leaders', 'Мастер', masterCount, {
+            creatureId: 'elf',
+            equipment: FAE_EQUIPMENT.elf['elf-master'],
+            magic: faeMagicForCaste('elf-master')
+        }));
+        if (rolled.mounted) parts.push(faePart('elf-horses', 'mounts', 'Эльфийские кони', total, { creatureId: 'elf-horse', includedInTotal: false }));
+        var view = faeFinish(state, parts, {
+            extra: {
+                equipment: FAE_EQUIPMENT.elf,
+                treasure: FAE_TREASURE.elf,
+                mounted: rolled.mounted,
+                mountedSource: rolled.mountedSource,
+                mountStatus: rolled.mounted === null ? 'needs-context' : 'resolved'
+            }
+        });
+        if (view.status === 'ready') view.mageCount = mageTotal;
+        return view;
+    }
+
+    function faeElfAttackDecision(opts, rng) {
+        opts = opts || {};
+        faeWhole(opts.elves, 'Эльфы');
+        faeWhole(opts.humans, 'Люди');
+        var roll = opts.roll === undefined ? rng.d6('к6 нападения эльфов на людей') : opts.roll;
+        var eligible = opts.humans <= opts.elves * 2;
+        return {
+            roll: roll,
+            eligible: eligible,
+            attacks: roll >= 1 && roll <= 3 && eligible,
+            note: 'Эльфы нападают на 1–3 (к6), если людей не больше чем вдвое больше эльфов',
+            source: 'Приложение I. Эльф. Встреча'
+        };
+    }
+
+    function faeElfDetachmentView(party, engagedParts, remainderParts, travelers) {
+        var engaged = faePartyView(engagedParts, { source: party.source, kind: party.kind, people: 'elf' });
+        var remainder = faePartyView(remainderParts, { source: party.source, kind: party.kind, people: 'elf' });
+        return {
+            status: 'ready',
+            people: 'elf',
+            kind: party.kind,
+            travelers: travelers,
+            total: party.total,
+            engaged: engaged,
+            remainder: remainder,
+            invariant: engaged.total + remainder.total === party.total,
+            source: party.source
+        };
+    }
+
+    function faeDetachElves(party, opts) {
+        opts = opts || {};
+        if (['noble-raiders', 'small-army', 'royal-army'].indexOf(party.kind) < 0) {
+            return { status: 'not-applicable', kind: party.kind, note: 'Правило выделения задано для знатных налётчиков, малого и королевского войска' };
+        }
+        if (!isWholeNumber(opts.travelers) || opts.travelers < 1) {
+            return { status: 'needs-context', code: 'travelers-required', message: 'Нужно число путников' };
+        }
+        var travelers = opts.travelers;
+        if ((party.kind === 'noble-raiders' || party.kind === 'small-army') && travelers * 2 >= party.total) {
+            return faeElfDetachmentView(party, party.parts, [], travelers);
+        }
+        var base = (party.kind === 'royal-army' ? 3 : 2) * travelers;
+        var mageKey = party.kind === 'noble-raiders' ? 'noble-hunting-mages' : 'raiding-mages';
+        var magePart = party.parts.filter(function (p) { return p.key === mageKey; })[0];
+        var junior = magePart ? magePart.count : 0;
+        var half = Math.ceil(junior / 2);
+        var prince = party.kind === 'royal-army' ? 1 : 0;
+        var required = base + half + prince;
+        if (required > party.total || base > party.rankAndFile) {
+            return {
+                status: 'needs-decision',
+                code: 'detachment-too-small',
+                message: 'Выделенная группа не вмещает положенных магов и бойцов; требуется решение Рефери с учётом действительного состава',
+                travelers: travelers,
+                required: required,
+                available: party.total,
+                rankAvailable: party.rankAndFile,
+                juniorMages: junior,
+                note: 'Часть войска не увеличивает исходную численность'
+            };
+        }
+        var engagedParts = [];
+        var remainderParts = party.parts.map(function (p) { return Object.assign({}, p); });
+        function take(key, label, category, count, extra) {
+            if (!count) return;
+            engagedParts.push(faePart(key, category, label, count, extra));
+            var target = remainderParts.filter(function (p) { return p.key === key; })[0];
+            if (target) target.count -= count;
+        }
+        take('rank', 'Выделенные эльфы', 'rankAndFile', base, { creatureId: 'elf' });
+        take(mageKey, 'Выделенные маги', 'magi', half, { creatureId: 'elf', magic: faeMagicForCaste(magePart ? magePart.magic.caste : 'elf-raiding-mage') });
+        if (prince) take('prince', 'Выделенный принц', 'leaders', 1, { creatureId: 'elf', magic: faeMagicForCaste('elf-prince') });
+        remainderParts = remainderParts.filter(function (p) { return p.count > 0; });
+        return faeElfDetachmentView(party, engagedParts, remainderParts, travelers);
+    }
+
+    // ---------- fairies ----------
+
+    var FAIRY_ROWS = {
+        'row-2-5': { ranges: { 1: [1, 10], 2: [1, 6] } },
+        'row-6': { ranges: { 1: [1, 10], 2: [1, 10], 4: [1, 4], 6: [1, 1] } },
+        'row-8': { ranges: { 1: [2, 20], 2: [1, 10], 4: [1, 6], 6: [1, 1] } },
+        'row-9-10': { ranges: { 1: [1, 100], 2: [2, 20], 4: [1, 10], 6: [1, 6], 10: [1, 1] } },
+        'row-11': { ranges: { 1: [1, 100], 2: [2, 20], 4: [2, 20], 6: [1, 10], 10: [1, 1] } },
+        'row-12': { ranges: { 1: [1, 100], 2: [1, 100], 4: [2, 20], 6: [1, 10], 10: [1, 4], 15: [1, 1] } }
+    };
+    var FAIRY_RANKS = [1, 2, 4, 6, 10, 15];
+
+    function faeFairyRow(sumValue, extra) {
+        if (!isWholeNumber(sumValue) || sumValue < 2 || sumValue > 12) throw new Error('Сумма 2к6 вне диапазона: ' + sumValue);
+        if (sumValue <= 5) return 'row-2-5';
+        if (sumValue === 6) return 'row-6';
+        if (sumValue === 7) {
+            if (!isWholeNumber(extra) || extra < 1 || extra > 6) throw new Error('Для суммы 7 нужна дополнительная к6');
+            return extra <= 3 ? 'row-6' : 'row-8';
+        }
+        if (sumValue === 8) return 'row-8';
+        if (sumValue <= 10) return 'row-9-10';
+        if (sumValue === 11) return 'row-11';
+        return 'row-12';
+    }
+
+    function faeFairyStart(opts, rng) {
+        opts = opts || {};
+        var sumValue = opts.sum === undefined ? rng.d2d6('2к6 встречи фей') : opts.sum;
+        var extra = null;
+        if (sumValue === 7) extra = opts.extra === undefined ? rng.d6('к6 ветви встречи фей') : opts.extra;
+        var row = faeFairyRow(sumValue, extra);
+        var decisions = [];
+        FAIRY_RANKS.forEach(function (rank) {
+            var range = FAIRY_ROWS[row].ranges[rank];
+            if (range) decisions.push(faeDateDecision('rank' + rank, 'Численность фей ранга ' + rank, range[0], range[1]));
+        });
+        return {
+            status: 'needs-decision',
+            people: 'fairy',
+            kind: row,
+            row: row,
+            source: 'Приложение I. Фея. Встречи',
+            options: opts,
+            rolled: { sum: sumValue, extra: extra },
+            decisions: decisions,
+            issues: [],
+            rolls: []
+        };
+    }
+
+    function faeFairyBuild(state, decisions) {
+        var read = faeReadDecisions(decisions, state.decisions);
+        if (read.missing.length) return faePending(state, read.missing);
+        if (read.errors.length) return faeInvalid(state, 'decision-out-of-range', read.errors);
+        var ranges = FAIRY_ROWS[state.row].ranges;
+        var parts = [];
+        var ranks = FAIRY_RANKS.map(function (rank) {
+            var range = ranges[rank];
+            var count = range ? read.values['rank' + rank] : 0;
+            var info = faeFairyRank(rank);
+            if (count) {
+                parts.push(faePart('rank-' + rank, rank >= 10 ? 'leaders' : 'rankAndFile', 'Феи ранга ' + rank, count, {
+                    creatureId: 'fairy',
+                    rank: rank,
+                    equipment: FAE_EQUIPMENT.fairy.rank,
+                    magic: { caste: info.caste, pn: info.pn, status: 'resolved', repertoire: info }
+                }));
+            }
+            return { rank: rank, count: count, pn: info.pn, songs: info.songs, runes: info.runes, silver: info.silver * count, gems: info.gems * count };
+        });
+        var view = faeFinish(state, parts, {
+            extra: {
+                row: state.row,
+                ranks: ranks,
+                equipment: FAE_EQUIPMENT.fairy,
+                treasure: FAE_TREASURE.fairy
+            }
+        });
+        return view;
+    }
+
+    function faeFairyGem(rng) {
+        var gem = rollGem(rng);
+        var type = GEM_TABLE.filter(function (g) { return gem.typeRoll >= g.min && gem.typeRoll <= g.max; })[0];
+        var valueRoll = Math.max(1, gem.valueRoll - 2);
+        return Object.assign({}, gem, {
+            valueRoll: valueRoll,
+            valueSilver: (valueRoll - 1) * type.multiplier,
+            valueBronze: (valueRoll - 1) * type.multiplier * 100,
+            flawed: valueRoll === 1,
+            valueModifier: -2,
+            valueMinimum: 1
+        });
+    }
+
+    function faeFairyTreasure(rank, rng) {
+        var info = faeFairyRank(rank);
+        var out = { rank: rank, silver: info.silver, gems: info.gems, gem: null };
+        if (info.gems) out.gem = faeFairyGem(rng);
+        return out;
+    }
+
+    // ---------- dark elves ----------
+
+    function faeDarkElfStart(opts, rng) {
+        opts = opts || {};
+        var location = opts.location || 'outside';
+        if (location !== 'outside' && location !== 'lair') throw new Error('Неизвестное место встречи свартальвов: ' + location);
+        var decisions = [];
+        var rolled = {};
+        if (opts.population !== undefined) rolled.population = faeWhole(opts.population, 'Население свартальвов');
+        else decisions.push(faeDateDecision('population', location === 'lair' ? 'Население логова свартальвов' : 'Численность свартальвов', location === 'lair' ? 30 : 3, location === 'lair' ? 180 : 30));
+        return {
+            status: decisions.length ? 'needs-decision' : 'ready',
+            people: 'dark-elf',
+            kind: location,
+            source: 'Приложение I. Чёрный эльф (свартальв)' + (location === 'lair' ? '. Логово' : '. Встреча'),
+            options: opts,
+            rolled: rolled,
+            decisions: decisions,
+            issues: [],
+            rolls: []
+        };
+    }
+
+    function faeDarkElfBuild(state, decisions) {
+        var read = faeReadDecisions(decisions, state.decisions);
+        if (read.missing.length) return faePending(state, read.missing);
+        if (read.errors.length) return faeInvalid(state, 'decision-out-of-range', read.errors);
+        var population = state.rolled.population !== undefined ? state.rolled.population : read.values.population;
+        var parts = [];
+        if (state.kind === 'lair') {
+            var chain = Math.floor(population / 10);
+            parts.push(faePart('chain', 'rankAndFile', 'Свартальвы в кольчугах', chain, { creatureId: 'dark-elf', armor: 'chain' }));
+            parts.push(faePart('leather', 'rankAndFile', 'Свартальвы в кожаных доспехах', population - chain, { creatureId: 'dark-elf', armor: 'leather' }));
+        } else {
+            parts.push(faePart('dark-elves', 'rankAndFile', 'Свартальвы', population, { creatureId: 'dark-elf', armor: 'referee' }));
+        }
+        return faeFinish(state, parts, {
+            extra: {
+                population: population,
+                equipment: FAE_EQUIPMENT['dark-elf'],
+                armor: state.kind === 'lair' ? { chain: Math.floor(population / 10), leather: population - Math.floor(population / 10) } : { status: 'referee' }
+            }
+        });
+    }
+
+    function faeDarkElfAmbush(opts) {
+        opts = opts || {};
+        if (!isWholeNumber(opts.lured) || opts.lured < 1) throw new Error('Нужно число заманенных путников');
+        var required = opts.lured * 4;
+        if (opts.available === undefined || opts.available === null) {
+            return { status: 'needs-context', lured: opts.lured, required: required, engaged: null, shortfall: null, note: 'Местные силы неизвестны; недостающих не создаём' };
+        }
+        faeWhole(opts.available, 'Местные силы');
+        var engaged = Math.min(required, opts.available);
+        return {
+            status: engaged < required ? 'limited' : 'ready',
+            lured: opts.lured,
+            required: required,
+            engaged: engaged,
+            shortfall: required - engaged,
+            source: 'Приложение I. Чёрный эльф. Ложный проводник'
+        };
+    }
+
+    function faeDarkElfFate(rng) {
+        var roll = rng.d2d6('2к6 судьбы последовавших за проводником');
+        return {
+            roll: roll,
+            result: roll <= 6 ? 'lost' : 'ambush',
+            oncePerGroup: true,
+            source: 'Приложение I. Чёрный эльф. Ложный проводник'
+        };
+    }
+
+    // ---------- shared entry points ----------
+
+    var FAE_STARTERS = {
+        goblin: faeGoblinStart,
+        dwarf: faeDwarfStart,
+        troll: faeTrollStart,
+        elf: faeElfStart,
+        fairy: faeFairyStart,
+        'dark-elf': faeDarkElfStart
+    };
+
+    var FAE_BUILDERS = {
+        goblin: faeGoblinBuild,
+        dwarf: faeDwarfBuild,
+        troll: faeTrollBuild,
+        elf: faeElfBuild,
+        fairy: faeFairyBuild,
+        'dark-elf': faeDarkElfBuild
+    };
+
+    function faeStartParty(people, opts, rng) {
+        if (!FAE_STARTERS[people]) throw new Error('Нет процедуры отряда для народа: ' + people);
+        if (!rng) throw new Error('Для старта отряда нужен источник бросков');
+        var before = rng.log().length;
+        var state = FAE_STARTERS[people](opts || {}, rng);
+        state.people = people;
+        state.rolls = rng.log().slice(before);
+        return state;
+    }
+
+    function faeFinishParty(state, decisions) {
+        if (!state || !state.people) throw new Error('Нужно состояние отряда');
+        var builder = FAE_BUILDERS[state.people];
+        if (!builder) throw new Error('Нет сборщика отряда для народа: ' + state.people);
+        return builder(state, decisions || {});
+    }
+
+    function faeNoRng() {
+        return createRollSource([]);
+    }
+
+    var FAE_POPULATIONS = {
+        goblin: function (opts, rng) {
+            var state = faeStartParty('goblin', Object.assign({ location: 'lair' }, opts || {}), rng || faeNoRng());
+            var party = faeGoblinBuild(state);
+            if (party.status === 'ready') {
+                party.bugbears = party.subordinates.filter(function (p) { return p.key === 'bugbears'; }).reduce(function (s, p) { return s + p.count; }, 0);
+                party.king = party.separate[0] || null;
+            }
+            return party;
+        },
+        dwarf: function (opts, rng) {
+            return faeDwarfTribe(opts || {}, rng || faeNoRng());
+        },
+        trollLair: function (opts, rng) {
+            return faeTrollStart(Object.assign({ location: 'lair' }, opts || {}), rng || faeNoRng());
+        },
+        elfCastle: function (opts, rng) {
+            opts = opts || {};
+            rng = rng || faeNoRng();
+            return {
+                status: 'needs-decision',
+                reason: 'no-population-procedure',
+                people: 'elf',
+                kind: 'castle',
+                knownPopulation: opts.population === undefined ? null : opts.population,
+                note: 'Книга не задаёт полное население эльфийского замка; встреченный отряд не равен населению. Полное население и распределение по помещениям определяет Рефери (II.4c).',
+                treasury: 'Приложение III'
+            };
+        },
+        fairyCastle: function (opts, rng) {
+            opts = opts || {};
+            rng = rng || faeNoRng();
+            return {
+                status: 'needs-decision',
+                reason: 'no-population-procedure',
+                people: 'fairy',
+                kind: 'castle',
+                knownPopulation: opts.population === undefined ? null : opts.population,
+                treasuryRollMultiplier: 2,
+                note: 'Книга не задаёт население замка фей; встреченный отряд не равен населению. Для казны замка в Иномирье — вдвое больше бросков, чем для эльфийского замка того же размера.',
+                treasury: 'Приложение III'
+            };
+        },
+        darkElfLair: function (opts, rng) {
+            var state = faeStartParty('dark-elf', Object.assign({ location: 'lair' }, opts || {}), rng || faeNoRng());
+            return faeDarkElfBuild(state, {});
+        }
+    };
+
+    function faeReligion() {
+        return {
+            note: 'Народы фэйри считают заключение соглашений с богами тягчайшим преступлением',
+            source: 'Приложение II. Песни и руны фэйри'
+        };
+    }
+
+    // <<< II.4B PARTY CORE <<<
+
+    function faePartyHandler(people) {
+        return function (opts, rng) {
+            return faeStartParty(people, opts || {}, rng || faeNoRng());
+        };
+    }
+
+    function faeBugbearEncounter(opts, rng) {
+        opts = opts || {};
+        var count = opts.count === undefined ? (rng || faeNoRng()).d2d6('2к6 багбиров') : faeWhole(opts.count, 'Багбиры');
+        return {
+            status: 'resolved',
+            count: count,
+            source: 'Приложение I. Багбир. Встречи',
+            note: 'Самостоятельно встречаются группами по 2к6; в гоблинском отряде заменяют десятую часть без доспехов'
+        };
+    }
+
     var BESTIARY_SPECIAL = {
         dragon: createDragon,
         anakim: bestiaryAnakim,
@@ -6924,7 +8799,26 @@ var PSIU316 = (function () {
         unicorn: bestiaryUnicorn,
         ogre: bestiaryOgre,
         trau: bestiaryTrau,
-        changeling: bestiaryChangeling
+        changeling: bestiaryChangeling,
+        goblin: faePartyHandler('goblin'),
+        dwarf: faePartyHandler('dwarf'),
+        troll: faePartyHandler('troll'),
+        'troll-lord': function () {
+            return { status: 'part-of-party', procedure: 'fae.parties.start("troll")', note: 'Владыка входит в отряд по статье «Тролль»; отдельной численности не имеет' };
+        },
+        'troll-king': function () {
+            return { status: 'part-of-party', procedure: 'fae.parties.start("troll")', note: 'Один король на отряд; вводится по усмотрению Рефери и не заменяет владыку' };
+        },
+        'troll-horse': function () {
+            return { status: 'mount', creatureId: 'troll-horse', eligibility: 'king-or-lord-with-more-than-500-silver', introducedByReferee: true };
+        },
+        fairy: faePartyHandler('fairy'),
+        'dark-elf': faePartyHandler('dark-elf'),
+        elf: faePartyHandler('elf'),
+        'elf-horse': function () {
+            return { status: 'mount', creatureId: 'elf-horse', note: 'Дневной свет и железо действуют как на эльфа' };
+        },
+        bugbear: faeBugbearEncounter
     };
 
     function bestiarySpecial(id, opts, rng) {
@@ -7140,6 +9034,59 @@ var PSIU316 = (function () {
             },
             aitvaras: aitvarasService,
             leshy: leshyForm
+        },
+        fae: {
+            songs: FAE_SONGS,
+            runes: FAE_RUNES,
+            byId: FAE_BY_ID,
+            catalog: faeCatalog,
+            sequences: faeSequences,
+            repertoire: faeRepertoire,
+            validateRepertoire: faeValidateRepertoire,
+            fairyRank: faeFairyRank,
+            goblinKingMagic: faeGoblinKingMagic,
+            humanCommonForCaste: faeHumanCommonForCaste,
+            elfHumanSpellCompletion: faeElfHumanSpellCompletion,
+            permanentRunes: FAE_PERMANENT_RUNES,
+            canBindPermanent: faeCanBindPermanent,
+            guardRune: faeGuardRune,
+            craft: FAE_CRAFT,
+            learning: FAE_LEARNING,
+            lightIron: faeLightIron,
+            resolveLightAndFae: faeResolveLightAndFae,
+            relations: {
+                between: faeBetween,
+                all: FAE_RELATIONS,
+                universalRandomReaction: false
+            },
+            treasure: {
+                profile: FAE_TREASURE,
+                fairy: faeFairyTreasure,
+                fairyGem: faeFairyGem
+            },
+            fairyGem: faeFairyGem,
+            fairyCastle: FAE_POPULATIONS.fairyCastle,
+            dwarfTribe: faeDwarfTribe,
+            equipment: FAE_EQUIPMENT,
+            parties: {
+                start: faeStartParty,
+                finish: faeFinishParty
+            },
+            populations: FAE_POPULATIONS,
+            goblinAttack: faeGoblinAttack,
+            dwarfReinforcement: faeDwarfReinforcement,
+            dwarfSpecialMission: faeDwarfSpecialMission,
+            dwarfGreatArmyEnemy: faeDwarfGreatArmyEnemy,
+            dwarfHumanAffiliation: faeDwarfHumanAffiliation,
+            trollLordMagic: faeTrollLordMagic,
+            trollPartyMagic: faeTrollPartyMagic,
+            trollMounts: faeTrollMounts,
+            elfAttack: faeElfAttackDecision,
+            detachElves: faeDetachElves,
+            darkElfAmbush: faeDarkElfAmbush,
+            darkElfFate: faeDarkElfFate,
+            bugbear: faeBugbearEncounter,
+            religion: faeReligion
         },
         resolveCell: resolveCell,
         rollEncounter: rollEncounter,
