@@ -4413,6 +4413,10 @@ var PSIU316 = (function () {
             multiplier = 0.5;
             item.multiplierRoll = w;
         }
+        if (kind === 'Мебель') {
+            item.requiresTwoBearers = true;
+            item.note = 'Мебель требует двух носильщиков; крупные находки могут потребовать повозки';
+        }
         item.multiplier = multiplier;
         item.valueSilver = base.silver * multiplier + (kind === 'Оружие' ? WEAPON_PRICE_SILVER[item.weapon] : 0);
         item.valueBronze = Math.floor(item.valueSilver * 100);

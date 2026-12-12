@@ -194,7 +194,15 @@ test('бочонки: все 11 результатов 2к6', () => {
     const barrel = T.things.barrel(rng([a, b].concat(many(10))));
     assert.strictEqual(barrel.content, expected[sum], sum);
     assert.strictEqual(barrel.load, 2);
+    assert.strictEqual(barrel.loadKnown, true);
   }
+});
+
+test('мебель требует двух носильщиков', () => {
+  const furniture = T.things.roll(rng([3, 4].concat(many(40))));
+  assert.strictEqual(furniture.name, 'Мебель');
+  assert.strictEqual(furniture.requiresTwoBearers, true);
+  assert.ok(/двух носильщиков/.test(furniture.note));
 });
 
 test('украшенное оружие: ½ базовой цены + цена оружия', () => {
