@@ -5812,6 +5812,1135 @@ var PSIU316 = (function () {
 
     // <<< II.3B DRAGONS <<<
 
+    // >>> II.4A BESTIARY >>>
+    // Appendix I matrix and private encounter procedures. This layer is pure
+    // data/calculation: it never touches the DOM and never rerolls known data.
+
+    var BESTIARY_TRAIT_KEYS = [
+        'affiliation', 'forms', 'immunities', 'vulnerabilities', 'saves',
+        'abilities', 'equipment', 'surprise', 'companions', 'reinforcements',
+        'personal', 'lairTreasure', 'special'
+    ];
+
+    var BESTIARY_AFFILIATION = {
+        dragon: 'varies', 'dragon-great': 'varies',
+        anakim: 'dark', alv: 'neutral', bugbear: 'neutral',
+        'will-o-wisp': 'neutral', goblin: 'neutral', dwarf: 'neutral',
+        ogre: 'neutral', changeling: 'neutral', trau: 'neutral',
+        troll: 'neutral', 'troll-lord': 'neutral', 'troll-king': 'neutral',
+        tengu: 'varies', fairy: 'neutral', 'dark-elf': 'neutral',
+        elf: 'neutral', al: 'dark', ghoul: 'neutral', djinn: 'varies',
+        ifrit: 'neutral', naga: 'varies', rakshasa: 'dark', tigbanua: 'dark',
+        hamadryad: 'neutral', dryad: 'neutral', unicorn: 'light',
+        'unicorn-goat': 'light', 'unicorn-horse': 'light',
+        'unicorn-ktesias': 'light', 'unicorn-oryx': 'light',
+        centaur: 'neutral', minotaur: 'neutral', nymph: 'neutral',
+        'nymph-nereid': 'neutral', 'nymph-oread': 'neutral',
+        'nymph-naiad': 'neutral', satyr: 'neutral', cyclops: 'neutral',
+        vampire: 'dark', basilisk: 'dark', hydra: 'dark',
+        hippogriff: 'dark', griffin: 'dark', 'hydra-spawn': 'dark',
+        'ceryneian-hind': 'neutral', 'nemean-lion': 'dark',
+        'sea-serpent': 'varies', 'sea-serpent-small': 'varies',
+        'sea-serpent-common': 'varies', 'sea-serpent-giant': 'varies',
+        roc: 'light', 'roc-female': 'light', 'roc-male': 'light',
+        'stymphalian-bird': 'neutral', sphinx: 'dark',
+        'sphinx-beast': 'dark', chimera: 'dark', aitvaras: 'neutral',
+        pegasus: 'light', human: 'varies', 'human-soldiers': 'varies',
+        'human-bandits': 'varies', 'human-peasants': 'varies',
+        'human-spellcaster': 'varies', 'human-hunter': 'varies',
+        'human-woodcutter': 'varies', 'human-shepherd': 'varies',
+        'human-drover': 'varies', 'human-guide': 'varies',
+        'human-caravan': 'varies', 'human-fishermen': 'varies',
+        'human-ferryman': 'varies'
+    };
+
+    var BESTIARY_EXTRA = {
+        dragon: { forms: ['юный', 'взрослый', 'древний'], abilities: ['возраст', 'величина', 'облик', 'дыхание', 'врождённая магия', 'интересы', 'клад'], special: 'dragon' },
+        'dragon-great': { forms: ['великий'], abilities: ['см. «Дракон (Вирм)»'], special: 'dragon' },
+        anakim: {
+            forms: ['обычный', 'владеющий магией'],
+            vulnerabilities: ['железное и стальное оружие наносит двойные ранения'],
+            abilities: ['Ум 2к6', 'врождённая магия Тьмы при Уме 10+', 'ПН 18', 'удар отбрасывает'],
+            equipment: ['оружие и доспех из цветного металла', 'зачарование по отдельным порогам'],
+            companions: ['вне замка к3 грифона', 'в замке 2к6 грифонов'],
+            personal: ['1–10 самоцветов', '10–100 серебряных монет вне замка'],
+            lairTreasure: ['клад вирма 20-й ступени с интересом «Любовь»'],
+            special: 'anakim'
+        },
+        'astral-corpse': {
+            immunities: ['Ослабление', 'обычное оружие'],
+            vulnerabilities: ['магия', 'зачарованное оружие'],
+            abilities: ['бесплотность', 'овладение телом', 'прикосновение: спасбросок 9+'],
+            saves: [{ against: 'прикосновение', threshold: 9, note: 'при провале тело захвачено на к6 минут' }],
+            special: 'astral-corpse'
+        },
+        alv: {
+            abilities: ['+2 к спасброскам против Чар', 'физическое тело только ночью', '6 раундов в Мире', 'не владеет магией'],
+            saves: [{ against: 'Чары', threshold: '+2', note: 'прибавка' }],
+            companions: ['призыв: один альв Песней Малых владык или трое Руной Астрального владыки'],
+            special: 'alv'
+        },
+        bugbear: {
+            vulnerabilities: ['железное и стальное оружие наносит двойные ранения', '−1 к спасброску против Жгучего света'],
+            abilities: ['замена десятой части гоблинов', 'не менее 15 в гоблинском логове'],
+            saves: [{ against: 'Жгучий свет', threshold: -1, note: 'штраф' }],
+            special: 'bugbear'
+        },
+        'will-o-wisp': {
+            immunities: ['Ослабление', 'обычное оружие'],
+            vulnerabilities: ['магия'],
+            abilities: ['зов в топь', 'спасение в течение четырёх минут', 'нет логова и сокровищ'],
+            saves: [{ against: 'зов в топь', threshold: 7, note: 'каждый человек в отряде' }],
+            lairTreasure: [],
+            special: 'will-o-wisp'
+        },
+        goblin: {
+            vulnerabilities: ['железное и стальное оружие наносит двойные ранения'],
+            abilities: ['видит в темноте', 'избегает дневного света', 'боится железа'],
+            equipment: ['вне логова без доспехов', 'пятая часть логова в кожаных доспехах', 'король: ПН 12, Общие Чары ≤3 кроме Телепатии'],
+            personal: ['к6 бронзовых', 'в доспехе 10–100 бронзовых', 'король 10–100 золотых и к3 украшения'],
+            lairTreasure: ['в логове количество сокровищ удваивается'],
+            special: 'goblin'
+        },
+        dwarf: {
+            immunities: ['особое действие железа'],
+            abilities: ['видит в темноте как человек в сумерках', 'мастера рун и владыки рун', 'шесть видов отрядов'],
+            equipment: ['всегда металлическое оружие и доспехи', 'мастер рун: зачарованный доспех, ПН 12, первые 3 Руны и 2 Песни', 'владыка рун: зачарованные доспех и оружие, ПН 18, первые 8 Рун и 6 Песен', 'король: ПН 24, все 16 Рун и 10 Песен'],
+            personal: ['дварф к6 бронзовых вне логова', 'мастер рун к3 серебряных', 'владыка рун 1–10 серебряных', 'король 10–100 серебряных'],
+            special: 'dwarf'
+        },
+        ogre: {
+            abilities: ['бревно: тяжёлое двуручное, 2 ранения', 'кулак: 1 ранение', 'камень: 1 ранение, 10/20/30 м'],
+            personal: ['на 11–12 (2к6) 1–10 бронзовых'],
+            special: 'ogre'
+        },
+        changeling: {
+            abilities: ['выглядит как человек', '+1 к БА, +2 с оружием', 'разоблачение водой или смехом'],
+            special: 'changeling'
+        },
+        trau: {
+            abilities: ['удар дубиной сбивает с ног', 'может расколоть деревянный щит', 'детёныш: 9 ранений'],
+            personal: ['на 11–12 (2к6) к3 самоцветов'],
+            special: 'trau'
+        },
+        troll: {
+            abilities: ['без предводителя Мораль не проверяет', 'владыки и короли', 'магия владык и королей'],
+            equipment: ['рядовой: дубина или каменный топор, без доспеха', 'владыка: цветной металл', 'король: зачарованные оружие и доспех'],
+            personal: ['на 11–12 (2к6) 1–10 бронзовых'],
+            lairTreasure: ['общий клад племени: 100–600 золотых, 1–100 самоцветов, 1–10 прочих'],
+            special: 'troll'
+        },
+        'troll-lord': { abilities: ['ПН 18', 'два пути обучения'], equipment: ['оружие и доспех из цветного металла'], special: 'troll' },
+        'troll-king': { abilities: ['ПН 24', 'репертуар в пределах последовательности народа'], equipment: ['зачарованные оружие и доспех'], special: 'troll' },
+        'troll-horse': { abilities: ['избегает дневного света'], special: 'troll-horse' },
+        tengu: {
+            abilities: ['ястребиное зрение', 'кожаный доспех', '+1 к БА с копьём и коротким луком'],
+            equipment: ['кожаный доспех', 'копьё или короткий лук'],
+            reinforcements: ['каждые 3 минуты 11–20 воинов, всего к6 отрядов'],
+            special: 'tengu'
+        },
+        fairy: {
+            abilities: ['невидимость по желанию', 'первое ранение в ближнем бою от крупного существа убивает', 'похищение детей', 'Песни и Руны по рангу'],
+            special: 'fairy'
+        },
+        'dark-elf': {
+            vulnerabilities: ['железное и стальное оружие наносит двойные ранения', 'прямой солнечный свет, Свет и Жгучий свет превращают в камень'],
+            abilities: ['видит в полной темноте', 'не владеет магией', 'ложный проводник', 'засада по четыре на путника'],
+            equipment: ['десятая часть в кольчугах, остальные в кожаных доспехах'],
+            special: 'dark-elf'
+        },
+        elf: {
+            abilities: ['конный отряд далее 10 гексов от замка', 'маги входят в численность', 'принцы и Мастера', 'человеческие Общие Чары ≤6'],
+            equipment: ['луки и мечи', 'принцы и Мастера: зачарованные мечи и доспехи из цветного металла', 'Мастер: ещё два магических предмета'],
+            special: 'elf'
+        },
+        'elf-horse': { vulnerabilities: ['дневной свет и железо как на эльфа'], abilities: ['скачет всю ночь без Утомления'], special: 'elf-horse' },
+        al: { abilities: ['облик человека пять раз в сутки'], equipment: ['большие ножницы'], special: 'al' },
+        ghoul: { abilities: ['облик человека пять раз в сутки', 'совет гуля'], saves: [{ against: 'совет гуля', threshold: 8, note: 'спасбросок против Чар' }], lairTreasure: ['клад джинна 1-й ступени'], special: 'ghoul' },
+        djinn: {
+            forms: ['обычный', 'повелитель'],
+            immunities: ['огонь', 'Ослабление'],
+            abilities: ['врождённая невидимость', 'врождённое Безумие', 'Ветер', 'Вдохновение', 'Смена облика', 'ПН 20 / 40 у повелителя'],
+            special: 'djinn'
+        },
+        ifrit: {
+            immunities: ['огонь', 'Ослабление'],
+            abilities: ['полёт', 'Безумие без Напряжения', 'Ветер', 'Вдохновение', 'Смена облика', 'ПН 40', 'заточение умножает ранения, ПН и сокровища одним множителем'],
+            special: 'ifrit'
+        },
+        naga: {
+            immunities: ['Ослабление'],
+            abilities: ['яд: доза на каждые два ранения', 'самоцвет во лбу: 1000 серебряных за полное ранение', 'подводный дворец'],
+            special: 'naga'
+        },
+        rakshasa: { abilities: ['смена облика до четырёх раз в сутки', 'ядовитые ногти'], vulnerabilities: ['дневный свет: +2 к спасброскам против его Чар'], lairTreasure: ['клад джинна'], special: 'rakshasa' },
+        tigbanua: { abilities: ['засада 1–3 (к6)', 'кошачьи предупреждают о засаде'], lairTreasure: [], special: 'tigbanua' },
+        hamadryad: { immunities: ['Ослабление'], vulnerabilities: ['гибель дуба', 'разлука более часа'], abilities: ['зов', 'плен к6 недель'], saves: [{ against: 'зов', threshold: 4, note: 'за каждую зовущую гамадриаду' }], special: 'hamadryad' },
+        dryad: { abilities: ['+2 к уклонению в родном лесу', 'очарование мужчин', 'спутники: воин или к6 сатиров'], saves: [{ against: 'очарование', threshold: 3, note: 'каждый мужчина' }], lairTreasure: ['на 8+ (2к6) два броска по таблице сокровищ'], special: 'dryad' },
+        unicorn: { forms: ['козлоподобный', 'конеподобный', 'Ктесия', 'орикс'], abilities: ['рог-аликорн', 'поимка только девственницей'], special: 'unicorn' },
+        'unicorn-goat': { forms: ['козлоподобный'], special: 'unicorn' },
+        'unicorn-horse': { forms: ['конеподобный'], special: 'unicorn' },
+        'unicorn-ktesias': { forms: ['Ктесия'], special: 'unicorn' },
+        'unicorn-oryx': { forms: ['орикс'], special: 'unicorn' },
+        centaur: { abilities: ['стойбище', 'реакция по таблице', 'три отдельных броска 2к6'], lairTreasure: ['один бросок по таблице сокровищ'], special: 'centaur' },
+        leshy: { immunities: ['Ослабление'], abilities: ['облик от ребёнка до дерева', 'метание валунов'], special: 'leshy' },
+        minotaur: { abilities: ['в логове нападает всегда, вне — на 7+ (2к6)'], lairTreasure: ['на 4–5 (2к6) один бросок по таблице сокровищ'], special: 'minotaur' },
+        nymph: { immunities: ['Ослабление'], abilities: ['смена облика до десяти раз в сутки', 'зов', 'плен'], saves: [{ against: 'зов', threshold: 4, note: 'каждый мужчина' }], lairTreasure: ['на 7–8 (2к6) три броска по таблице сокровищ'], special: 'nymph' },
+        'nymph-nereid': { forms: ['нереида'], special: 'nymph' },
+        'nymph-oread': { forms: ['ореада'], special: 'nymph' },
+        'nymph-naiad': { forms: ['наяда'], special: 'nymph' },
+        satyr: { abilities: ['свирель: спасбросок 2', 'музыка заставляет следовать'], saves: [{ against: 'свирель', threshold: 2, note: 'один раз за встречу' }], personal: ['свирель; на 4–5 (2к6) стоит 2–20 золотых'], special: 'satyr' },
+        cyclops: { abilities: ['дубина: 2 ранения и сбивает', 'валун: 2 ранения в радиусе 3 м', 'проклятие убийцы'], saves: [{ against: 'проклятие', threshold: 4, note: 'общий спасбросок отряда' }], lairTreasure: ['два броска по таблице сокровищ', 'стадо 10–100 овец по 3 серебряных'], special: 'cyclops' },
+        aspidochelone: { immunities: ['обычное оружие'], vulnerabilities: ['магия', 'зачарованное оружие', 'осадные орудия'], special: 'aspidochelone' },
+        vampire: { forms: ['человек', 'облако тумана', 'волк', 'кошка', 'крыса', 'сова', 'муха'], immunities: ['Ослабление'], vulnerabilities: ['серебряное оружие', 'зачарованное оружие', 'магия'], abilities: ['охота', 'облики', 'отпугивание', 'упокоение', 'обращение'], saves: [{ against: 'очарование жертвы', threshold: 10, note: 'жертва' }], special: 'vampire' },
+        basilisk: { immunities: ['очарование', 'подчинение'], abilities: ['прикосновение: спасбросок 13', 'дыхание дробит камень', 'уничтожает растения'], saves: [{ against: 'прикосновение', threshold: 13, note: 'при провале смерть' }], special: 'basilisk' },
+        hydra: { immunities: ['Ослабление', 'оружие и магия против тела'], abilities: ['девять голов', 'центральная голова бессмертна', 'яд', 'отсечение и рост', 'прижигание', 'зубы'], special: 'hydra' },
+        hippogriff: { affiliation: 'dark', abilities: ['полёт', 'рух всегда нападает'], lairTreasure: [], special: 'hippogriff' },
+        griffin: { abilities: ['всегда нападает на конные отряды', 'гнездо удваивает число', 'гнездо: к6 бросков сокровищ'], special: 'griffin' },
+        'hydra-spawn': { immunities: ['Ослабление', 'обычное оружие'], abilities: ['посев зубов', 'оживление', 'приказ', 'обездвиживание после двух ранений', 'условия гибели'], lairTreasure: [], special: 'hydra-spawn' },
+        'ceryneian-hind': { vulnerabilities: ['проклятие убийцы'], abilities: ['убегает', 'загнанная защищается рогами'], saves: [{ against: 'проклятие убийцы', threshold: 8, note: 'спутники — 2' }], personal: ['два золотых рога по 200 золотых'], special: 'ceryneian-hind' },
+        lycanthrope: { forms: ['человек', 'волк', 'медведь', 'лев'], vulnerabilities: ['обычное оружие — половина ранений', 'серебро и особые наконечники — полные'], abilities: ['проклятие', 'оберег', 'настоящее имя'], special: 'lycanthrope' },
+        'lycanthrope-human': { forms: ['человек'], special: 'lycanthrope' },
+        'lycanthrope-wolf': { forms: ['волк'], special: 'lycanthrope' },
+        'lycanthrope-bear': { forms: ['медведь'], special: 'lycanthrope' },
+        'lycanthrope-lion': { forms: ['лев'], special: 'lycanthrope' },
+        'sea-serpent': { forms: ['малый', 'обычный', 'исполинский'], abilities: ['величина в море по к6', 'укус: спасбросок 9+', 'кораблекрушение'], special: 'sea-serpent' },
+        'sea-serpent-small': { forms: ['малый'], special: 'sea-serpent' },
+        'sea-serpent-common': { forms: ['обычный'], special: 'sea-serpent' },
+        'sea-serpent-giant': { forms: ['исполинский'], special: 'sea-serpent' },
+        'nemean-lion': { immunities: ['обычные клинки'], vulnerabilities: ['зачарованное оружие', 'магия'], abilities: ['+1 к БЗ', '+3 к спасброскам против Чар', 'оглушение дубиной'], saves: [{ against: 'Чары', threshold: 3, note: 'прибавка' }], personal: ['шкура стоит 200 золотых'], special: 'nemean-lion' },
+        roc: { forms: ['самка', 'самец', 'яйцо', 'новорождённый', 'оперившийся', 'подросший'], abilities: ['разумный орёл', 'точная таблица ранений по стадии', 'первый полёт подросшего'], lairTreasure: ['2к6: 2–5 нет, 6–8 к6 самоцветов, 9–12 2к6 самоцветов'], special: 'roc' },
+        'roc-female': { forms: ['самка'], special: 'roc' },
+        'roc-male': { forms: ['самец'], special: 'roc' },
+        'stymphalian-bird': { abilities: ['перо-дротик', 'вне полёта +4 к БЗ'], special: 'stymphalian-bird' },
+        sphinx: { abilities: ['загадка', 'вмешательство: спасбросок 15', 'человеческая голова'], saves: [{ against: 'вмешательство', threshold: 15, note: 'при провале смерть' }], lairTreasure: ['на 4–5 (2к6) один бросок'], special: 'sphinx' },
+        'sphinx-beast': { abilities: ['звериная голова: баран 1–3, ястреб 4–6', 'всегда нападает на нейтральных и Свет'], lairTreasure: ['на 4–5 (2к6) один бросок'], special: 'sphinx' },
+        chimera: { abilities: ['три головы', 'козлиная голова: огонь 1–3 (к6)', 'змеиная голова: яд'], special: 'chimera' },
+        aitvaras: { abilities: ['служба', 'кража', 'самоцвет раз в месяц'], special: 'aitvaras' },
+        salamander: { immunities: ['Ослабление'], vulnerabilities: ['огонь не действует на драконов, джиннов, ифритов'], abilities: ['прикосновение: спасбросок 9+'], special: 'elemental' },
+        'magma-lizard': { immunities: ['Ослабление'], abilities: ['жар в радиусе 6 м'], special: 'elemental' },
+        sylph: { immunities: ['Ослабление'], abilities: ['удары воздухом', 'разумен'], special: 'elemental' },
+        thunderbird: { immunities: ['Ослабление'], abilities: ['буря'], special: 'elemental' },
+        undine: { immunities: ['Ослабление'], abilities: ['удары', 'дружелюбна к людям'], special: 'elemental' },
+        'kin-mymidon': { immunities: ['Ослабление'], abilities: ['вода в радиусе 6 м'], special: 'elemental' },
+        gnome: { immunities: ['Ослабление'], vulnerabilities: ['серебро: Яд'], abilities: ['проходит сквозь землю', 'облик огра'], special: 'elemental' },
+        'son-of-gaia': { immunities: ['Ослабление'], abilities: ['сотрясение земли', 'неуязвим, пока касается земли'], special: 'elemental' },
+        etetraum: { immunities: ['Ослабление'], vulnerabilities: ['магия', 'зачарованное оружие'], abilities: ['искажение эфира', 'Безумие'], special: 'elemental' },
+        'astral-well': { immunities: ['Ослабление'], abilities: ['перенос в Астрал'], special: 'elemental' },
+        wolf: { abilities: ['преследование по следу'], personal: ['шкура 2к6 бронзовых'], special: 'wolf' },
+        viper: { abilities: ['засада', 'яд'], saves: [{ against: 'яд', threshold: '+2', note: 'поправка' }], special: 'viper' },
+        hippocamp: { abilities: ['дышит под водой и на воздухе'], lairTreasure: [], special: 'hippocamp' },
+        boar: { immunities: ['Ослабление'], abilities: ['секач, свиньи и поросята'], special: 'boar' },
+        'goat-sheep': { abilities: ['стада у циклопов', '30 рационов'], special: 'goat-sheep' },
+        goat: { abilities: ['стада у циклопов'], special: 'goat-sheep' },
+        sheep: { abilities: ['шерсть', '30 рационов'], special: 'goat-sheep' },
+        lion: { abilities: ['засада 1–3 (к6)'], personal: ['шкура 1–5 бронзовых'], special: 'lion' },
+        horse: { abilities: ['табун 3–30', 'поимка', 'приручение'], special: 'horse' },
+        bear: { abilities: ['1–4 медведя по к6', 'медведица Мораль не проверяет'], personal: ['шкура 1–5 бронзовых'], special: 'bear' },
+        mule: { abilities: ['одичавшие группы 2–20'], special: 'mule' },
+        'mule-packed': { abilities: ['поклажа'], special: 'mule' },
+        monkey: { forms: ['самец', 'самка', 'детёныш'], abilities: ['30% самцов, 40% самок, 30% детёнышей'], special: 'monkey' },
+        'monkey-male': { forms: ['самец'], special: 'monkey' },
+        'monkey-female': { forms: ['самка'], special: 'monkey' },
+        pegasus: { abilities: ['летает', 'седло только с чистой совестью'], special: 'pegasus' },
+        python: { abilities: ['захват и удушение'], special: 'python' },
+        tiger: { abilities: ['засада 1–3 (к6)', 'сбивает с ног'], personal: ['шкура 2к6 бронзовых'], special: 'tiger' },
+        aurochs: { forms: ['бык', 'корова', 'телёнок'], abilities: ['стадо', 'бык атакует при приближении на 18 м'], special: 'aurochs' },
+        'aurochs-bull': { forms: ['бык'], special: 'aurochs' },
+        'aurochs-cow': { forms: ['корова'], special: 'aurochs' },
+        human: { abilities: ['занятие, подготовка и намерения — Рефери'], special: 'human' },
+        'human-soldiers': { abilities: ['численность 2к6', 'состав 7×11', 'вооружение, доспехи и щиты'], special: 'human-soldiers' },
+        'human-bandits': { abilities: ['как солдаты', 'подготовка по прошлым занятиям'], special: 'human-bandits' },
+        'human-peasants': { abilities: ['купцы, обоз или крестьяне'], special: 'human-peasants' },
+        'human-spellcaster': { abilities: ['Ум, ПН, формулы, путь, спутники'], special: 'human-spellcaster' },
+        'human-hunter': { abilities: ['занятие человека'], special: 'human' },
+        'human-woodcutter': { abilities: ['занятие человека'], special: 'human' },
+        'human-shepherd': { abilities: ['занятие человека'], special: 'human' },
+        'human-drover': { abilities: ['занятие человека'], special: 'human' },
+        'human-guide': { abilities: ['занятие человека'], special: 'human' },
+        'human-caravan': { abilities: ['обоз'], special: 'human-peasants' },
+        'human-fishermen': { abilities: ['занятие человека'], special: 'human' },
+        'human-ferryman': { abilities: ['занятие человека'], special: 'human' }
+    };
+
+    function bestiaryBuildRecord(entry) {
+        var extra = BESTIARY_EXTRA[entry.id] || {};
+        var traits = {};
+        BESTIARY_TRAIT_KEYS.forEach(function (key) {
+            if (Object.prototype.hasOwnProperty.call(extra, key)) traits[key] = extra[key];
+            else if (key === 'affiliation' && Object.prototype.hasOwnProperty.call(BESTIARY_AFFILIATION, entry.id)) traits[key] = BESTIARY_AFFILIATION[entry.id];
+            else traits[key] = null;
+        });
+        traits.unknown = BESTIARY_TRAIT_KEYS.filter(function (key) { return traits[key] === null; });
+        return {
+            id: entry.id,
+            name: entry.name,
+            group: entry.group,
+            source: entry.source,
+            stats: entry,
+            traits: traits
+        };
+    }
+
+    function bestiaryBuildAll() {
+        var out = [];
+        REGISTRY_LIST.forEach(function (entry) { out.push(bestiaryBuildRecord(entry)); });
+        return out;
+    }
+
+    var BESTIARY = bestiaryBuildAll();
+    var BESTIARY_BY_ID = {};
+    BESTIARY.forEach(function (record) { BESTIARY_BY_ID[record.id] = record; });
+
+    function bestiaryGet(id) {
+        if (!BESTIARY_BY_ID[id]) throw new Error('Неизвестная статья бестиария: ' + id);
+        return BESTIARY_BY_ID[id];
+    }
+
+    function bestiaryResolve(id, opts) {
+        opts = opts || {};
+        var record = bestiaryGet(id);
+        return {
+            id: record.id,
+            name: record.name,
+            group: record.group,
+            source: record.source,
+            stats: record.stats,
+            traits: record.traits,
+            population: opts.population || record.stats.number,
+            known: opts.known || null,
+            special: record.traits.special || null
+        };
+    }
+
+    // ---------- private procedures (II.4a) ----------
+
+    function bestiaryAnakim(opts, rng) {
+        opts = opts || {};
+        var int = opts.int !== undefined ? opts.int : rng.d2d6('2к6 Ума анакима');
+        if (!isWholeNumber(int) || int < 1) throw new Error('Ум анакима должен быть целым положительным');
+        var magic = int >= 10;
+        var thresholds = magic ? { weapon: 9, armor: 7 } : { weapon: 11, armor: 10 };
+        var weaponRoll = opts.weaponRoll !== undefined ? opts.weaponRoll : null;
+        var armorRoll = opts.armorRoll !== undefined ? opts.armorRoll : null;
+        var weaponEnchanted = opts.weaponEnchanted !== undefined ? Boolean(opts.weaponEnchanted) : null;
+        var armorEnchanted = opts.armorEnchanted !== undefined ? Boolean(opts.armorEnchanted) : null;
+        if (weaponEnchanted === null) {
+            if (weaponRoll === null) weaponRoll = rng.d2d6('2к6 зачарования оружия анакима');
+            weaponEnchanted = weaponRoll >= thresholds.weapon;
+        }
+        if (armorEnchanted === null) {
+            if (armorRoll === null) armorRoll = rng.d2d6('2к6 зачарования доспеха анакима');
+            armorEnchanted = armorRoll >= thresholds.armor;
+        }
+        var location = opts.location || 'wild';
+        if (['wild', 'castle'].indexOf(location) < 0) throw new Error('Место анакима: wild или castle');
+        var griffins = opts.griffins !== undefined ? opts.griffins : (location === 'castle' ? rng.d2d6('2к6 грифонов в замке') : rng.d3('к3 грифонов вне замка'));
+        var captives = 0;
+        var captivesRoll = null;
+        if (location === 'castle') {
+            if (opts.captives !== undefined) captives = opts.captives;
+            else {
+                captivesRoll = rng.d2d6('2к6 пленниц в замке');
+                captives = captivesRoll >= 8 ? rng.d6('к6 пленниц') : 0;
+            }
+        }
+        var spells = magic ? {
+            status: 'referee',
+            candidates: FORMULAS.filter(function (f) { return f.group === 'dark'; }).map(function (f) { return { id: f.id, name: f.name }; })
+        } : { status: 'none' };
+        var weapon = null;
+        var armor = null;
+        if (weaponEnchanted) weapon = opts.generateEquipment ? rollSword({}, rng) : { status: 'referee', note: 'Свойства оружия по Приложению III' };
+        if (armorEnchanted) armor = opts.generateEquipment ? rollArmorShield(rng) : { status: 'referee', note: 'Свойства доспеха по Приложению III' };
+        var hoard = opts.withHoard ? anakimHoard({ state: opts.state }, rng) : null;
+        return {
+            id: 'anakim',
+            int: int,
+            magicAccess: magic,
+            pn: 18,
+            spells: spells,
+            weaponEnchanted: weaponEnchanted,
+            weaponRoll: weaponRoll,
+            weaponThreshold: thresholds.weapon,
+            weapon: weapon,
+            armorEnchanted: armorEnchanted,
+            armorRoll: armorRoll,
+            armorThreshold: thresholds.armor,
+            armor: armor,
+            location: location,
+            griffins: griffins,
+            captives: captives,
+            captivesRoll: captivesRoll,
+            hoard: hoard,
+            source: 'Приложение I. Анаким'
+        };
+    }
+
+    function bestiaryDjinn(opts, rng) {
+        opts = opts || {};
+        var affiliation = opts.affiliation;
+        if (affiliation === undefined) {
+            var a = rng.d6('к6 принадлежности джинна');
+            affiliation = a <= 2 ? 'light' : (a <= 4 ? 'neutral' : 'dark');
+        }
+        var invisible = opts.invisible !== undefined ? Boolean(opts.invisible) : rng.d6('к6 невидимости джинна') <= 3;
+        var lord = Boolean(opts.lord);
+        var spells = ['special-wind', 'special-inspiration', 'special-shapeshift'].map(function (id) {
+            var f = FORMULA_BY_ID[id];
+            return { id: f.id, name: f.name, modes: f.modes.map(function (m) { return { cost: m.cost, prep: m.prep, save: m.save }; }) };
+        });
+        return {
+            id: lord ? 'djinn-lord' : 'djinn',
+            affiliation: affiliation,
+            lord: lord,
+            wounds: lord ? 9 : 5,
+            attacks: lord ? 4 : 2,
+            pn: lord ? 40 : 20,
+            innate: {
+                invisibility: invisible,
+                insanity: true,
+                tension: 0,
+                note: 'Врождённые способности не накапливают Напряжение'
+            },
+            spells: spells,
+            lair: opts.withLair ? { status: 'referee', note: 'Логово готовится отдельно; II.4c' } : null,
+            source: 'Приложение I. Джинн'
+        };
+    }
+
+    function bestiaryIfrit(opts, rng) {
+        opts = opts || {};
+        var trapped = opts.trapped;
+        if (trapped === undefined) trapped = rng.d2d6('2к6 заточения ифрита') >= 8;
+        var multiplier = 1;
+        if (trapped) multiplier = opts.trapMultiplier !== undefined ? opts.trapMultiplier : rng.d6('к6 множителя заточения');
+        var spells = ['special-wind', 'special-inspiration', 'special-shapeshift'].map(function (id) {
+            var f = FORMULA_BY_ID[id];
+            return { id: f.id, name: f.name, modes: f.modes.map(function (m) { return { cost: m.cost, prep: m.prep, save: m.save }; }) };
+        });
+        var hoard = null;
+        if (opts.withHoard) hoard = ifritHoard({ trapped: trapped, trapMultiplier: multiplier, state: opts.state }, rng);
+        return {
+            id: 'ifrit',
+            trapped: trapped,
+            multiplier: multiplier,
+            wounds: 9 * multiplier,
+            attacks: 6,
+            pn: 40 * multiplier,
+            innate: { invisibility: false, insanity: true, tension: 0 },
+            spells: spells,
+            permanentSpells: opts.withLair ? { status: 'referee', count: rng.d6('к6 + 4 постоянных чар') + 4 } : null,
+            hoard: hoard,
+            source: 'Приложение I. Ифрит'
+        };
+    }
+
+    function bestiaryNaga(opts, rng) {
+        opts = opts || {};
+        var side = opts.side;
+        if (side === undefined) side = rng.d6('к6 стороны наги') <= 4 ? 'neutral' : 'light';
+        var fullWounds = 5;
+        var doses = Math.ceil(fullWounds / 2);
+        var gem = nagaGem(fullWounds);
+        var currentWounds = opts.currentWounds !== undefined ? opts.currentWounds : fullWounds;
+        var palace = opts.palace;
+        if (palace === undefined) palace = opts.shore ? rng.d2d6('2к6 подводного дворца') >= 11 : false;
+        var palaceNaga = 0;
+        var palaceHoard = [];
+        if (palace) {
+            palaceNaga = opts.palaceNaga !== undefined ? opts.palaceNaga : rng.d6('к6 наг во дворце');
+            for (var i = 0; i < palaceNaga; i++) palaceHoard.push(nagaHoard({ state: opts.state }, rng));
+        }
+        return {
+            id: 'naga',
+            side: side,
+            fullWounds: fullWounds,
+            currentWounds: currentWounds,
+            poisonDoses: doses,
+            poisonNote: 'Дозы считаются от полного предела ранений, не от текущего',
+            gem: gem,
+            gemNote: 'Стоимость самоцвета не уменьшается от полученных ранений',
+            palace: palace,
+            palaceNaga: palaceNaga,
+            palaceHoard: palaceHoard,
+            source: 'Приложение I. Нага'
+        };
+    }
+
+    function bestiaryHydra(opts) {
+        opts = opts || {};
+        var count = opts.heads === undefined ? 9 : opts.heads;
+        if (!isWholeNumber(count) || count < 1) throw new Error('Число голов должно быть целым положительным');
+        var heads = [];
+        for (var i = 0; i < count; i++) {
+            var central = i === 0;
+            heads.push({
+                index: i,
+                central: central,
+                maxWounds: central ? 2 : 1,
+                wounds: central ? 2 : 1,
+                severed: false,
+                cauterized: false,
+                regrowsAt: null
+            });
+        }
+        return {
+            id: 'hydra',
+            heads: heads,
+            headCount: count,
+            centralHeadIndex: 0,
+            attacks: 'по числу голов, один БА на цель',
+            morality: 'none',
+            note: 'Одно существо; головы не являются отдельными бойцами',
+            source: 'Приложение I. Гидра'
+        };
+    }
+
+    function hydraAttack(headsOnTarget) {
+        if (!isWholeNumber(headsOnTarget) || headsOnTarget < 1) throw new Error('Число атакующих голов должно быть положительным');
+        var bonus = Math.floor(headsOnTarget / 3);
+        var wounds;
+        if (headsOnTarget <= 5) wounds = 1;
+        else if (headsOnTarget <= 15) wounds = 2;
+        else if (headsOnTarget <= 25) wounds = 3;
+        else wounds = 3 + Math.ceil((headsOnTarget - 25) / 10);
+        return { heads: headsOnTarget, attackBonus: bonus, wounds: wounds };
+    }
+
+    function hydraSever(state, index) {
+        if (!state || !state.heads || !state.heads[index]) throw new Error('Нет такой головы гидры');
+        var head = state.heads[index];
+        if (head.severed) return { status: 'already-severed', head: head };
+        head.severed = true;
+        if (head.central) {
+            return {
+                status: 'central-severed',
+                head: head,
+                newHydraDays: 30,
+                bodyDiesDays: '2к6',
+                note: 'Бессмертная голова остаётся живой; если её не закопать, через 30 дней вырастет новая гидра'
+            };
+        }
+        head.regrowsAt = 'end-of-next-round';
+        return {
+            status: 'mortal-severed',
+            head: head,
+            regrows: 2,
+            regrowsAt: 'end-of-next-round',
+            cauterizeWindow: true,
+            teeth: 10
+        };
+    }
+
+    function hydraCauterize(state, index, roll) {
+        if (!state || !state.heads || !state.heads[index]) throw new Error('Нет такой головы гидры');
+        var head = state.heads[index];
+        if (head.central) return { status: 'central-cannot-cauterize' };
+        if (!head.severed) return { status: 'not-severed' };
+        if (head.cauterized) return { status: 'already-attempted' };
+        head.cauterized = true;
+        var success = roll >= 6;
+        if (success) head.regrowsAt = null;
+        return { status: success ? 'cauterized' : 'failed', roll: roll, oneAttempt: true };
+    }
+
+    function hydraTeeth(state) {
+        return state.heads.filter(function (h) { return !h.central && h.severed; }).length * 10;
+    }
+
+    function hydraPoisonCheck(strength, roll) {
+        if (!isWholeNumber(strength)) throw new Error('Сила должна быть целым числом');
+        return { inhaled: roll > strength, strength: strength, roll: roll };
+    }
+
+    var ROC_WOUNDS = {
+        10: { female: 2, male: 2 }, 20: { female: 3, male: 4 },
+        30: { female: 5, male: 6 }, 40: { female: 6, male: 7 },
+        50: { female: 8, male: 9 }, 60: { female: 9, male: 11 },
+        70: { female: 10, male: 12 }, 80: { female: 12, male: 14 },
+        90: { female: 13, male: 16 }, 100: { female: 15, male: 18 }
+    };
+
+    function rocStageSize(stage, rng) {
+        if (stage === 'newborn') {
+            var a;
+            do { a = rng.d6('к6 величины новорождённого'); } while (a >= 5);
+            return a * 10;
+        }
+        if (stage === 'fledged') {
+            var b;
+            do { b = rng.d6('к6 величины оперившегося'); } while (b >= 5);
+            return 50 + (b - 1) * 10;
+        }
+        if (stage === 'grown') {
+            var c = rng.d6('к6 величины подросшего');
+            return c <= 2 ? 80 : (c <= 4 ? 90 : 100);
+        }
+        throw new Error('Стадия руха: newborn, fledged или grown');
+    }
+
+    function rocWounds(stage, sex, sizePercent) {
+        if (stage === 'egg') return 0;
+        var row = ROC_WOUNDS[sizePercent];
+        if (!row) throw new Error('Нет строки ранений руха для ' + sizePercent + '%');
+        if (sex !== 'female' && sex !== 'male') throw new Error('Пол руха: female или male');
+        return row[sex];
+    }
+
+    function rocSex(rng) {
+        return rng.d6('к6 пола руха') <= 2 ? 'male' : 'female';
+    }
+
+    function rocChick(stage, rng) {
+        var sex = rocSex(rng);
+        var sizePercent = rocStageSize(stage, rng);
+        return {
+            stage: stage,
+            sex: sex,
+            sizePercent: sizePercent,
+            wounds: rocWounds(stage, sex, sizePercent),
+            combatant: true,
+            canFly: stage === 'grown',
+            note: stage === 'newborn' ? 'Не покидает гнездо и не летает' : (stage === 'fledged' ? 'Не удаляется от гнезда далее 6 м и не летает' : 'Может летать после первого полёта')
+        };
+    }
+
+    function rocEncounter(opts, rng) {
+        opts = opts || {};
+        var terrain = opts.terrain || 'other';
+        var mountain = terrain === 'mountains' || terrain === 'plateau';
+        var result = {
+            id: 'roc',
+            terrain: terrain,
+            adults: [],
+            eggs: [],
+            chicks: [],
+            combatants: [],
+            treasure: null,
+            source: 'Приложение I. Рух'
+        };
+        if (!mountain) {
+            var sex = opts.sex || rocSex(rng);
+            result.adults.push({ sex: sex, wounds: rocWounds('adult', sex, 100) });
+        } else {
+            var roll = rng.d2d6('2к6 встречи с рухом');
+            result.roll = roll;
+            if (roll <= 7) {
+                var s = opts.sex || rocSex(rng);
+                result.adults.push({ sex: s, wounds: rocWounds('adult', s, 100) });
+            } else if (roll <= 9) {
+                result.adults.push({ sex: 'female', wounds: rocWounds('adult', 'female', 100) });
+                result.adults.push({ sex: 'male', wounds: rocWounds('adult', 'male', 100) });
+                var eggCount = opts.eggs !== undefined ? opts.eggs : rng.d3('к3 яиц');
+                for (var e = 0; e < eggCount; e++) result.eggs.push({ stage: 'egg', combatant: false });
+            } else if (roll === 10) {
+                result.adults.push({ sex: 'female', wounds: rocWounds('adult', 'female', 100) });
+                result.adults.push({ sex: 'male', wounds: rocWounds('adult', 'male', 100) });
+                if (opts.newborns === undefined) result.pendingNewborns = { min: 1, max: 2, status: 'referee' };
+                else for (var n = 0; n < opts.newborns; n++) result.chicks.push(rocChick('newborn', rng));
+            } else if (roll === 11) {
+                result.adults.push({ sex: 'female', wounds: rocWounds('adult', 'female', 100) });
+                result.adults.push({ sex: 'male', wounds: rocWounds('adult', 'male', 100) });
+                if (opts.fledged === undefined) result.pendingFledged = { min: 1, max: 2, status: 'referee' };
+                else for (var f = 0; f < opts.fledged; f++) result.chicks.push(rocChick('fledged', rng));
+            } else {
+                if (opts.grown === undefined) result.pendingGrown = { min: 1, max: 2, status: 'referee' };
+                else for (var g = 0; g < opts.grown; g++) result.chicks.push(rocChick('grown', rng));
+            }
+        }
+        result.combatants = result.adults.concat(result.chicks);
+        return result;
+    }
+
+    function rocFirstFlight(opts, rng) {
+        opts = opts || {};
+        if (opts.stage !== 'grown') return { status: 'not-applicable', note: 'Проверка относится только к подросшему птенцу' };
+        if (opts.alreadyFlown) return { status: 'already-flown', firstFlight: false };
+        var roll = rng.d2d6('2к6 первого полёта');
+        return { status: roll >= 11 ? 'first-flight' : 'no-flight', roll: roll, firstFlight: roll >= 11, once: true };
+    }
+
+    function rocNestTreasure(rng) {
+        var roll = rng.d2d6('2к6 сокровищ гнезда руха');
+        var count = 0;
+        if (roll >= 9) count = rng.d2d6('2к6 самоцветов гнезда');
+        else if (roll >= 6) count = rng.d6('к6 самоцветов гнезда');
+        return {
+            roll: roll,
+            count: count,
+            gems: count ? rollGems(count, rng) : null,
+            source: 'Приложение I. Рух. Сокровища'
+        };
+    }
+
+    function bestiaryGriffin(opts, rng) {
+        opts = opts || {};
+        var number = opts.number !== undefined ? opts.number : rng.d3('к3 грифонов');
+        var terrain = opts.terrain || 'other';
+        var inNest = opts.nest;
+        var nestRoll = null;
+        if (inNest === undefined) {
+            if (terrain === 'forest' || terrain === 'mountains') {
+                nestRoll = rng.d2d6('2к6 гнезда грифона');
+                inNest = nestRoll >= 7 && nestRoll <= 8;
+            } else inNest = false;
+        }
+        if (inNest) number *= 2;
+        var nestLocation = null;
+        if (inNest && terrain === 'mountains') {
+            var l = rng.d2d6('2к6 расположения гнезда');
+            nestLocation = l >= 4 && l <= 5 ? 'mine-entrance' : 'nest';
+        }
+        var treasure = null;
+        if (inNest && opts.withTreasure) {
+            var rolls = rng.d6('к6 бросков сокровищ гнезда');
+            treasure = [];
+            for (var i = 0; i < rolls; i++) treasure.push(rollCache({ state: opts.state }, rng));
+        }
+        var attackMounted = true;
+        var attackOthers = opts.attackOthers !== undefined ? Boolean(opts.attackOthers) : ((opts.mounted || inNest) ? true : rng.d2d6('2к6 нападения грифона') >= 7);
+        return {
+            id: 'griffin',
+            number: number,
+            terrain: terrain,
+            inNest: inNest,
+            nestRoll: nestRoll,
+            nestLocation: nestLocation,
+            treasureRolls: treasure ? treasure.length : 0,
+            treasure: treasure,
+            attackMounted: attackMounted,
+            attackOthers: attackOthers,
+            note: 'Грифоны всегда нападают на конные отряды и на тех, кто не покидает гнездо',
+            source: 'Приложение I. Грифон'
+        };
+    }
+
+    function bestiaryTengu(opts, rng) {
+        opts = opts || {};
+        var affiliation = opts.affiliation;
+        if (affiliation === undefined) {
+            var a = rng.d6('к6 принадлежности тэнгу');
+            affiliation = a === 1 ? 'light' : (a <= 5 ? 'neutral' : 'dark');
+        }
+        var patrol = opts.patrol === undefined ? { status: 'referee', min: 1, max: 10 } : opts.patrol;
+        return {
+            id: 'tengu',
+            affiliation: affiliation,
+            patrol: patrol,
+            city: opts.city || null,
+            note: 'Дозор, город и подкрепления — отдельные сущности',
+            source: 'Приложение I. Тэнгу'
+        };
+    }
+
+    function tenguCity(opts, rng) {
+        opts = opts || {};
+        var roll = opts.roll !== undefined ? opts.roll : rng.d2d6('2к6 города тэнгу');
+        var inCity = roll >= 4 && roll <= 5;
+        var population = opts.population;
+        if (inCity && population === undefined) population = { status: 'referee', min: 40, max: 400 };
+        return {
+            roll: roll,
+            inCity: inCity,
+            population: inCity ? population : 0,
+            source: 'Приложение I. Тэнгу. Город'
+        };
+    }
+
+    function tenguReinforcements(opts, rng) {
+        opts = opts || {};
+        var groups = opts.groups !== undefined ? opts.groups : rng.d6('к6 отрядов подкрепления');
+        var available = opts.cityPopulation !== undefined ? opts.cityPopulation : null;
+        var free = available;
+        var out = [];
+        var shortfall = 0;
+        for (var i = 0; i < groups; i++) {
+            var size = opts.sizes && opts.sizes[i] !== undefined ? opts.sizes[i] : { status: 'referee', min: 11, max: 20 };
+            var count = isWholeNumber(size) ? size : null;
+            if (count === null) {
+                out.push({ group: i + 1, arrivalMinutes: 3 * (i + 1), size: size, drawnFromCity: available !== null, shortfall: 0 });
+                continue;
+            }
+            var actual = count;
+            if (free !== null) {
+                actual = Math.min(count, free);
+                free -= actual;
+                shortfall += count - actual;
+            }
+            out.push({ group: i + 1, arrivalMinutes: 3 * (i + 1), size: count, actual: actual, drawnFromCity: available !== null, shortfall: count - actual });
+        }
+        return {
+            groups: out,
+            totalGroups: groups,
+            cityPopulation: available,
+            remainingCityPopulation: free,
+            shortfall: shortfall,
+            source: 'Приложение I. Тэнгу. Подкрепления'
+        };
+    }
+
+    function willOWispDisposition(opts, rng) {
+        opts = opts || {};
+        var roll = opts.roll !== undefined ? opts.roll : rng.d6('к6 нрава огонька');
+        return { roll: roll, disposition: roll <= 4 ? 'malevolent' : 'benevolent', source: 'Приложение I. Блуждающий огонёк' };
+    }
+
+    function willOWispCharm(opts, rng) {
+        opts = opts || {};
+        var humans = opts.humans === undefined ? 0 : opts.humans;
+        var saves = [];
+        for (var i = 0; i < humans; i++) {
+            var first = opts.saves && opts.saves[i] !== undefined ? opts.saves[i] : rng.d2d6('2к6 спасброска от зова');
+            var success = first >= 7;
+            var minutes = success ? rng.d6('к6 минут оцепенения') : null;
+            var second = success ? null : (opts.secondSaves && opts.secondSaves[i] !== undefined ? opts.secondSaves[i] : rng.d2d6('2к6 спасброска у трясины'));
+            saves.push({
+                human: i + 1,
+                first: first,
+                success: success,
+                minutes: minutes,
+                follows: !success,
+                second: second,
+                rescuedBySecond: second !== null && second !== undefined ? second >= 7 : null
+            });
+        }
+        return {
+            disposition: opts.disposition || null,
+            humans: humans,
+            saves: saves,
+            rescueWindowMinutes: 4,
+            note: 'Спасение: Рассеивание магии, догнать или удержать; после четырёх минут неспасённые погибают',
+            source: 'Приложение I. Блуждающий огонёк. Зов в топь'
+        };
+    }
+
+    var SEA_SERPENT_SIZES = {
+        small: { min: 5, max: 6, name: 'малый' },
+        common: { min: 9, max: 11, name: 'обычный' },
+        giant: { min: 12, max: 14, name: 'исполинский' }
+    };
+
+    function bestiarySeaSerpent(opts, rng) {
+        opts = opts || {};
+        var size = opts.size || null;
+        if (!size && opts.encounterResult) {
+            if (opts.encounterResult === 'sea-serpent-small') size = 'small';
+            else if (opts.encounterResult === 'sea-serpent-common') size = 'common';
+            else if (opts.encounterResult === 'sea-serpent-giant') size = 'giant';
+        }
+        var roll = null;
+        if (!size && opts.marine) {
+            roll = rng.d6('к6 величины морского змея');
+            size = roll <= 2 ? 'small' : (roll <= 4 ? 'common' : 'giant');
+        }
+        var affiliation = opts.affiliation;
+        if (affiliation === undefined) affiliation = rng.d6('к6 принадлежности морского змея') <= 4 ? 'neutral' : 'dark';
+        var info = size ? SEA_SERPENT_SIZES[size] : null;
+        return {
+            id: 'sea-serpent',
+            size: size,
+            sizeName: info ? info.name : null,
+            wounds: info ? { min: info.min, max: info.max } : { status: 'referee', note: 'Величина не определена; таблица применяется при встрече в море' },
+            sizeRoll: roll,
+            affiliation: affiliation,
+            length: opts.length !== undefined ? opts.length : { status: 'referee' },
+            biteSave: 9,
+            note: 'Если таблица встречи задала малого/обычного/исполинского змея, величина не перебрасывается',
+            source: 'Приложение I. Морской змей'
+        };
+    }
+
+    var LYCANTHROPE_FORMS = {
+        human: { wounds: 'traits', attacks: 'equipment', speed: { ground: [12, 24] } },
+        wolf: { wounds: { min: 1, max: 2 }, attacks: '1 (укус)', speed: { ground: [18, 36] } },
+        bear: { wounds: 6, attacks: '2 (лапа и укус)', speed: { ground: [18, 36] } },
+        lion: { wounds: 4, attacks: '3 (укус и два когтя)', speed: { ground: [18, 36] } }
+    };
+
+    function bestiaryLycanthrope(opts) {
+        opts = opts || {};
+        var form = opts.form || null;
+        if (!form) {
+            return {
+                status: 'needs-form',
+                forms: Object.keys(LYCANTHROPE_FORMS),
+                note: 'Облик не указан; книга не даёт таблицы случайного выбора. Конкретный облик задаёт Рефери или таблица встречи.',
+                source: 'Приложение I. Ликантроп'
+            };
+        }
+        var stats = LYCANTHROPE_FORMS[form];
+        if (!stats) throw new Error('Неизвестный облик ликантропа: ' + form);
+        var damage = 'half';
+        if (opts.silver || opts.crafted) damage = 'full';
+        else if (opts.magic) damage = 'normal';
+        return {
+            id: 'lycanthrope',
+            form: form,
+            wounds: stats.wounds,
+            attacks: stats.attacks,
+            speed: stats.speed,
+            ordinaryWeaponDamage: damage,
+            silverOrCraftedDamage: 'full',
+            magicDamage: 'normal',
+            amuletSave: 8,
+            trueNameRangeMeters: 3,
+            note: 'Обычное оружие наносит половину ранений; серебро и особые наконечники — полные; магия по описанию',
+            source: 'Приложение I. Ликантроп'
+        };
+    }
+
+    function lycanthropeAmulet(roll) {
+        return { roll: roll, retreats: roll <= 8, stops: roll >= 9 };
+    }
+
+    var UNICORN_VARIANTS = {
+        goat: { wounds: 2, attacks: '1 (рог)', speed: { ground: [30, 60] }, name: 'козлоподобный' },
+        horse: { wounds: 5, attacks: '3 (рог, два копыта)', speed: { ground: [60, 120] }, name: 'конеподобный' },
+        ktesias: { wounds: 6, attacks: '2 (рог, топтание)', speed: { ground: [30, 60] }, name: 'Ктесия' },
+        oryx: { wounds: 3, attacks: '1 (рог)', speed: { ground: [45, 90] }, name: 'орикс' }
+    };
+
+    function bestiaryUnicorn(opts) {
+        opts = opts || {};
+        var variant = opts.variant || 'horse';
+        if (UNICORN_VARIANTS[variant] === undefined) throw new Error('Неизвестный вид единорога: ' + variant);
+        var info = UNICORN_VARIANTS[variant];
+        return {
+            id: 'unicorn-' + variant,
+            variant: variant,
+            name: info.name,
+            wounds: info.wounds,
+            attacks: info.attacks,
+            speed: info.speed,
+            capture: 'Только человеческая девственница может завоевать доверие; скорость рядом с ней вдвое меньше',
+            alicorn: 'Рог обезвреживает обычный и магический яд и снимает «Агонию»; ранения сохраняются',
+            note: 'По умолчанию используется конеподобный единорог; известный вид не перевыбирается',
+            source: 'Приложение I. Единорог'
+        };
+    }
+
+    function bestiaryOgre(opts, rng) {
+        opts = opts || {};
+        var location = opts.location || 'wild';
+        var number = opts.number;
+        if (number === undefined) {
+            number = location === 'lair' ? { status: 'referee', min: 11, max: 20 } : { status: 'referee', min: 1, max: 4 };
+        }
+        var females = opts.females !== undefined ? opts.females : (location === 'lair' ? { status: 'referee', min: 1, max: 10 } : 0);
+        var treasureRoll = opts.treasureRoll !== undefined ? opts.treasureRoll : rng.d2d6('2к6 добычи огра');
+        var money = treasureRoll >= 11 ? { status: 'referee', min: 1, max: 10, note: 'бронзовые монеты' } : { status: 'none' };
+        return {
+            id: 'ogre',
+            location: location,
+            number: number,
+            females: females,
+            treasureRoll: treasureRoll,
+            money: money,
+            note: 'Самки на пятую часть мельче и сообразительнее, боевые показатели те же',
+            source: 'Приложение I. Огр'
+        };
+    }
+
+    function bestiaryTrau(opts, rng) {
+        opts = opts || {};
+        var count = opts.count === undefined ? rng.d3('к3 трау') : opts.count;
+        var group = [];
+        for (var i = 0; i < count; i++) {
+            group.push(i < 2 ? { type: 'adult', wounds: 12 } : { type: 'child', wounds: 9, note: 'на четверть мельче взрослого' });
+        }
+        var treasureRoll = opts.treasureRoll !== undefined ? opts.treasureRoll : rng.d2d6('2к6 добычи трау');
+        return {
+            id: 'trau',
+            count: count,
+            group: group,
+            treasureRoll: treasureRoll,
+            treasure: treasureRoll >= 11 ? { status: 'referee', count: { min: 1, max: 3 }, kind: 'gems' } : { status: 'none' },
+            note: 'Трау могут нести королевское серебро',
+            source: 'Приложение I. Трау'
+        };
+    }
+
+    function bestiaryChangeling(opts, rng) {
+        opts = opts || {};
+        var monthly = opts.monthlyRoll !== undefined ? opts.monthlyRoll : rng.d2d6('2к6 ежемесячного нападения');
+        var exposure = opts.exposureRoll !== undefined ? opts.exposureRoll : rng.d2d6('2к6 разоблачения');
+        return {
+            id: 'changeling',
+            attackBonus: 1,
+            armedAttackBonus: 2,
+            monthlyRoll: monthly,
+            attacksThisMonth: monthly >= 11,
+            exposureRoll: exposure,
+            exposed: exposure >= 9,
+            note: 'На 9+ подменыш исчезает, иначе нападает на весь отряд; одна попытка на отряд',
+            source: 'Приложение I. Подменыш'
+        };
+    }
+
+    function vampireCharm(roll) {
+        return { roll: roll, charmed: roll < 10, note: 'Спасбросок жертвы против Чар стоимостью 10' };
+    }
+
+    function vampireRepel(means, roll) {
+        var threshold = means === 'cross' ? 7 : 6;
+        if (['silver', 'garlic', 'cross'].indexOf(means) < 0) throw new Error('Средство: silver, garlic или cross');
+        return { means: means, threshold: threshold, roll: roll, retreats: roll < threshold, note: 'При провале вампир не атакует предъявившего до конца раунда' };
+    }
+
+    var VAMPIRE_FORMS = {
+        human: { speed: { ground: [12, 24] }, abilities: [] },
+        mist: { speed: { ground: [3, 6] }, abilities: ['проходит сквозь двери, не защищённые от вампиров'] },
+        wolf: { speed: { ground: [18, 36] }, abilities: ['сражается как волк-оборотень'] },
+        cat: { speed: { ground: [9, 18] }, abilities: ['бесшумное передвижение'] },
+        rat: { speed: { ground: [6, 12] }, abilities: ['возможности обычной крысы'] },
+        owl: { speed: { fly: [24, 48] }, abilities: ['полёт'] },
+        fly: { speed: { fly: [3, 6] }, abilities: ['полёт'] }
+    };
+
+    function vampireForm(form) {
+        if (!VAMPIRE_FORMS[form]) throw new Error('Неизвестный облик вампира: ' + form);
+        return { form: form, speed: VAMPIRE_FORMS[form].speed, abilities: VAMPIRE_FORMS[form].abilities.slice() };
+    }
+
+    function basiliskTouch(roll) {
+        return { roll: roll, saved: roll >= 13, note: 'Спасбросок против Чар стоимостью 13; при провале смерть' };
+    }
+
+    function sphinxHeadSex(roll) {
+        return { roll: roll, sex: roll <= 2 ? 'male' : 'female' };
+    }
+
+    function sphinxBeastHead(roll) {
+        return { roll: roll, head: roll <= 3 ? 'ram' : 'hawk' };
+    }
+
+    function sphinxRiddle(opts) {
+        opts = opts || {};
+        if (opts.int === undefined || opts.roll === undefined) throw new Error('Для загадки нужны Ум и результат 2к6');
+        var penalty = opts.spellcaster ? 2 : 0;
+        return {
+            roll: opts.roll,
+            int: opts.int,
+            spellcasterPenalty: penalty,
+            effective: opts.roll - penalty,
+            solved: opts.roll - penalty <= opts.int,
+            note: 'Если результат не превышает Ума отгадчика, сфинкс погибает; иначе отгадчик гибнет'
+        };
+    }
+
+    function chimeraBreath(roll) {
+        return { roll: roll, breathes: roll <= 3, cooldownRounds: 2 };
+    }
+
+    function hydraSpawn(count) {
+        var out = [];
+        for (var i = 0; i < count; i++) {
+            out.push({
+                index: i,
+                wounds: 2,
+                immobilized: false,
+                attacks: '1 (меч)',
+                note: 'При двух ранениях обездвижен, но продолжает атаковать в пределах 1,5 м'
+            });
+        }
+        return {
+            count: count,
+            skeletons: out,
+            destruction: ['полное погружение в воду', 'Чары «Дождь»', 'гибель создателя', 'уничтожение цели', 'удаление цели далее 60 м без видимости'],
+            source: 'Приложение I. Дети гидры'
+        };
+    }
+
+    var ELEMENTAL_INFO = {
+        salamander: { name: 'Саламандра', element: 'fire', size: 'small', cost: 5, wounds: 3, attacks: '2 (прикосновения)', speed: { ground: [18, 36] } },
+        'magma-lizard': { name: 'Магмовый ящер', element: 'fire', size: 'large', cost: 10, wounds: 6, attacks: 'жаром', speed: { ground: [24, 48] } },
+        sylph: { name: 'Сильф', element: 'air', size: 'small', cost: 5, wounds: 3, attacks: '2 (удары воздухом)', speed: { fly: [36, 72] } },
+        thunderbird: { name: 'Громовая птица', element: 'air', size: 'large', cost: 10, wounds: 6, attacks: 'бурей', speed: { fly: [36, 72] } },
+        undine: { name: 'Ундина', element: 'water', size: 'small', cost: 5, wounds: 3, attacks: '2 (удары)', speed: { ground: [12, 24], swim: [12, 24] } },
+        'kin-mymidon': { name: 'Кин-мирмид', element: 'water', size: 'large', cost: 10, wounds: 6, attacks: 'водой в радиусе 6 м', speed: { ground: [15, 30], swim: [15, 30] } },
+        gnome: { name: 'Гном', element: 'earth', size: 'small', cost: 5, wounds: 3, attacks: '2', speed: { ground: [9, 18] }, note: '9 ранений и 15/30 в облике огра' },
+        'son-of-gaia': { name: 'Сын Геи', element: 'earth', size: 'large', cost: 10, wounds: 12, attacks: 'сотрясением земли в радиусе 3 м', speed: { ground: [18, 36] } },
+        etetraum: { name: 'Этетраум', element: 'astral', size: 'small', cost: 5, wounds: '3–4', attacks: 'искажением эфира', speed: { ground: [15, 30] } },
+        'astral-well': { name: 'Астральный колодец', element: 'astral', size: 'large', cost: 20, wounds: 'бестелесен', attacks: 'переносом в Астрал', speed: { ground: [6, 12] } }
+    };
+
+    function elementalInfo(id) {
+        if (!ELEMENTAL_INFO[id]) throw new Error('Неизвестный стихийный дух: ' + id);
+        var info = ELEMENTAL_INFO[id];
+        return Object.assign({ id: id, source: 'Приложение I. Стихийные духи' }, info);
+    }
+
+    function elementalSummonMultiplier(casterSide, spiritElement) {
+        var light = ['fire', 'air'];
+        var dark = ['water', 'earth'];
+        var caster = casterSide;
+        var spirit = spiritElement;
+        if (caster === 'neutral' && spirit === 'astral') return { multiplier: 1, loss: '2–5 (2к6)' };
+        if (caster === 'light' && light.indexOf(spirit) >= 0) return { multiplier: 1, loss: '2–5 (2к6)' };
+        if (caster === 'dark' && dark.indexOf(spirit) >= 0) return { multiplier: 1, loss: '2–5 (2к6)' };
+        if ((caster === 'light' && dark.indexOf(spirit) >= 0) || (caster === 'dark' && light.indexOf(spirit) >= 0)) return { multiplier: 4, loss: '2–8 (2к6)' };
+        return { multiplier: 2, loss: '1–3 (к6)' };
+    }
+
+    function aitvarasService(rng) {
+        var daily = rng.d6('к6 серебряных в день');
+        var monthlyRoll = rng.d2d6('2к6 месячного дара');
+        var monthly = null;
+        if (monthlyRoll >= 4 && monthlyRoll <= 5) {
+            var kindRoll = rng.d6('к6 вида месячного дара');
+            if (kindRoll <= 2) monthly = { kind: 'gem', count: rng.d6('к6 самоцветов') };
+            else monthly = { kind: 'jewelry', count: rng.d6('к6 украшений') };
+        }
+        return { dailySilver: daily, monthlyRoll: monthlyRoll, monthly: monthly, source: 'Приложение I. Айтварас' };
+    }
+
+    var LESHY_FORMS = [
+        { size: 'child-or-human', attacks: 2, speed: { ground: [12, 24] } },
+        { size: 'ogre', attacks: 4, speed: { ground: [15, 30] } },
+        { size: 'cyclops', attacks: 8, speed: { ground: [21, 42] } },
+        { size: 'tall-tree', attacks: 12, speed: { ground: [24, 48] } }
+    ];
+
+    function leshyForm(size) {
+        var row = LESHY_FORMS.filter(function (f) { return f.size === size; })[0];
+        if (!row) throw new Error('Неизвестный размер лешего: ' + size);
+        return { size: row.size, attacks: row.attacks, speed: row.speed, note: 'Смена облика не меняет предел ранений и не даёт атак в текущем раунде' };
+    }
+
+    var BESTIARY_SPECIAL = {
+        dragon: createDragon,
+        anakim: bestiaryAnakim,
+        djinn: bestiaryDjinn,
+        ifrit: bestiaryIfrit,
+        naga: bestiaryNaga,
+        hydra: bestiaryHydra,
+        roc: rocEncounter,
+        griffin: bestiaryGriffin,
+        tengu: bestiaryTengu,
+        'will-o-wisp': willOWispDisposition,
+        'sea-serpent': bestiarySeaSerpent,
+        lycanthrope: bestiaryLycanthrope,
+        unicorn: bestiaryUnicorn,
+        ogre: bestiaryOgre,
+        trau: bestiaryTrau,
+        changeling: bestiaryChangeling
+    };
+
+    function bestiarySpecial(id, opts, rng) {
+        var handler = BESTIARY_SPECIAL[id];
+        if (!handler) {
+            return {
+                status: 'data-only',
+                id: id,
+                note: 'Для статьи нет отдельной случайной процедуры; используйте матрицу и решения Рефери',
+                record: BESTIARY_BY_ID[id] || null
+            };
+        }
+        return handler(opts || {}, rng);
+    }
+    // <<< II.4A BESTIARY <<<
+
     // ---------- exports ----------
 
     return {
@@ -5943,6 +7072,74 @@ var PSIU316 = (function () {
             pairingDuration: dragonPairingDuration,
             eggs: dragonEggs,
             hoard: dragonHoardFor
+        },
+        bestiary: {
+            all: BESTIARY,
+            get: bestiaryGet,
+            resolve: bestiaryResolve,
+            special: bestiarySpecial,
+            handlers: BESTIARY_SPECIAL,
+            traitKeys: BESTIARY_TRAIT_KEYS,
+            anakim: bestiaryAnakim,
+            djinn: bestiaryDjinn,
+            ifrit: bestiaryIfrit,
+            naga: bestiaryNaga,
+            hydra: {
+                create: bestiaryHydra,
+                attack: hydraAttack,
+                sever: hydraSever,
+                cauterize: hydraCauterize,
+                teeth: hydraTeeth,
+                poisonCheck: hydraPoisonCheck
+            },
+            roc: {
+                encounter: rocEncounter,
+                wounds: rocWounds,
+                stageSize: rocStageSize,
+                firstFlight: rocFirstFlight,
+                nestTreasure: rocNestTreasure,
+                woundsTable: ROC_WOUNDS
+            },
+            griffin: bestiaryGriffin,
+            tengu: {
+                encounter: bestiaryTengu,
+                city: tenguCity,
+                reinforcements: tenguReinforcements
+            },
+            willOWisp: {
+                disposition: willOWispDisposition,
+                charm: willOWispCharm
+            },
+            seaSerpent: bestiarySeaSerpent,
+            lycanthrope: {
+                resolve: bestiaryLycanthrope,
+                amulet: lycanthropeAmulet
+            },
+            unicorn: bestiaryUnicorn,
+            ogre: bestiaryOgre,
+            trau: bestiaryTrau,
+            changeling: bestiaryChangeling,
+            vampire: {
+                charm: vampireCharm,
+                repel: vampireRepel,
+                form: vampireForm,
+                forms: VAMPIRE_FORMS
+            },
+            basilisk: { touch: basiliskTouch },
+            sphinx: {
+                headSex: sphinxHeadSex,
+                beastHead: sphinxBeastHead,
+                riddle: sphinxRiddle
+            },
+            chimera: { breath: chimeraBreath },
+            hydraSpawn: hydraSpawn,
+            elemental: {
+                info: elementalInfo,
+                summonMultiplier: elementalSummonMultiplier,
+                all: ELEMENTAL_INFO
+            },
+            aitvaras: aitvarasService,
+            leshy: leshyForm
         },
         resolveCell: resolveCell,
         rollEncounter: rollEncounter,
