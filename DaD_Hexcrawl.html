@@ -4176,6 +4176,1101 @@ var PSIU316 = (function () {
 
     // <<< II.2 HUMAN PROCEDURES <<<
 
+    // >>> II.3A TREASURES >>>
+    // ---------- treasures (II.3a) ----------
+
+    // Table «Что лежит в логове»: row = second d6, column = first d6.
+    var CACHE_TABLE = [
+        ['Б', 'Б', 'Б', 'Б', 'Б+С', 'Б'],
+        ['Б', '2Б', 'Б', 'Б+Т', 'Б+С', 'Б'],
+        ['Б', 'Б', '2Б', 'Б+С', 'С', 'С'],
+        ['Б', 'Б+С', 'С', '2С', 'С+К', 'Т'],
+        ['Б', 'С', 'К', 'З', 'З+К', 'Ещё 2'],
+        ['Б+П', 'Б', 'С', 'З', 'Ещё 2', 'Ещё 3']
+    ];
+
+    var THING_TABLE = [
+        ['Гобелен', 'Бочонок', 'Утварь', 'Оружие', 'Седло', 'Одежда'],
+        ['Скульптура', 'Картина', 'Мебель', 'Бивень', 'Бочонок', 'Утварь'],
+        ['Одежда', 'Седло', 'Гобелен', 'Скульптура', 'Картина', 'Мебель']
+    ];
+
+    var THING_LOAD = {
+        'Гобелен': 2, 'Скульптура': 4, 'Картина': 2, 'Утварь': 1,
+        'Мебель': 4, 'Оружие': null, 'Седло': 2, 'Одежда': 1,
+        'Бивень': 3, 'Бочонок': 2
+    };
+
+    var WEAPON_PRICE_SILVER = { dagger: 2, sword: 7, axe: 3 };
+    var WEAPON_NAMES_RU = { dagger: 'Кинжал', sword: 'Меч', axe: 'Топор' };
+
+    var JEWELRY_TABLE = [
+        { name: 'Кольцо', multiplier: 1 },
+        { name: 'Пара серёг', multiplier: 1 },
+        { name: 'Брошь или застёжка', multiplier: 2 },
+        { name: 'Браслет', multiplier: 3 },
+        { name: 'Ожерелье или цепь', multiplier: 4 },
+        { name: 'Диадема или венец', multiplier: 6 }
+    ];
+
+    var GEM_TABLE = [
+        { min: 1, max: 3, name: 'Рубин', multiplier: 100 },
+        { min: 4, max: 5, name: 'Изумруд', multiplier: 200 },
+        { min: 6, max: 6, name: 'Алмаз', multiplier: 500 }
+    ];
+
+    var BUYERS = {
+        settlement: { name: 'Житель поселения', factor: [1, 2] },
+        merchant: { name: 'Купец или мастер', factor: [3, 4] },
+        customer: { name: 'Заказчик', factor: [1, 1] }
+    };
+
+    function coinLoad(totalCoins) {
+        if (!isWholeNumber(totalCoins) || totalCoins < 0) throw new Error('Монеты должны быть неотрицательным целым');
+        return Math.ceil(totalCoins / 200);
+    }
+
+    function gemLoad(totalGems) {
+        if (!isWholeNumber(totalGems) || totalGems < 0) throw new Error('Самоцветы должны быть неотрицательным целым');
+        return Math.ceil(totalGems / 12);
+    }
+
+    function saleValue(valueBronze, buyer) {
+        if (!isWholeNumber(valueBronze) || valueBronze < 0) throw new Error('Стоимость должна быть неотрицательным целым в бронзе');
+        var b = BUYERS[buyer];
+        if (!b) throw new Error('Неизвестный покупатель: ' + buyer);
+        return Math.floor(valueBronze * b.factor[0] / b.factor[1]);
+    }
+
+    function parseCacheCell(text) {
+        var out = { text: text, coins: [], gems: false, thing: false, magic: false, extra: 0 };
+        if (/Ещё\s*2/.test(text)) out.extra = 2;
+        if (/Ещё\s*3/.test(text)) out.extra = 3;
+        out.gems = /К/.test(text);
+        out.thing = /Т/.test(text);
+        out.magic = /П/.test(text);
+        var re = /([2]?)([БСЗ])/g;
+        var m;
+        while ((m = re.exec(text))) {
+            out.coins.push({ metal: m[2] === 'Б' ? 'bronze' : m[2] === 'С' ? 'silver' : 'gold', multiplier: m[1] ? Number(m[1]) : 1 });
+        }
+        return out;
+    }
+
+    function cacheCoinValues(col, row, parsed) {
+        parsed = parsed || parseCacheCell(CACHE_TABLE[row - 1][col - 1]);
+        var product = (col === 6 ? 0 : col) * (row === 6 ? 0 : row);
+        var out = { bronze: 0, silver: 0, gold: 0 };
+        parsed.coins.forEach(function (c) {
+            var amount = product * (c.metal === 'gold' ? 1 : 30) * c.multiplier;
+            out[c.metal] += amount;
+        });
+        return out;
+    }
+
+    function cacheCell(col, row) {
+        if (col < 1 || col > 6 || row < 1 || row > 6) throw new Error('к6 вне диапазона');
+        return { col: col, row: row, text: CACHE_TABLE[row - 1][col - 1], parsed: parseCacheCell(CACHE_TABLE[row - 1][col - 1]), coins: cacheCoinValues(col, row) };
+    }
+
+    function rollGem(rng) {
+        var typeRoll = rng.d6('к6 вида самоцвета');
+        var type = GEM_TABLE.filter(function (g) { return typeRoll >= g.min && typeRoll <= g.max; })[0];
+        var valueRoll = rng.d6('к6 стоимости самоцвета');
+        var valueSilver = (valueRoll - 1) * type.multiplier;
+        return {
+            kind: 'gem',
+            name: type.name,
+            typeRoll: typeRoll,
+            valueRoll: valueRoll,
+            valueSilver: valueSilver,
+            valueBronze: valueSilver * 100,
+            flawed: valueSilver === 0,
+            load: null,
+            properties: { known: ['вид', 'стоимость', 'изъян'], unknown: [] },
+            source: 'Приложение III. Самоцветы'
+        };
+    }
+
+    function rollGems(count, rng) {
+        var list = [];
+        for (var i = 0; i < count; i++) list.push(rollGem(rng));
+        return {
+            kind: 'gems',
+            count: count,
+            items: list,
+            valueSilver: list.reduce(function (s, g) { return s + g.valueSilver; }, 0),
+            valueBronze: list.reduce(function (s, g) { return s + g.valueBronze; }, 0),
+            load: gemLoad(count),
+            flawed: list.filter(function (g) { return g.flawed; }).length,
+            source: 'Приложение III. Самоцветы'
+        };
+    }
+
+    function rollBasePrice(rng) {
+        var sum = rng.d2d6('2к6 базовой цены');
+        if (sum === 12) {
+            var extra = rng.d6('к6 особой цены');
+            var silver = extra <= 3 ? 100 : (extra <= 5 ? 200 : 500);
+            return { sum: sum, extraRoll: extra, bronze: silver * 100, silver: silver };
+        }
+        var bronzeTable = [0, 0, 1, 5, 10, 25, 50, 100, 500, 1000, 2500, 5000];
+        var bronze = bronzeTable[sum];
+        return { sum: sum, bronze: bronze, silver: bronze / 100 };
+    }
+
+    function rollBarrel(rng) {
+        var sum = rng.d2d6('2к6 бочонка');
+        var content;
+        var valueSilver = 0;
+        var rolls = [];
+        if (sum === 2) {
+            var a = rng.d2d6('2к6 духов'); valueSilver = a * 5; content = 'Духи'; rolls.push(a);
+        } else if (sum === 3) { valueSilver = 200; content = 'Амбра'; }
+        else if (sum === 4) { valueSilver = 100; content = 'Пряности'; }
+        else if (sum <= 6) { valueSilver = 10; content = 'Соль'; }
+        else if (sum <= 8) { var w = rng.d6('к6 вина'); valueSilver = w; content = 'Вино'; rolls.push(w); }
+        else if (sum === 9) { valueSilver = 1; content = 'Эль'; }
+        else if (sum === 10) { valueSilver = 1; content = 'Медь'; }
+        else if (sum === 11) { valueSilver = 0.04; content = 'Железо'; }
+        else { var s = rng.d6('к6 духов'); valueSilver = s * 15; content = 'Духи'; rolls.push(s); }
+        var bronze = Math.round(valueSilver * 100);
+        return {
+            kind: 'thing',
+            name: 'Бочонок',
+            content: content,
+            valueSilver: valueSilver,
+            valueBronze: bronze,
+            load: THING_LOAD['Бочонок'],
+            loadKnown: true,
+            barrelRoll: sum,
+            barrelSubRolls: rolls,
+            properties: { known: ['содержимое', 'цена', 'нагрузка'], unknown: [] },
+            source: 'Приложение III. Прочие сокровища. Бочонок'
+        };
+    }
+
+    function rollThing(rng) {
+        var col = rng.d6('к6 столбца прочих сокровищ');
+        var row = rng.d3('к3 строки прочих сокровищ');
+        var kind = THING_TABLE[row - 1][col - 1];
+        var item = {
+            kind: 'thing',
+            name: kind,
+            colRoll: col,
+            rowRoll: row,
+            valueBronze: 0,
+            load: THING_LOAD[kind],
+            loadKnown: THING_LOAD[kind] !== null,
+            properties: { known: ['вид', 'стоимость', 'нагрузка'], unknown: ['история и ценность'] },
+            source: 'Приложение III. Прочие сокровища'
+        };
+
+        if (kind === 'Бивень') {
+            var iv = rng.d6('к6 бивня');
+            item.valueSilver = iv * 10 * 100;
+            item.valueBronze = iv * 10 * 100 * 100;
+            item.ivoryRoll = iv;
+            item.notes = ['Бивень: к6 × 10 золотых вместо базовой цены'];
+            return item;
+        }
+        if (kind === 'Бочонок') {
+            var b = rollBarrel(rng);
+            b.colRoll = col;
+            b.rowRoll = row;
+            return b;
+        }
+
+        var base = rollBasePrice(rng);
+        item.basePrice = base;
+        var multiplier = 1;
+        if (kind === 'Гобелен' || kind === 'Скульптура') {
+            var m = rng.d6('к6 множителя ' + kind.toLowerCase());
+            multiplier = Math.max(1, 2 * (m - 1));
+            item.multiplierRoll = m;
+            if (kind === 'Скульптура' && multiplier === 8) {
+                var d3 = rng.d3('к3 уточнения скульптуры');
+                item.sculptureClarifyRoll = d3;
+                if (d3 === 3) multiplier = 9;
+            }
+        } else if (kind === 'Картина') {
+            var p = rng.d2d6('2к6 множителя картины');
+            multiplier = Math.max(2, 2 * (p - 2));
+            item.multiplierRoll = p;
+        } else if (kind === 'Утварь' || kind === 'Мебель') {
+            var u = rng.d6('к6 множителя ' + kind.toLowerCase());
+            multiplier = u <= 2 ? 1 : (u <= 4 ? 2 : (u === 5 ? 3 : 4));
+            item.multiplierRoll = u;
+        } else if (kind === 'Оружие') {
+            var w = rng.d3('к3 вида украшенного оружия');
+            var weapon = w === 1 ? 'dagger' : (w === 2 ? 'sword' : 'axe');
+            item.weapon = weapon;
+            item.weaponName = WEAPON_NAMES_RU[weapon];
+            item.weaponBaseSilver = WEAPON_PRICE_SILVER[weapon];
+            item.load = weapon === 'dagger' ? 0.5 : 1;
+            item.loadKnown = true;
+            item.loadNote = 'По оружию';
+            multiplier = 0.5;
+            item.multiplierRoll = w;
+        }
+        item.multiplier = multiplier;
+        item.valueSilver = base.silver * multiplier + (kind === 'Оружие' ? WEAPON_PRICE_SILVER[item.weapon] : 0);
+        item.valueBronze = Math.floor(item.valueSilver * 100);
+
+        if (kind === 'Гобелен' && item.valueSilver >= 5000) {
+            item.special = {
+                name: 'Волшебный гобелен',
+                effect: 'Пока не повешен, остаётся чёрным; повешенный показывает события, которые произойдут с хозяином жилища через час.'
+            };
+        }
+        if (kind === 'Картина' && item.valueSilver >= 9000) {
+            item.special = {
+                name: 'Картина-проход',
+                effect: 'Служит проходом в изображённый мир; Заклинатель распознаёт проход, остальные делают спасбросок 10+ и при провале исчезают в картине. Место назначения и возвращение определяет Рефери.'
+            };
+        }
+        if (kind === 'Скульптура' && item.valueSilver >= 4500) {
+            var affRoll = rng.d6('к6 принадлежности статуи');
+            var affiliation = affRoll <= 2 ? 'light' : (affRoll === 3 ? 'neutral' : (affRoll === 4 ? 'none' : 'dark'));
+            item.special = {
+                name: item.valueSilver >= 5000 ? 'Статуя божества' : 'Статуя малой силы',
+                deity: item.valueSilver >= 5000,
+                affiliation: affiliation,
+                saveThreshold: item.valueSilver >= 5000 ? 10 : 9,
+                effectTable: 'к6: 1–2 оглушение к3 раунда; 3 оглушение и ранение; 4 оглушение, ранение и паралич к3; 5 смерть; 6 смена принадлежности',
+                note: 'Приблизившиеся на 3 м существа иной принадлежности делают спасбросок; статуя без принадлежности не воздействует.'
+            };
+        }
+        return item;
+    }
+
+    function rollJewelry(rng, opts) {
+        opts = opts || {};
+        var typeRoll = rng.d6('к6 вида украшения');
+        var type = JEWELRY_TABLE[typeRoll - 1];
+        var base = rollBasePrice(rng);
+        var gemRoll = rng.d6('к6 камней украшения');
+        var gemCount = gemRoll <= 3 ? 0 : (gemRoll <= 5 ? 1 : rng.d3('к3 камней украшения'));
+        var gems = rollGems(gemCount, rng);
+        var valueBronze = base.bronze * type.multiplier + gems.valueBronze;
+        var specialMultiplier = opts.specialMultiplier || 1;
+        valueBronze = Math.floor(valueBronze * specialMultiplier);
+        return {
+            kind: 'jewelry',
+            name: type.name,
+            typeRoll: typeRoll,
+            multiplier: type.multiplier,
+            basePrice: base,
+            gemRoll: gemRoll,
+            gems: gems,
+            valueBronze: valueBronze,
+            valueSilver: valueBronze / 100,
+            specialMultiplier: specialMultiplier,
+            load: { status: 'referee', note: 'Нагрузка определяется по размерам украшения' },
+            properties: { known: ['вид', 'базовая цена', 'камни', 'итоговая цена'], unknown: ['нагрузка'] },
+            source: 'Приложение III. Украшения'
+        };
+    }
+
+    function itemValueKnown(item) {
+        return item && item.valueBronze !== null && item.valueBronze !== undefined;
+    }
+
+    function itemLoadKnown(item) {
+        return item && item.loadKnown === true;
+    }
+
+    // ---------- magic items ----------
+
+    var MAGIC_FIND_TABLE = [
+        { min: 1, max: 2, category: 'sword' },
+        { min: 3, max: 3, category: 'armor' },
+        { min: 4, max: 4, category: 'amulet' },
+        { min: 5, max: 5, category: 'talisman' },
+        { min: 6, max: 6, category: 'artifact' }
+    ];
+
+    var SWORD_GIFTS = {
+        1: { id: 'indestructible', name: 'Несокрушимый', d: 1, affiliation: 'neutral', effect: 'Клинок невозможно сломать или изменить его форму и свойства даже магией.' },
+        2: { id: 'light', name: 'Свет', d: 2, affiliation: 'light', effect: 'Обнажённый меч освещает пространство в радиусе 3 м и рассеивает магическую Тьму, в которой его обнажили.' },
+        3: { id: 'lightning', name: 'Молния', d: 3, affiliation: null, effect: 'Трижды в день поражает видимую цель молнией; при провале спасброска 8+ цель погибает.' },
+        4: { id: 'invisibility', name: 'Невидимость', d: 4, affiliation: null, effect: 'Пока меч обнажён, на владельца действует Невидимость.' },
+        5: { id: 'traveler', name: 'Путник', d: 5, affiliation: null, effect: 'Удваивает обычную дневную дальность путешествия владельца и его скакуна без форсированного перехода.' },
+        6: { id: 'stone', name: 'Пронзание камня', d: 6, affiliation: null, effect: 'Дважды в день позволяет при касании разрушить до 0,28 м³ камня за одну минуту.' },
+        7: { id: 'arrows', name: 'Расщепление стрел', d: 7, affiliation: null, effect: 'Автоматически уничтожает направленные во владельца стрелы, болты и прочие метательные снаряды, включая Эльфийские стрелы.' },
+        8: { id: 'death', name: 'Меч смерти', d: 8, affiliation: 'dark', effect: 'Обладает особым пробитием. После попадания, не предотвращённого БЗ, жертва делает спасбросок 8+; при провале погибает, при успехе не получает ранений.' },
+        9: { id: 'spell', name: 'Меч заклинаний', d: 9, affiliation: null, effect: 'Даёт Заклинателю отдельный запас Напряжения, равный половине личного Предела с округлением вверх; спасброски против Чар владельца получают −1. Носитель без колдовства получает +1 к спасброскам против Чар.' },
+        10: { id: 'lifesaver', name: 'Спаситель жизни', d: 10, affiliation: 'light', effect: 'При достижении положительного предела ранений владелец остаётся жив, но недееспособен, пока меч при нём; новое ранение или утрата меча убивают.' },
+        11: { id: 'dispel', name: 'Рассеиватель магии', d: 11, affiliation: null, effect: 'При завершении враждебных Чар, Песни или Руны исполнитель делает спасбросок 8+; при провале воздействие рассеивается. Касанием клинка можно применить Рассеивание магии.' },
+        12: { id: 'resurrection', name: 'Воскрешение мёртвых', d: 12, affiliation: 'light', effect: 'Раз в день при касании возвращает к жизни Персонажа, погибшего не более минуты назад; у воскресшего одно ранение в запасе.' },
+        13: { id: 'soulreaver', name: 'Рассекатель душ', d: 13, affiliation: 'dark', effect: 'Обладает особым пробитием. После попадания, не предотвращённого БЗ, жертва делает спасбросок 8+; при провале лишается души и погибает. Каждая поглощённая душа увеличивает Силу владельца на 10% на 6 раундов.' }
+    };
+
+    var SWORD_BANS = [
+        { min: 2, max: 6, text: 'Нет' },
+        { min: 7, max: 8, text: 'Меч не выходит из ножен против приверженцев своей стороны' },
+        { min: 9, max: 9, text: 'При попытке ударить союзника, друга или приверженца своей стороны меч обращает Б против владельца' },
+        { min: 10, max: 10, text: 'Не ранит драконов при нечётном броске к6, фэйри — при чётном' },
+        { min: 11, max: 11, text: 'Б действует только против Света на 1–3 (к6), только против Тьмы на 4–6' },
+        { min: 12, max: 99, text: 'Б действует только против разумных существ' }
+    ];
+
+    function swordBanText(value) {
+        var row = SWORD_BANS.filter(function (b) { return value >= b.min && value <= b.max; })[0];
+        return row ? row.text : 'Нет';
+    }
+
+    function rollSwordGift(rng) {
+        var outer = rng.d6('к6 дара меча');
+        if (outer <= 3) return { roll: outer, gift: null, d: 0 };
+        var inner = rng.d2d6('2к6 дара меча');
+        var giftId;
+        if (inner === 9) {
+            var sub = rng.d6('к6 уточнения дара 9');
+            giftId = sub <= 3 ? 8 : 9;
+        } else if (inner === 10) {
+            var sub2 = rng.d6('к6 уточнения дара 10');
+            giftId = sub2 <= 3 ? 10 : 11;
+        } else if (inner === 11) {
+            giftId = 12;
+        } else if (inner === 12) {
+            giftId = 13;
+        } else {
+            giftId = inner - 1;
+        }
+        var gift = SWORD_GIFTS[giftId];
+        if (!gift) throw new Error('Нет дара меча для 2к6=' + inner);
+        return { roll: outer, innerRoll: inner, gift: gift, d: gift.d };
+    }
+
+    function rollSwordAffiliation(rng) {
+        var r = rng.d3('к3 принадлежности меча');
+        return r === 1 ? 'light' : (r === 2 ? 'neutral' : 'dark');
+    }
+
+    function rollSword(opts, rng) {
+        opts = opts || {};
+        var bRoll = rng.d6('к6 боевой прибавки меча');
+        var b = bRoll <= 3 ? 0 : (bRoll <= 5 ? 1 : 2);
+        var bExtra = null;
+        if (bRoll === 6) {
+            bExtra = rng.d6('к6 повторной шестёрки Б');
+            if (bExtra === 6) b = 3;
+        }
+        var intRoll = rng.d2d6('2к6 Интеллекта меча');
+        var int = intRoll <= 7 ? 1 : (intRoll <= 9 ? 2 : (intRoll === 10 ? 3 : (intRoll === 11 ? 4 : 5)));
+        var metalRoll = rng.d6('к6 металла меча');
+        var metal = metalRoll <= 2 ? 'nonferrous' : 'steel';
+        var giftRoll = rollSwordGift(rng);
+        var affiliation = giftRoll.gift && giftRoll.gift.affiliation ? giftRoll.gift.affiliation : rollSwordAffiliation(rng);
+        var banRoll = rng.d2d6('2к6 запрета меча') + (giftRoll.d > 0 ? 2 : 0);
+        var ban = swordBanText(banRoll);
+        var banApplicable = true;
+        if (banRoll >= 7 && banRoll <= 8 && affiliation === 'neutral') banApplicable = false;
+        var will = b * int + giftRoll.d + (affiliation === 'dark' ? 5 : (affiliation === 'light' ? -10 : 0));
+        return {
+            kind: 'sword',
+            name: opts.name || { status: 'referee' },
+            formerOwner: opts.formerOwner || { status: 'referee' },
+            purpose: opts.purpose || { status: 'referee' },
+            history: opts.history || { status: 'referee' },
+            b: b,
+            bRoll: bRoll,
+            bExtraRoll: bExtra,
+            int: int,
+            intRoll: intRoll,
+            metal: metal,
+            metalName: metal === 'nonferrous' ? 'Цветной металл' : 'Сталь',
+            gift: giftRoll.gift,
+            giftRoll: giftRoll,
+            affiliation: affiliation,
+            ban: ban,
+            banRoll: banRoll,
+            banApplicable: banApplicable,
+            will: will,
+            load: metal === 'nonferrous' ? { status: 'half', value: 0.5, note: 'Два таких меча занимают один предмет Нагрузки' } : { status: 'known', value: 1 },
+            value: { status: 'referee', note: 'Цена магического меча книгой не задана' },
+            relation: { status: 'not-generated', note: 'Отношение меча к носителю определяется отдельным броском при первой попытке завладения' },
+            properties: { known: ['Б', 'Интеллект', 'металл', 'дар', 'принадлежность', 'запрет', 'Воля'], unknown: ['имя', 'прежний владелец', 'цель', 'история'] },
+            source: 'Приложение III. Мечи'
+        };
+    }
+
+    function swordClaim(sword, rng) {
+        var roll = rng.d6('к6 отношения меча к носителю');
+        var text;
+        if (roll === 1) text = 'Меч невозможно сдвинуть; коснувшийся делает спасбросок 9+, при провале погибает.';
+        else if (roll <= 3) text = 'Доступна только Б; в начале каждого боя на 1 (к6) меч отказывается наносить удары, даёт −1 к БЗ и остаётся в руке до конца схватки.';
+        else if (roll <= 5) text = 'Все свойства доступны; через 2к6 месяцев призрак прежнего владельца забирает меч.';
+        else text = 'Меч признаёт носителя как наследника.';
+        return { sword: sword.name, roll: roll, relation: text, source: 'Приложение III. Мечи. Отношение меча' };
+    }
+
+    var ARMOR_ITEMS = [
+        { id: 'shield', name: 'Щит', modifier: -2, load: 1 },
+        { id: 'hauberk', name: 'Кольчужный хауберк', modifier: -1, load: 2 },
+        { id: 'fullChain', name: 'Полный кольчужный доспех', modifier: 0, load: 3 },
+        { id: 'reinforced', name: 'Усиленный кольчужный доспех', modifier: 1, load: 4 }
+    ];
+
+    function armorMagicBonus(value) {
+        if (value <= 7) return 0;
+        if (value <= 9) return 1;
+        if (value <= 11) return 2;
+        return 3;
+    }
+
+    function rollArmorShield(rng) {
+        var itemRoll = rng.d6('к6 вида доспеха или щита');
+        var item = itemRoll <= 2 ? ARMOR_ITEMS[0] : (itemRoll <= 4 ? ARMOR_ITEMS[1] : (itemRoll === 5 ? ARMOR_ITEMS[2] : ARMOR_ITEMS[3]));
+        var raw = rng.d2d6('2к6 магической прибавки доспеха');
+        var adjusted = raw + item.modifier;
+        var m = armorMagicBonus(adjusted);
+        return {
+            kind: 'armor',
+            name: item.name,
+            itemRoll: itemRoll,
+            itemModifier: item.modifier,
+            rawRoll: raw,
+            adjustedRoll: adjusted,
+            m: m,
+            enchanted: true,
+            load: { status: 'known', value: item.load },
+            value: { status: 'referee', note: 'Цена магического доспеха книгой не задана' },
+            note: m === 0 ? 'М = 0 не означает отсутствие зачарования: предмет защищает от особого пробития' : null,
+            properties: { known: ['вид', 'М', 'зачарование', 'нагрузка'], unknown: ['цена'] },
+            source: 'Приложение III. Доспехи и щиты'
+        };
+    }
+
+    var AMULET_TABLE = [
+        ['Распятие', 'Мандрагора', 'Жёлудь', 'Пепел', 'Колокольчики', 'Кошка'],
+        ['Ворон', 'Чеснок', 'Соль', 'Кровь', 'Волосы', 'Красный коралл'],
+        ['Бурый коралл', 'Агат', 'Жабий камень', 'Воздух', 'Лотос', 'Топаз']
+    ];
+
+    var TALISMAN_TABLE = [
+        ['Жемчужина', 'Ящерица', 'Красный', 'Зелёный', 'Петух', 'Железо'],
+        ['Луна', 'Кристалл', 'Алмаз', 'Аметист', 'Синий', 'Жёлтый'],
+        ['Кабан', 'Бык', 'Свинец', 'Изумруд', 'Турмалин', 'Змеевик']
+    ];
+
+    var AMULET_INFO = {
+        'Распятие': { effect: '+1 к спасброскам против Чар и бедствий Тьмы; вампир или фэйри в 3 м делает спасбросок против сильных Чар.', passive: true },
+        'Мандрагора': { effect: 'Позволяет применять Свет и Отпирание темницы и замка, пока корень не укрыт; каждое применение — основное действие.', passive: true },
+        'Жёлудь': { effect: '+1 к БЗ и спасброскам; против молнии +3 к спасброску; позволяет БЗ без доспеха.', passive: true },
+        'Пепел': { effect: 'Увеличивает Силу на 20% с округлением вверх, позволяя превышать естественный предел.', passive: true },
+        'Колокольчики': { effect: '+1 к спасброскам против Чар и +2 к БЗ против физических атак существ, владеющих магией.', passive: true },
+        'Кошка': { effect: 'Предсказывает местную погоду на сутки; носитель распознаёт начало Чар, изменяющих погоду.', passive: true },
+        'Ворон': { effect: 'Увеличивает Ум на 20% с округлением вверх; указывает направление к искомому предмету.', passive: true },
+        'Чеснок': { effect: 'Рассеивает направленные на носителя враждебные Чары встречным броском 2к6; чудовище при первом нападении делает спасбросок.', passive: true },
+        'Соль': { effect: 'Джинн, ифрит или гуль, впервые приблизившийся на 3 м, делает спасбросок против сильных Чар.', passive: true },
+        'Кровь': { effect: 'Определяет животное к6; носитель перенимает его способности в пределах человеческого тела.', passive: true },
+        'Волосы': { effect: 'Отдельный запас Напряжения, равный 20% личного Предела с округлением вверх.', passive: true },
+        'Красный коралл': { effect: 'Отгоняет существ Тьмы в радиусе 6 м; спасбросок 7+ каждый раунд/минуту.', passive: true },
+        'Бурый коралл': { effect: 'Отгоняет существ Света по правилам Красного коралла; при проверке встречи к6 на 1 — след Тьмы.', passive: true },
+        'Агат': { effect: 'Полная невосприимчивость к ядам; +2 к спасброскам против Дождя, Ветра и Молнии; обезвреживает яд водой за две минуты.', passive: true },
+        'Жабий камень': { effect: '+1 к спасброскам против Чар; невосприимчивость к проклятиям и Порче.', passive: true },
+        'Воздух': { effect: '+1 к спасброскам против Чар; невосприимчивость к похищению души; раз в семь дней перелёт 90 м/мин.', passive: true },
+        'Лотос': { effect: 'Увеличивает стоимость немагических сокровищ и прибыль от торговли на 10%; бессмертие от старости и болезней; отдельный запас Напряжения.', passive: true },
+        'Топаз': { effect: 'Невосприимчивость к страху; понимает и говорит с животными; повелевает одним животным; исцеляет Безумие.', passive: true }
+    };
+
+    var TALISMAN_INFO = {
+        'Жемчужина': { effect: 'Транс на 10 раундов; отдельный запас Напряжения 10% личного Предела.', active: true },
+        'Ящерица': { effect: 'Поражает жаром одно существо в 30 м; спасбросок 8+, при провале смерть; водные гибнут без спасброска.', active: true },
+        'Красный': { effect: 'Конус силы 15 м; провал — смерть, частичная защита — ранение и потеря действия, полная — отбрасывание на 15 м.', active: true },
+        'Зелёный': { effect: 'Область покоя 15 м на 12 раундов; спасбросок 8+; провалившие прекращают бой.', active: true },
+        'Петух': { effect: 'Рассеивает постоянные Чары Тьмы встречным броском; поражает василиска в 45 м по особой таблице защиты.', active: true },
+        'Железо': { effect: 'Поражает уязвимых к железу в полукруге 12 м по особой таблице защиты.', active: true },
+        'Луна': { effect: 'Подчиняет водных существ в 30 м; спасбросок 8+; или уменьшает стоимость одной формулы вдвое.', active: true },
+        'Кристалл': { effect: 'Действует как Знание будущего.', active: true },
+        'Алмаз': { effect: 'Применяет Яд касанием; или защищает от Безумия и обмана восприятия до конца схватки.', active: true },
+        'Аметист': { effect: '+2 к реакции собеседника; на 12+ одна просьба действует как Красноречие со спасброском 6+.', active: true },
+        'Синий': { effect: 'Насылает Безумие на одну цель в пределах слышимости; спасбросок 9+; носителя нельзя застать врасплох.', active: true },
+        'Жёлтый': { effect: 'До конца схватки повышает Черты ниже 12 до 12; отдельный запас Напряжения; или Ненависть со спасброском 7+.', active: true },
+        'Кабан': { effect: 'Насылает смерть на существо в 3 м; спасбросок 8+; или Разрушение по обычным правилам.', active: true },
+        'Бык': { effect: 'Удваивает Силу на три раунда; +1 к спасброскам против магических бурь, Дождя, Ветра и Молнии.', active: true },
+        'Свинец': { effect: 'Насылает смерть на существо в 9 м; спасбросок 8+; магические существа невосприимчивы.', active: true },
+        'Изумруд': { effect: 'Одно из трёх: Языки, Прибыль +20% (до 10 000 серебряных за 365 дней) или Разум ×2 на три раунда.', active: true },
+        'Турмалин': { effect: 'На три раунда поглощает весь свет в радиусе 30 м; остальные действуют по правилам Слепоты.', active: true },
+        'Змеевик': { effect: 'Защищает от духов Некромантии; насылает гниение (спасбросок 8+, одно ранение в сутки).', active: true }
+    };
+
+    function amuletByCell(row, col) {
+        return AMULET_TABLE[row - 1][col - 1];
+    }
+
+    function talismanByCell(row, col) {
+        return TALISMAN_TABLE[row - 1][col - 1];
+    }
+
+    function rollAmulet(rng) {
+        var row = rng.d3('к3 строки амулета');
+        var col = rng.d6('к6 столбца амулета');
+        var name = amuletByCell(row, col);
+        var substitution = null;
+        if (name === 'Лотос' || name === 'Топаз') {
+            var sub = rng.d6('к6 замены Лотоса или Топаза');
+            substitution = { roll: sub, original: name };
+            if (sub !== 1) name = name === 'Лотос' ? 'Распятие' : 'Чеснок';
+        }
+        var info = AMULET_INFO[name];
+        return {
+            kind: 'amulet',
+            name: name,
+            rowRoll: row,
+            colRoll: col,
+            substitution: substitution,
+            effect: info.effect,
+            passive: info.passive,
+            activation: 'worn',
+            load: { status: 'referee', note: 'Нагрузка амулета книгой не задана; предмет носится' },
+            value: { status: 'referee' },
+            properties: { known: ['название', 'свойство'], unknown: ['цена', 'нагрузка'] },
+            source: 'Приложение III. Амулеты'
+        };
+    }
+
+    function rollTalisman(rng) {
+        var row = rng.d3('к3 строки талисмана');
+        var col = rng.d6('к6 столбца талисмана');
+        var name = talismanByCell(row, col);
+        var info = TALISMAN_INFO[name];
+        return {
+            kind: 'talisman',
+            name: name,
+            rowRoll: row,
+            colRoll: col,
+            effect: info.effect,
+            active: info.active,
+            activation: 'awakening',
+            load: { status: 'referee', note: 'Нагрузка талисмана книгой не задана; предмет носится' },
+            value: { status: 'referee' },
+            properties: { known: ['название', 'свойство'], unknown: ['цена', 'нагрузка'] },
+            source: 'Приложение III. Талисманы'
+        };
+    }
+
+    var ARTIFACT_FORMS = [
+        [['Жезл', 'Скипетр'], ['Камень-сердце'], ['Топор', 'Молот'], ['Свиток'], ['Меч'], ['Рог']],
+        [['Плащ'], ['Вода', 'Вино'], ['Доспех', 'Шлем'], ['Свиток'], ['Меч'], ['Сапоги']],
+        [['Ковёр'], ['Алмаз', 'Изумруд'], ['Лук', 'Стрела'], ['Свиток'], ['Меч'], ['Рукавицы']],
+        [['Котёл'], ['Рубин'], ['Кинжал'], ['Фолиант'], ['Меч'], ['Кольцо']],
+        [['Кубок'], ['Корона'], ['Копьё', 'Трезубец'], ['Каменная скрижаль'], ['Меч с самоцветами'], ['Цветок']],
+        [['Рог'], ['Растение'], ['Щит', 'Меч'], ['Книга', 'Травление на металле'], ['Меч'], ['Книга']]
+    ];
+
+    var ARTIFACT_LIST = [
+        ['01', '02', '03', '04', '05', '06'],
+        ['07', '08', '09', '10', '11', '12'],
+        ['13', '14', '15', '16', '17', '18'],
+        ['19', '20', '21', '22', '23', '24'],
+        ['01', '03', '04', '05', '07', '07'],
+        ['08', '09', '10', '13', '17', '20']
+    ];
+
+    var ARTIFACT_INFO = {
+        '01': { name: 'Доспех святого', unique: false, effects: ['Носит только приверженец Света', 'Обычное оружие не пробивает доспех', '+1 к БЗ против зачарованного оружия', '+1 к спасброскам против Чар Тьмы и нейтральных сил'] },
+        '02': { name: 'Меч Крови', unique: true, effects: ['Уникальный клинок Тьмы с собственной целью', 'Заклинатели распознают и отказываются брать', 'Подчиняет носителя без спасброска', 'В бою за цель — Гнев и месть, иначе — Безумная ярость', '+1 к спасброскам против другой магии'] },
+        '03': { name: 'Лук Локсли', unique: false, effects: ['Зачарованный длинный лук', 'Особое пробитие', 'Дальность +50%', 'Ранения ×1,5'] },
+        '04': { name: 'Топор «Истребитель»', unique: false, effects: ['Особое пробитие', 'Удваивает ранения'] },
+        '05': { name: 'Кинжал «Обманщик»', unique: false, effects: ['До первого выпада выглядит безобидным', '+2 к БА при первой атаке, +1 при последующих', 'Заклинатель распознаёт обман'] },
+        '06': { name: 'Копьё Тритона', unique: true, effects: ['Уникальный трезубец', 'Удваивает ранения', 'Яд со спасброском 8+', 'В море повелевает гиппокампом; водные не нападают на судно'] },
+        '07': { name: 'Эльфийская стрела', unique: false, effects: ['Автоматически попадает в пределах дальности', 'Особое пробитие', 'к3 ранения; при БА 10+ — 2к6', 'Рассыпается после выстрела'] },
+        '08': { name: 'Эльфийский плащ', unique: false, effects: ['Невидимость пять минут раз в сутки', 'Снятие и смена носителя не восстанавливают свойство'] },
+        '09': { name: 'Эльфийский лук', unique: false, effects: ['Составной лук для пешего и конного боя', 'Дальность +25%', 'Ранения ×1,5', 'Эльфы +1 к БА'] },
+        '10': { name: 'Вода жизни', unique: false, effects: ['Одна доза исцеляет к3 ранения', 'Повтор раньше семи суток действует как Яд со спасброском 8+'] },
+        '11': { name: 'Рог Неуязвимости', unique: false, effects: ['Дварф: Руна Неуязвимости на союзных дварфов в 18 м', 'Человек: +1 к БЗ союзникам в 6 м до конца схватки'] },
+        '12': { name: 'Рог Паралича', unique: false, effects: ['Существа кроме дварфов в 18 м: спасбросок 7+', 'Провал — паралич 2к6 раундов, успех — оглушение на раунд'] },
+        '13': { name: 'Молот Мощи', unique: false, effects: ['+1 к БА', 'В руке действует Руна Мощи'] },
+        '14': { name: 'Молот Возвращения', unique: false, effects: ['+1 к БА в ближнем бою и при метании', 'Дварф — 27 м, иной — 18 м', 'С 6 м удваивает ранения; возвращается в руку'] },
+        '15': { name: 'Топор Прозрения', unique: false, effects: ['В руке действует Руна Прозрения', 'После десяти схваток за семь суток на 1 (к6) ранит владельца'] },
+        '16': { name: 'Топор Ярости', unique: false, effects: ['Пробуждается при первой ненависти к виду', 'При встречах с этим видом — Руна Кровавого зрения', 'Смерть от изнеможения на 2–3 (2к6)'] },
+        '17': { name: 'Ковёр-самолёт', unique: false, effects: ['3×2 м, до четырёх существ и 100 Нагрузки', 'Полёт 32 км/ч до 100 м', 'Летит прямо к названному месту', 'При перегрузке аварийная посадка'] },
+        '18': { name: 'Котёл жизни', unique: true, load: { status: 'known', value: 80 }, value: { status: 'known', valueBronze: 10000000, note: 'Драгоценные части: 100 000 серебряных' }, effects: ['Воскрешает помещённых людей после ночного обряда и 15 Напряжения', 'Драгоценные части стоят 100 000 серебряных и занимают 80 Нагрузки', 'Разборка лишает силы и карает участников'] },
+        '19': { name: 'Кубок величия', unique: false, copies: 2, effects: ['Два экземпляра', 'Владелец — первый выпивший вино', 'Удвоенное жалованье и урожай, +2 к реакции, рост положения', 'Без кубка старение и гибель на шестой день'] },
+        '20': { name: 'Вино жизни', unique: false, effects: ['За неделю исцеляет все ранения и увечья', 'Неделя комы; спасбросок 7+ с поправкой Здоровья', 'При провале ещё к3 недели, затем повтор; успех — потеря по 1 Силы и Здоровья'] },
+        '21': { name: 'Шлем огня', unique: false, effects: ['Защищает от любого огня, включая магическое пламя, огонь духов и дыхание вирмов'] },
+        '22': { name: 'Жезл Света', unique: true, effects: ['Уникальный артефакт Света', 'Отдельный запас Напряжения равен личному Пределу', 'За 1 Напряжение — Свет диаметром 90 м', 'Существа Тьмы −1 к спасброскам против Чар владельца'] },
+        '23': { name: 'Скипетр Семи', unique: true, effects: ['Уникальный артефакт Тьмы', 'Действует как Жезл Света, но создаёт Тьму', 'Существа Света −1 к спасброскам', 'Приверженец Света без колдовства при касании делает спасбросок 10+'] },
+        '24': { name: 'Камень-сердце', unique: true, effects: ['Хранит память древнего Заклинателя', 'Принадлежность духа к3: Свет, нейтралитет, Тьма', 'Для не-Заклинателя — спасбросок против яда', 'Для Заклинателя — дуэль, обучение или сокращение исследования'] }
+    };
+
+    function rollArtifactForm(rng) {
+        var col = rng.d6('к6 столбца формы реликвии');
+        var row = rng.d6('к6 строки формы реликвии');
+        var cell = ARTIFACT_FORMS[row - 1][col - 1];
+        var form = cell[0];
+        var choiceRoll = null;
+        if (cell.length > 1) {
+            choiceRoll = rng.d6('к6 выбора формы');
+            form = choiceRoll <= 3 ? cell[0] : cell[1];
+        }
+        return { col: col, row: row, options: cell.slice(), form: form, choiceRoll: choiceRoll };
+    }
+
+    function rollArtifactList(rng) {
+        var col = rng.d6('к6 столбца перечня реликвий');
+        var row = rng.d6('к6 строки перечня реликвий');
+        var id = ARTIFACT_LIST[row - 1][col - 1];
+        return { col: col, row: row, id: id, info: ARTIFACT_INFO[id] };
+    }
+
+    function artifactStateEntry(state, id) {
+        if (!state) return null;
+        return state[id] || null;
+    }
+
+    function rollArtifact(opts, rng) {
+        opts = opts || {};
+        var entry = opts.id ? { id: opts.id, info: ARTIFACT_INFO[opts.id] } : rollArtifactList(rng);
+        if (!entry.info) throw new Error('Неизвестная реликвия: ' + entry.id);
+        var info = entry.info;
+        var state = artifactStateEntry(opts.state, entry.id);
+        var maxCopies = info.copies || (info.unique ? 1 : Infinity);
+        var used = state && isWholeNumber(state.copies) ? state.copies : (state && state.status && state.status !== 'available' ? maxCopies : 0);
+        if (used >= maxCopies) {
+            return {
+                status: 'unavailable',
+                id: entry.id,
+                name: info.name,
+                unique: Boolean(info.unique),
+                copies: maxCopies,
+                form: opts.form || null,
+                trace: state && state.trace ? state.trace : 'След истории реликвии; новый экземпляр не создаётся',
+                source: 'Приложение III. Артефакты кампании'
+            };
+        }
+        var form = opts.form ? { form: opts.form } : rollArtifactForm(rng);
+        return {
+            status: 'present',
+            id: entry.id,
+            name: info.name,
+            unique: Boolean(info.unique),
+            copies: maxCopies,
+            form: form.form,
+            formRoll: form,
+            effects: info.effects.slice(),
+            load: info.load || { status: 'referee', note: 'Нагрузка реликвии книгой не задана' },
+            value: info.value || { status: 'referee', note: 'Цена реликвии книгой не задана' },
+            history: opts.history || { status: 'referee' },
+            properties: { known: ['название', 'форма', 'свойства'], unknown: ['история', 'цена', 'нагрузка'] },
+            state: state ? state.status || 'available' : 'not-provided',
+            source: 'Приложение III. Артефакты кампании'
+        };
+    }
+
+    function rollMagicFind(opts, rng) {
+        opts = opts || {};
+        var roll = rng.d6('к6 находки магического предмета');
+        var category = MAGIC_FIND_TABLE.filter(function (r) { return roll >= r.min && roll <= r.max; })[0].category;
+        return generateMagicItem(category, opts, rng);
+    }
+
+    function generateMagicItem(category, opts, rng) {
+        opts = opts || {};
+        if (!category || category === 'pending') {
+            return {
+                status: 'needs-decision',
+                category: category || null,
+                candidates: ['sword', 'armor', 'amulet', 'talisman', 'artifact'],
+                note: 'Источник не определил категорию; Рефери выбирает категорию либо требуется авторское уточнение',
+                source: 'Приложение III. Магические предметы'
+            };
+        }
+        if (category === 'sword') return rollSword(opts, rng);
+        if (category === 'armor' || category === 'shield') return rollArmorShield(rng);
+        if (category === 'amulet') return rollAmulet(rng);
+        if (category === 'talisman') return rollTalisman(rng);
+        if (category === 'artifact') return rollArtifact(opts, rng);
+        throw new Error('Неизвестная категория магического предмета: ' + category);
+    }
+
+    function rollCache(opts, rng) {
+        opts = opts || {};
+        var depth = opts.depth || 0;
+        var col = rng.d6('к6 столбца тайника');
+        var row = rng.d6('к6 строки тайника');
+        var cell = cacheCell(col, row);
+        var out = {
+            type: 'cache',
+            depth: depth,
+            col: col,
+            row: row,
+            cell: cell.text,
+            parsed: cell.parsed,
+            coins: cell.coins,
+            coinTotal: cell.coins.bronze + cell.coins.silver + cell.coins.gold,
+            gems: null,
+            thing: null,
+            magic: null,
+            children: [],
+            status: 'resolved',
+            source: 'Приложение III. Что лежит в логове'
+        };
+        if (cell.parsed.gems) {
+            var gemCount = rng.d2d6('2к6 самоцветов тайника');
+            out.gems = rollGems(gemCount, rng);
+        }
+        if (cell.parsed.thing) out.thing = rollThing(rng);
+        if (cell.parsed.magic) out.magic = rollMagicFind(opts, rng);
+        if (cell.parsed.extra) {
+            if (depth > 0) {
+                out.status = 'looted';
+                out.note = 'Повторное «Ещё» во вложенном тайнике означает разграбленный тайник';
+                return out;
+            }
+            for (var i = 0; i < cell.parsed.extra; i++) {
+                out.children.push(rollCache({ depth: depth + 1, state: opts.state }, rng));
+            }
+        }
+        out.load = cacheLoad(out);
+        return out;
+    }
+
+    function cacheLoad(cache) {
+        var coins = cache.coinTotal || 0;
+        var load = coinLoad(coins);
+        if (cache.gems) load += cache.gems.load;
+        if (cache.thing && cache.thing.loadKnown) load += cache.thing.load || 0;
+        if (cache.thing && !cache.thing.loadKnown) load += 0;
+        if (cache.magic && cache.magic.load && cache.magic.load.status === 'known') load += cache.magic.load.value;
+        cache.children.forEach(function (child) { load += child.load || 0; });
+        return load;
+    }
+
+    // ---------- hoard generator (II.3a) ----------
+
+    var INTEREST_INFO = {
+        food: { id: 'food', name: 'Яства', add: { gems: 2, other: 4 } },
+        learning: { id: 'learning', name: 'Учёность', add: { books: 2, other: 1 } },
+        war: { id: 'war', name: 'Война и оружие', add: { magic: 1, other: 1 } },
+        magic: { id: 'magic', name: 'Магия', add: { magic: 2, gems: 1, jewelry: 2, books: 2 } },
+        history: { id: 'history', name: 'История', add: { jewelry: 1, books: 1, other: 1 } },
+        crafts: { id: 'crafts', name: 'Ремёсла', add: { magic: 1, gems: 1, jewelry: 3, other: 2 } },
+        living: { id: 'living', name: 'Живые существа', add: { other: 3 } },
+        love: { id: 'love', name: 'Любовь', add: { silver: 1000, bronze: 2000, gems: 2, other: 1 } }
+    };
+
+    var INTEREST_BY_SUM = {
+        3: 'food', 4: 'learning', 5: 'war', 6: 'magic', 7: 'history',
+        8: 'magic', 9: 'crafts', 10: 'living', 11: 'love'
+    };
+
+    function rollOneInterest(rng, seen) {
+        var guard = 0;
+        while (guard++ < 100) {
+            var sum = rng.d2d6('2к6 интереса вирма');
+            if (sum === 2 || sum === 12) continue;
+            var id = INTEREST_BY_SUM[sum];
+            if (!id) continue;
+            if (seen && seen.indexOf(id) >= 0) continue;
+            return id;
+        }
+        throw new Error('Не удалось получить различный интерес');
+    }
+
+    function rollInterests(rng) {
+        var first = rng.d2d6('2к6 числа интересов');
+        var count = first === 2 ? 2 : (first === 12 ? 3 : 1);
+        var out = [];
+        for (var i = 0; i < count; i++) out.push(rollOneInterest(rng, out));
+        return out;
+    }
+
+    function dragonHoardBase(maximum, rng) {
+        var counts = {};
+        var rolls = [];
+        if (maximum) {
+            counts = { silver: 6000, bronze: 10000, magic: 1, gems: 3, jewelry: 6, books: 1, other: 10 };
+        } else {
+            var s = rng.d6('к6 тысяч серебряных монет');
+            var b = rng.uniform1to10('1–10 тысяч бронзовых монет');
+            var m = rng.d6('к6 магического предмета в кладе');
+            var g = rng.d3('к3 самоцветов в кладе');
+            var j = rng.d6('к6 украшений в кладе');
+            var bk = rng.d6('к6 книги в кладе');
+            var o = rng.uniform1to10('1–10 прочих сокровищ');
+            counts = {
+                silver: s * 1000,
+                bronze: b * 1000,
+                magic: m >= 5 ? 1 : 0,
+                gems: g,
+                jewelry: j,
+                books: bk >= 4 ? 1 : 0,
+                other: o
+            };
+            rolls = [s, b, m, g, j, bk, o];
+        }
+        return { counts: counts, rolls: rolls };
+    }
+
+    function addInterests(counts, interests) {
+        var out = Object.assign({}, counts);
+        (interests || []).forEach(function (id) {
+            var info = INTEREST_INFO[id];
+            if (!info) throw new Error('Неизвестный интерес: ' + id);
+            Object.keys(info.add).forEach(function (key) {
+                out[key] = (out[key] || 0) + info.add[key];
+            });
+        });
+        return out;
+    }
+
+    function generateHoard(opts, rng) {
+        opts = opts || {};
+        var ageStep = opts.ageStep === undefined ? 1 : opts.ageStep;
+        if (!isWholeNumber(ageStep) || ageStep < 1) throw new Error('Возрастная ступень должна быть целым положительным числом');
+        var countMultiplier = opts.countMultiplier === undefined ? 1 : opts.countMultiplier;
+        if (!isWholeNumber(countMultiplier) || countMultiplier < 1) throw new Error('Множитель количества должен быть целым положительным числом');
+        var base = dragonHoardBase(Boolean(opts.maximum), rng);
+        var withInterests = addInterests(base.counts, opts.interests || []);
+        var counts = {};
+        Object.keys(withInterests).forEach(function (key) {
+            counts[key] = withInterests[key] * ageStep * countMultiplier;
+        });
+        var hoard = {
+            type: 'hoard',
+            profile: opts.profile || 'dragon',
+            ageStep: ageStep,
+            maximum: Boolean(opts.maximum),
+            interests: (opts.interests || []).slice(),
+            baseCounts: base.counts,
+            baseRolls: base.rolls,
+            countMultiplier: countMultiplier,
+            counts: counts,
+            coins: { bronze: counts.bronze || 0, silver: counts.silver || 0, gold: 0 },
+            slots: {
+                magic: counts.magic || 0,
+                gems: counts.gems || 0,
+                jewelry: counts.jewelry || 0,
+                books: counts.books || 0,
+                other: counts.other || 0
+            },
+            items: { magic: [], gems: [], jewelry: [], books: [], other: [] },
+            state: opts.state || null,
+            source: 'Приложение III; Дракон (Вирм). Клад',
+            notes: [
+                'Количество каждой категории умножено на возрастную ступень после прибавок за интересы.',
+                'Конкретные предметы раскрываются отдельно; уже определённые свойства сохраняются.'
+            ]
+        };
+        if (opts.maximum) {
+            hoard.notes.push('Максимальный состав использует максимумы количества, но не максимизирует стоимость каждого предмета: книга не даёт однозначного разрешения, вопрос автору.');
+        }
+        return hoard;
+    }
+
+    function bookItem() {
+        return {
+            kind: 'book',
+            name: 'Книга',
+            valueBronze: null,
+            valueStatus: 'referee',
+            load: 1,
+            loadKnown: true,
+            known: ['книга как предмет'],
+            unknown: ['содержание', 'ценность'],
+            source: 'Дракон (Вирм). Клад. Книги'
+        };
+    }
+
+    function expandHoardItem(hoard, category, index, rng) {
+        if (!hoard || !hoard.items || !hoard.items[category]) throw new Error('Неизвестная категория клада: ' + category);
+        var count = hoard.slots[category] || 0;
+        if (!isWholeNumber(index) || index < 0 || index >= count) throw new Error('Индекс предмета вне клада: ' + index);
+        if (hoard.items[category][index]) return hoard.items[category][index];
+        var item;
+        if (category === 'gems') item = rollGem(rng);
+        else if (category === 'jewelry') item = rollJewelry(rng);
+        else if (category === 'other') item = rollThing(rng);
+        else if (category === 'magic') item = rollMagicFind({ state: hoard.state }, rng);
+        else if (category === 'books') item = bookItem();
+        else throw new Error('Неизвестная категория клада: ' + category);
+        hoard.items[category][index] = item;
+        return item;
+    }
+
+    function hoardTotalSlots(hoard) {
+        return Object.keys(hoard.slots).reduce(function (s, k) { return s + hoard.slots[k]; }, 0);
+    }
+
+    function expandHoard(hoard, rng, opts) {
+        opts = opts || {};
+        var total = hoardTotalSlots(hoard);
+        var limit = opts.limit === undefined ? 200 : opts.limit;
+        if (!opts.force && total > limit) {
+            return {
+                status: 'needs-selective-expansion',
+                total: total,
+                limit: limit,
+                note: 'Большой клад раскрывается по категориям/индексам, чтобы не запускать огромные циклы бросков',
+                hoard: hoard
+            };
+        }
+        Object.keys(hoard.slots).forEach(function (category) {
+            for (var i = 0; i < hoard.slots[category]; i++) expandHoardItem(hoard, category, i, rng);
+        });
+        hoard.status = 'expanded';
+        return hoard;
+    }
+
+    function itemValueKnown(item) {
+        return item && item.valueBronze !== null && item.valueBronze !== undefined && isWholeNumber(item.valueBronze);
+    }
+
+    function itemLoadKnown(item) {
+        if (!item) return false;
+        if (item.loadKnown === true) return true;
+        if (item.load && (item.load.status === 'known' || item.load.status === 'half')) return true;
+        return false;
+    }
+
+    function itemLoadValue(item) {
+        if (!item) return 0;
+        if (item.loadKnown === true) return item.load || 0;
+        if (item.load && item.load.status === 'known') return item.load.value;
+        if (item.load && item.load.status === 'half') return item.load.value;
+        return 0;
+    }
+
+    function hoardTotals(hoard, opts) {
+        opts = opts || {};
+        var coinCount = (hoard.coins.bronze || 0) + (hoard.coins.silver || 0) + (hoard.coins.gold || 0);
+        var coinValue = (hoard.coins.bronze || 0) * 1 + (hoard.coins.silver || 0) * 100 + (hoard.coins.gold || 0) * 10000;
+        var load = coinLoad(coinCount) + gemLoad(hoard.slots.gems || 0);
+        var value = coinValue;
+        var unknownValue = 0;
+        var unknownLoad = 0;
+        var sale = 0;
+        var saleUnknown = 0;
+        ['gems', 'jewelry', 'books', 'other', 'magic'].forEach(function (category) {
+            var count = hoard.slots[category] || 0;
+            var list = hoard.items[category] || [];
+            for (var i = 0; i < count; i++) {
+                var item = list[i];
+                if (!item) {
+                    unknownValue++;
+                    saleUnknown++;
+                    if (category !== 'gems') unknownLoad++;
+                    continue;
+                }
+                if (itemValueKnown(item)) {
+                    value += item.valueBronze;
+                    if (opts.buyer) sale += saleValue(item.valueBronze, opts.buyer);
+                } else {
+                    unknownValue++;
+                    saleUnknown++;
+                }
+                if (category !== 'gems') {
+                    if (itemLoadKnown(item)) load += itemLoadValue(item);
+                    else unknownLoad++;
+                }
+            }
+        });
+        return {
+            coinCount: coinCount,
+            coinValueBronze: coinValue,
+            coinLoad: coinLoad(coinCount),
+            gemLoad: gemLoad(hoard.slots.gems || 0),
+            load: load,
+            unknownLoadItems: unknownLoad,
+            ordinaryValueBronze: value,
+            unknownValueItems: unknownValue,
+            saleValueBronze: opts.buyer && saleUnknown === 0 ? sale : null,
+            saleUnknownItems: saleUnknown,
+            expandedSlots: Object.keys(hoard.items).reduce(function (s, k) { return s + hoard.items[k].length; }, 0),
+            totalSlots: hoardTotalSlots(hoard),
+            note: 'Оценочная стоимость имущества не является наличными деньгами'
+        };
+    }
+
+    function dragonHoard(opts, rng) {
+        opts = Object.assign({ profile: 'dragon' }, opts || {});
+        return generateHoard(opts, rng);
+    }
+
+    function djinnHoard(opts, rng) {
+        opts = opts || {};
+        if (opts.lord) {
+            return generateHoard({
+                profile: 'djinn-lord',
+                ageStep: 1,
+                maximum: true,
+                countMultiplier: 3,
+                state: opts.state
+            }, rng);
+        }
+        return generateHoard({ profile: 'djinn', ageStep: 1, state: opts.state }, rng);
+    }
+
+    function anakimHoard(opts, rng) {
+        return generateHoard(Object.assign({ profile: 'anakim', ageStep: 20, interests: ['love'] }, opts || {}), rng);
+    }
+
+    function ifritHoard(opts, rng) {
+        opts = opts || {};
+        var multiplier = 1;
+        if (opts.trapped) {
+            multiplier = opts.trapMultiplier || rng.d6('к6 множителя заточения ифрита');
+        }
+        return generateHoard({ profile: 'ifrit', ageStep: 1, countMultiplier: multiplier, state: opts.state }, rng);
+    }
+
+    function nagaHoard(opts, rng) {
+        return generateHoard({ profile: 'naga', ageStep: 1, state: (opts || {}).state }, rng);
+    }
+
+    function nagaGem(wounds) {
+        if (!isWholeNumber(wounds) || wounds < 1) throw new Error('Ранения наги должны быть целым положительным числом');
+        var silver = wounds * 1000;
+        return {
+            kind: 'gem',
+            name: 'Самоцвет наги',
+            valueSilver: silver,
+            valueBronze: silver * 100,
+            flawed: false,
+            special: true,
+            source: 'Приложение I. Нага'
+        };
+    }
+
+    function ghoulHoard(opts, rng) {
+        var h = generateHoard({ profile: 'ghoul', ageStep: 1, state: (opts || {}).state }, rng);
+        var ghouls = (opts && opts.ghouls) || 1;
+        var extra = 0;
+        for (var i = 0; i < ghouls; i++) extra += rng.d6('к6 бронзовых монет гуля');
+        h.coins.bronze += extra;
+        h.counts.bronze += extra;
+        return h;
+    }
+
+    function rakshasaHoard(opts, rng) {
+        return generateHoard({ profile: 'rakshasa', ageStep: 1, state: (opts || {}).state }, rng);
+    }
+
+    function attachHumanMagicItem(property, item) {
+        if (!property) throw new Error('Нет человеческого имущества');
+        if (!item) throw new Error('Нет магического предмета');
+        var out = Object.assign({}, property);
+        out.magicItems = (property.magicItems || []).slice();
+        out.magicItems.push(item);
+        out.coins = property.coins || { status: 'included-in-property' };
+        out.note = 'Известное имущество и предметы имеют преимущество перед случайной генерацией';
+        return out;
+    }
+
+    function generateMagicItemFromHuman(result, opts, rng) {
+        if (!result || result.status !== 'present') return { status: 'none', reason: 'Проверка не дала магического предмета' };
+        if (!result.category || result.category === 'pending') {
+            return generateMagicItem('pending', opts, rng);
+        }
+        return generateMagicItem(result.category, opts, rng);
+    }
+
+    // <<< II.3A TREASURES <<<
+
     // ---------- exports ----------
 
     return {
@@ -4235,7 +5330,57 @@ var PSIU316 = (function () {
             rollMagicItem: rollMagicItem,
             rollSpellcaster: rollSpellcaster,
             humanCard: humanCard,
-            groupCard: groupCard
+            groupCard: groupCard,
+            attachMagicItem: attachHumanMagicItem,
+            generateMagicItemFromHuman: generateMagicItemFromHuman
+        },
+        treasures: {
+            cache: {
+                table: CACHE_TABLE,
+                cell: cacheCell,
+                parse: parseCacheCell,
+                roll: rollCache,
+                coinValues: cacheCoinValues
+            },
+            coins: { load: coinLoad, sale: saleValue },
+            gems: { roll: rollGem, rollMany: rollGems, load: gemLoad },
+            jewelry: { roll: rollJewelry, table: JEWELRY_TABLE },
+            things: { table: THING_TABLE, roll: rollThing, barrel: rollBarrel },
+            magic: {
+                rollFind: rollMagicFind,
+                generate: generateMagicItem,
+                sword: rollSword,
+                swordClaim: swordClaim,
+                armor: rollArmorShield,
+                amulet: rollAmulet,
+                talisman: rollTalisman,
+                artifact: rollArtifact,
+                artifactForm: rollArtifactForm,
+                artifactList: rollArtifactList,
+                fromHuman: generateMagicItemFromHuman,
+                gifts: SWORD_GIFTS,
+                amulets: AMULET_INFO,
+                talismans: TALISMAN_INFO,
+                artifacts: ARTIFACT_INFO,
+                forms: ARTIFACT_FORMS,
+                list: ARTIFACT_LIST
+            }
+        },
+        hoards: {
+            generate: generateHoard,
+            expandItem: expandHoardItem,
+            expand: expandHoard,
+            totals: hoardTotals,
+            dragon: dragonHoard,
+            djinn: djinnHoard,
+            anakim: anakimHoard,
+            ifrit: ifritHoard,
+            naga: nagaHoard,
+            nagaGem: nagaGem,
+            ghoul: ghoulHoard,
+            rakshasa: rakshasaHoard,
+            interests: rollInterests,
+            interestInfo: INTEREST_INFO
         },
         resolveCell: resolveCell,
         rollEncounter: rollEncounter,
