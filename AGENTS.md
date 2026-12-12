@@ -18,7 +18,9 @@ No build, test, lint, typecheck, or git hooks. Files:
 - `README.md` — short public description of the app and the visual system.
 - `docs/` — `VISUAL_AUDIT.md`, `DESIGN_SYSTEM.md`,
   `VISUAL_REDESIGN_REPORT.md`, `TEST_REPORT.md`,
-  `FUTURE_RULES_MIGRATION.md`, `screenshots/` (before/after, Chromium 1440).
+  `FUTURE_RULES_MIGRATION.md`, `ENCOUNTERS_3.3.16.md`, `LAIRS_3.3.16.md`,
+  `RULES_MAPPING_3.3.16.md`, `MIGRATION_REPORT.md`, `RULES_QUESTIONS.md`,
+  `screenshots/` (before/after, Chromium 1440).
 
 ## Visual system (iteration I, 2026-12-12)
 
@@ -81,7 +83,8 @@ The generator shares the character sheet's design system
   commit the book or its exports here. The audit/migration prompts are
   `~/Загрузки/ПсИУ_Гекскроул_Миграция_3.3.16_Промты.md` (also outside the repo).
   The public UI still runs the legacy 2.0 engine until the migration is
-  integrated (II.1–II.5); do not describe mixed output as 3.3.16.
+  integrated (II.1–II.5 are in the inert core; UI integration is II.6); do not
+  describe mixed output as 3.3.16.
 - The encounter tab includes a compact travel block for random directions and getting lost.
 - Do not derive encounter rules from `DaD.md`, and do not derive map rules from
   either ПсИУ book. The old "all rules from DaD.md" instruction is obsolete.
@@ -95,7 +98,7 @@ The generator shares the character sheet's design system
 - Новое нормативное ядро — отдельный блок
   `<script id="psiu316-rules">` перед основным скриптом. Он объявляет
   `var PSIU316` и **не подключён** к вкладкам. Не вызывайте его из публичных
-  обработчиков, пока интеграция II.5 не готова; не удаляйте старый движок
+  обработчиков, пока интеграция II.6 не готова; не удаляйте старый движок
   раньше времени.
 - `PSIU316` содержит: `table`/`cell` (121 ячейка 3.3.16), `registry`
   (114 записей Приложения I), `resolveCell`/`rollEncounter` (контекст и
@@ -112,7 +115,12 @@ The generator shares the character sheet's design system
   II.4a), `fae` (20 Песен и 20 Рун, народные репертуары, составы отрядов,
   население, свет/железо/отношения, постоянные и охранные Руны),
   `lairs` (114 классификаций, обнаружение, население и распределение
-  охраны, пещерные комплексы, заряженные узоры, добыча).
+  охраны, пещерные комплексы, заряженные узоры, добыча),
+  `travel` (7 способов, дроби, ограничения, дороги, загнанные лошади),
+  `navigation` (потеря пути и направления), `detection` (пороги, поправки,
+  эквиваленты), `encounters` (ежедневная проверка, выбор статьи, генерация,
+  действия, расположение, внезапность, реакция, единый процесс),
+  `reinforcements` и `pursuit`.
 - Правила миграции: диапазон численности — ориентир Рефери, а не бросок;
   отсутствие числа — решение Рефери; `THREAT2`/`RANGE2_DICE` не входят в
   новую цепочку; известная местная встреча приоритетнее случайной; ночные
@@ -128,15 +136,18 @@ The generator shares the character sheet's design system
 - Документы: `docs/RULES_MAPPING_3.3.16.md` (статус по областям),
   `docs/MIGRATION_REPORT.md`, `docs/RULES_QUESTIONS.md`,
   `docs/FORMULAS_3.3.16.md` (каталог 85 формул),
-  `docs/TEST_REPORT.md` (разделы II.1–II.4c),
+  `docs/TEST_REPORT.md` (разделы II.1–II.5),
   `docs/BESTIARY_MAPPING_3.3.16.md`, `docs/FAE_MAGIC_3.3.16.md`,
-  `docs/LAIRS_3.3.16.md` (модель, API, население, ёмкость и добыча).
+  `docs/LAIRS_3.3.16.md`, `docs/ENCOUNTERS_3.3.16.md`
+  (путешествие, процесс встречи, пауза/продолжение, обнаружение,
+  подкрепления и погоня).
   Нормативные тесты: `node tests/rules316/run-all.js` — 36 проверок II.1,
-  45 II.2, 45 II.3a, 23 II.3b, 46 II.4a, 96 II.4b и 74 II.4c, всего 365
-  (каталог формул, 7×11 составов, оружие/доспехи/щиты, мирные жители,
-  «Что при человеке», Заклинатель, тайники, сокровища, артефакты, общий
-  клад, вирмы, матрица 114 статей, частные процедуры бестиария, 40 Песен
-  и Рун, народы фэйри и составы, логова и распределение охраны).
+  45 II.2, 45 II.3a, 23 II.3b, 46 II.4a, 96 II.4b, 74 II.4c и 151 II.5,
+  всего 516 (каталог формул, 7×11 составов, оружие/доспехи/щиты, мирные
+  жители, «Что при человеке», Заклинатель, тайники, сокровища, артефакты,
+  общий клад, вирмы, матрица 114 статей, частные процедуры бестиария,
+  40 Песен и Рун, народы фэйри и составы, логова и распределение охраны,
+  путешествие, обнаружение, подкрепления и погоня).
 - Реестр 3.3.16 и матрица II.4a покрывают основные характеристики всех 114
   статей; II.4b добавляет народы фэйри, их магию и составы; II.4c —
   логова, распределение охраны, заряженные узоры и добычу. Не выдавайте
@@ -152,6 +163,23 @@ The generator shares the character sheet's design system
   освобождает стоимость; возобновление даёт 1 Напряжение и занимает
   полную назначенную стоимость. Владыка троллей может возобновлять
   Ловушки и Мираж своего логова, но не создавать новые Руны без знания.
+- II.5 (ветка `migration/psiu-3.3.16`): `travel` — 7 способов, дробные
+  гексы, дорога снимает только ограничение движения и не меняет класс
+  встречи; `navigation` — потеря 1–2/1–3, пять иных направлений, тайное
+  `referee.actualDirection`; `detection` — порог по скрывающимся, поправка
+  по ищущим, натуральные 12 успешны, итог не обрезается; `encounters` —
+  единое сериализуемое состояние, `start`/`advance`/`correct`, таблица
+  3.3.16 с `resolveCell` resume; `reinforcements` — общий механизм и
+  дварфы/тэнгу/гоблины/эльфы/резервы логова; `pursuit` — события, одна
+  проверка после потери из виду, 10 минут, укрытия.
+- Инварианты II.5: завершённые броски не повторяются; чтение и `correct`
+  не потребляют RNG; неверный ввод не портит состояние; `needs-context`
+  сохраняет 2к6 и внутренние к6; население не бросается дважды; логово
+  получает `parts` встречи; необязательная добыча — только по запросу.
+  Вечер не считается ночью сам по себе. Точные границы утра/дня/вечера
+  книгой не заданы — используется `periodTerrain` или сегмент маршрута.
+- II.6 (не начата) — только интеграция с UI, картой и сохранением. Не
+  вызывайте `PSIU316.encounters` из публичных обработчиков до неё.
 
 ## Where the encounter rules live in the HTML
 
@@ -340,9 +368,12 @@ models, dice sources and the creature registry. `run-humans316.js` checks the
 85-formula catalog, soldier composition/weapons/armor/shields, civilians,
 «Что при человеке» and the spellcaster. `run-lairs316.js` checks the 114
 lair classifications, population conservation, cave complexes, guard Rune
-capacity/recharge, treasure reuse and JSON resume. The fixtures are
-transcribed from the book; regenerate them only from the book, never from the
-application data.
+capacity/recharge, treasure reuse and JSON resume. `run-encounters316.js`
+checks the seven travel methods, fractional movement, navigation, all three
+encounter probability classes, resumable table context, activity, detection
+brackets, surprise/reaction, placement, reinforcements, pursuit and the
+end-to-end workflows. The fixtures are transcribed from the book; regenerate
+them only from the book, never from the application data.
 
 No other test suite; the rest of the JS is inline in `DaD_Hexcrawl.html`.
 Sanity-check syntax by extracting each `<script>` body and running

@@ -3024,9 +3024,12 @@ var PSIU316 = (function () {
         return null;
     }
 
-    function resolveCell(column, sum, context, rng, known) {
+    // resume сохраняет уже выпавшие внутренние кости ячейки (к6 полосы и к6
+    // замены). Повторный вызов после needs-context не перебрасывает их.
+    function resolveCell(column, sum, context, rng, known, resume) {
         if (!TABLES[column]) throw new Error('Неизвестный столбец: ' + column);
         if (sum < 2 || sum > 12) throw new Error('Сумма 2к6 вне диапазона: ' + sum);
+        resume = resume || null;
         var cell = TABLES[column][sum];
         var ctx = normalizeContext(context);
         var result = {
@@ -3075,7 +3078,13 @@ var PSIU316 = (function () {
 
         var options;
         if (cell.kind === 'd6') {
-            var face = rng.d6('к6 по ячейке ' + column + ' ' + sum);
+            var face;
+            if (resume && resume.cellRoll !== undefined) {
+                assertFace(resume.cellRoll, 6);
+                face = resume.cellRoll;
+            } else {
+                face = rng.d6('к6 по ячейке ' + column + ' ' + sum);
+            }
             result.rolls.push({ kind: 'd6', face: face, purpose: 'ячейка' });
             var band = findBand(cell, face);
             if (!band) throw new Error('Нет полосы к6 для грани ' + face);
@@ -3113,13 +3122,29 @@ var PSIU316 = (function () {
                 return result;
             }
             if (ctx[onKey]) {
-                var replayFace = rng.d6('к6 замены');
+                var replayFace;
+                if (resume && resume.replacementRoll !== undefined) {
+                    assertFace(resume.replacementRoll, 6);
+                    replayFace = resume.replacementRoll;
+                } else {
+                    replayFace = rng.d6('к6 замены');
+                }
                 result.rolls.push({ kind: 'd6', face: replayFace, purpose: 'замена' });
                 if (replayFace >= cell.replacement.min && replayFace <= cell.replacement.max) {
                     var replFiltered = filterOptions(cell.replacement.options, ctx);
                     result.candidates = replFiltered.valid.map(function (o) { return o.id; });
-                    result.selected = chooseUniform(replFiltered.valid, rng, 'выбор замены').id;
+                    result.excluded = replFiltered.excluded;
+                    result.needs = replFiltered.needs;
                     result.replacement = { on: onKey, face: replayFace };
+                    if (replFiltered.valid.length === 0) {
+                        result.status = replFiltered.needs.length ? 'needs-context' : 'no-valid';
+                        return result;
+                    }
+                    if (replFiltered.needs.length) {
+                        result.status = 'needs-context';
+                        return result;
+                    }
+                    result.selected = chooseUniform(replFiltered.valid, rng, 'выбор замены').id;
                     return result;
                 }
             }
@@ -3135,27 +3160,37 @@ var PSIU316 = (function () {
         return result;
     }
 
-    function rollEncounter(column, context, rng) {
-        if (context && context.known) {
-            if (!REGISTRY[context.known.id]) throw new Error('Неизвестная известная встреча: ' + context.known.id);
+    function rollEncounter(column, context, rng, known, resume) {
+        if ((context && context.known) || known) {
+            var knownId = known || context.known.id;
+            if (!REGISTRY[knownId]) throw new Error('Неизвестная известная встреча: ' + knownId);
             return {
                 status: 'known',
                 version: VERSION,
                 column: column || null,
                 sum: null,
                 cellKind: null,
-                candidates: [context.known.id],
+                candidates: [knownId],
                 excluded: [],
                 needs: [],
-                selected: context.known.id,
+                selected: knownId,
                 replacement: null,
                 rolls: []
             };
         }
-        var first = rng.d6('2к6 таблицы');
-        var second = rng.d6('2к6 таблицы');
+        var first;
+        var second;
+        if (resume && resume.dice) {
+            first = resume.dice[0];
+            second = resume.dice[1];
+            assertFace(first, 6);
+            assertFace(second, 6);
+        } else {
+            first = rng.d6('2к6 таблицы');
+            second = rng.d6('2к6 таблицы');
+        }
         var sum = first + second;
-        var result = resolveCell(column, sum, context, rng);
+        var result = resolveCell(column, sum, context, rng, null, resume);
         result.dice = [first, second];
         return result;
     }
@@ -11452,7 +11487,9 @@ var PSIU316 = (function () {
         var articleId = opts.articleId || encounter.people || encounter.creatureId || encounter.id;
         if (!articleId) throw new Error('Встреча не указывает статью');
         var copy = Object.assign({}, opts, { encounter: encounter, mode: opts.mode || 'visit' });
-        var state = lairStart(articleId, copy, createRollSource([]));
+        var rng = opts.rng || createRollSource([]);
+        delete copy.rng;
+        var state = lairStart(articleId, copy, rng);
         state.generated.population = false;
         state.note = 'Население и добыча взяты из встречи; второй сбор не создаётся';
         return state;
@@ -11544,6 +11581,3462 @@ var PSIU316 = (function () {
     }
 
     // <<< II.4C LAIRS >>>
+
+    // >>> II.5 TRAVEL & ENCOUNTER ORCHESTRATION >>>
+    // «Исследование Дикой Местности», «Встречи», «Нагрузка», «Усталость».
+    // Только чистые расчёты и сериализуемое состояние; DOM и карта не затрагиваются.
+
+    var II5_SOURCE = 'Исследование Дикой Местности; Встречи';
+    var HEX_KM = 10;
+
+    function ii5Number(value, label, allowZero) {
+        if (typeof value !== 'number' || !isFinite(value)) throw new Error((label || 'Значение') + ' должно быть числом: ' + value);
+        if (value < 0 || (!allowZero && value === 0)) throw new Error((label || 'Значение') + ' вне допустимого диапазона: ' + value);
+        return value;
+    }
+
+    function ii5Whole(value, label, allowZero) {
+        if (!isWholeNumber(value)) throw new Error((label || 'Значение') + ' должно быть целым: ' + value);
+        if (value < 0 || (!allowZero && value === 0)) throw new Error((label || 'Значение') + ' вне допустимого диапазона: ' + value);
+        return value;
+    }
+
+    function ii5Distance(value, label) {
+        if (value === Infinity) return Infinity;
+        return ii5Number(value, label, true);
+    }
+
+    function ii5Clone(value) {
+        return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+    }
+
+    function ii5Lower(value) {
+        return String(value === undefined || value === null ? '' : value).toLowerCase();
+    }
+
+    function ii5Find(list, value, label) {
+        if (value === undefined || value === null) return null;
+        var key = ii5Lower(value);
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i];
+            if (item.id === value || ii5Lower(item.id) === key || ii5Lower(item.name) === key) return item;
+            if (item.aliases) {
+                for (var a = 0; a < item.aliases.length; a++) {
+                    if (ii5Lower(item.aliases[a]) === key) return item;
+                }
+            }
+        }
+        throw new Error('Неизвестное значение ' + (label || '') + ': ' + value);
+    }
+
+    // ---------- travel ----------
+
+    var TRAVEL_METHODS = [
+        { id: 'foot', name: 'Пешком', speed: 2, aliases: ['пешком', 'foot', 'walk'] },
+        { id: 'pony', name: 'На пони или муле', speed: 3, aliases: ['пони', 'мул', 'на пони', 'на муле', 'pony', 'mule'] },
+        { id: 'horse', name: 'На лошади / верблюде', speed: 4, aliases: ['лошадь', 'верблюд', 'на лошади', 'на верблюде', 'horse', 'camel'] },
+        { id: 'elephant', name: 'На слоне', speed: 2, aliases: ['слон', 'на слоне', 'elephant'] },
+        { id: 'cart', name: 'Телега / повозка', speed: 3, aliases: ['телега', 'повозка', 'cart', 'wagon'] },
+        { id: 'boat-down', name: 'Лодка по реке', speed: 4, aliases: ['лодка по реке', 'лодка по течению', 'boat-down', 'boatdown'] },
+        { id: 'boat-up', name: 'Лодка против течения', speed: 2, aliases: ['лодка против течения', 'boat-up', 'boatup'] }
+    ];
+
+    var TRAVEL_DAY = {
+        travelHours: 12,
+        sleepHours: 8,
+        campHours: 4,
+        note: 'Обычный походный день: 12 часов пути, 8 часов сна, 4 часа лагерных занятий'
+    };
+
+    var TRAVEL_ACTIVITIES = [
+        { id: 'normal', name: 'Обычный переход', factor: 1, aliases: ['обычный переход', 'normal', 'march'] },
+        { id: 'search', name: 'Активный поиск', factor: 0.5, aliases: ['поиск', 'активный поиск', 'search'] },
+        { id: 'stealth', name: 'Скрытное передвижение', factor: 0.5, aliases: ['скрытность', 'скрытное передвижение', 'stealth'] },
+        { id: 'cover', name: 'Укрытие', factor: 0, aliases: ['укрытие', 'cover', 'stationary'] }
+    ];
+
+    var TRAVEL_LOAD_STATES = [
+        { id: 'normal', name: 'Обычное', factor: 1, aliases: ['обычное', 'normal', 'none'] },
+        { id: 'encumbered', name: 'Обременение', factor: 0.5, aliases: ['обременение', 'encumbered'] },
+        { id: 'overloaded', name: 'Перегрузка', factor: 0.25, aliases: ['перегрузка', 'overloaded'] }
+    ];
+
+    var TRAVEL_CONDITIONS = [
+        { id: 'rested', name: 'Отдохнувший', factor: 1, aliases: ['отдохнувший', 'rested', 'normal'] },
+        { id: 'fatigued', name: 'Утомлённый', factor: 0.5, aliases: ['утомлённый', 'утомленный', 'fatigued', 'tired'] },
+        { id: 'exhausted', name: 'Изнурённый', factor: 0.25, aliases: ['изнурённый', 'изнуренный', 'exhausted'] }
+    ];
+
+    var TRAVEL_TERRAIN = {
+        open: { id: 'open', name: 'Открытая', movement: 'normal', encounter: 'open' },
+        desert: { id: 'desert', name: 'Пустыня', movement: 'normal', encounter: 'open' },
+        broken: { id: 'broken', name: 'Пересечённая', movement: 'normal', encounter: 'broken' },
+        forest: { id: 'forest', name: 'Лес', movement: 'normal', encounter: 'broken', aliases: ['лес', 'лесистые холмы', 'woodedHills'] },
+        woodedHills: { id: 'woodedHills', name: 'Лесистые холмы', movement: 'normal', encounter: 'broken' },
+        hills: { id: 'hills', name: 'Холмы', movement: 'normal', encounter: 'broken' },
+        coast: { id: 'coast', name: 'Побережье', movement: 'normal', encounter: 'open' },
+        rivers: { id: 'rivers', name: 'Реки и озёра', movement: 'normal', encounter: 'open' },
+        difficult: { id: 'difficult', name: 'Труднопроходимая', movement: 'difficult', encounter: 'difficult' },
+        thickets: { id: 'thickets', name: 'Чащоба', movement: 'difficult', encounter: 'difficult', aliases: ['чащоба', 'густой лес'] },
+        jungle: { id: 'jungle', name: 'Джунгли', movement: 'difficult', encounter: 'difficult', aliases: ['джунгли'] },
+        mountains: { id: 'mountains', name: 'Горы', movement: 'difficult', encounter: 'difficult', aliases: ['горы'] },
+        swamp: { id: 'swamp', name: 'Болото', movement: 'difficult', encounter: 'difficult', aliases: ['болото'] }
+    };
+
+    var TRAVEL_TERRAIN_LIST = Object.keys(TRAVEL_TERRAIN).map(function (id) { return TRAVEL_TERRAIN[id]; });
+
+    function travelMethod(value) {
+        var method = ii5Find(TRAVEL_METHODS, value, 'способа передвижения');
+        if (!method) throw new Error('Не указан способ передвижения');
+        return method;
+    }
+
+    function travelActivity(value) {
+        var activity = ii5Find(TRAVEL_ACTIVITIES, value === undefined ? 'normal' : value, 'способа передвижения отряда');
+        if (!activity) throw new Error('Не указан способ передвижения отряда');
+        return activity;
+    }
+
+    function travelTerrain(value) {
+        if (value && typeof value === 'object' && value.id && TRAVEL_TERRAIN[value.id]) return TRAVEL_TERRAIN[value.id];
+        var terrain = ii5Find(TRAVEL_TERRAIN_LIST, value === undefined ? 'open' : value, 'местности');
+        if (!terrain) throw new Error('Не указана местность');
+        return terrain;
+    }
+
+    function travelRoad(value, opts) {
+        opts = opts || {};
+        if (opts.roadSuitable !== undefined) return opts.roadSuitable ? 'suitable' : 'unsuitable';
+        if (value === undefined || value === null || value === false) return 'none';
+        if (value === true) return 'suitable';
+        if (value && typeof value === 'object') {
+            if (value.suitable !== undefined) return value.suitable ? 'suitable' : 'unsuitable';
+            if (value.type !== undefined) return value.type;
+        }
+        var key = ii5Lower(value);
+        if (key === 'suitable' || key === 'good' || key === 'пригодная' || key === 'подходящая') return 'suitable';
+        if (key === 'unsuitable' || key === 'bad' || key === 'непригодная' || key === 'неподходящая') return 'unsuitable';
+        if (key === 'none' || key === 'нет') return 'none';
+        throw new Error('Неизвестное качество дороги: ' + value);
+    }
+
+    function travelMovementClass(terrain, road) {
+        var info = travelTerrain(terrain);
+        if (info.movement === 'difficult' && road === 'suitable') {
+            return { class: 'normal', roadRemoved: true, terrain: info };
+        }
+        return { class: info.movement, roadRemoved: false, terrain: info };
+    }
+
+    function travelEncounterClass(terrain) {
+        return travelTerrain(terrain).encounter;
+    }
+
+    function travelRestriction(opts) {
+        opts = opts || {};
+        var load = ii5Find(TRAVEL_LOAD_STATES, opts.encumbrance !== undefined ? opts.encumbrance : (opts.load !== undefined ? opts.load : 'normal'), 'степени Нагрузки');
+        var condition = ii5Find(TRAVEL_CONDITIONS, opts.condition !== undefined ? opts.condition : 'rested', 'состояния');
+        if (!load || !condition) throw new Error('Не удалось определить ограничение движения');
+        var factor = Math.min(load.factor, condition.factor);
+        var drivers = [];
+        if (load.factor < 1) drivers.push({ kind: 'load', id: load.id, name: load.name, factor: load.factor });
+        if (condition.factor < 1) drivers.push({ kind: 'condition', id: condition.id, name: condition.name, factor: condition.factor });
+        return {
+            factor: factor,
+            load: load,
+            condition: condition,
+            drivers: drivers,
+            note: drivers.length ? 'Применяется наиболее строгое ограничение; ограничения не перемножаются' : 'Ограничений нет'
+        };
+    }
+
+    function travelEffectiveSpeed(opts, segment) {
+        opts = opts || {};
+        segment = segment || {};
+        var method = segment.method ? travelMethod(segment.method) : travelMethod(opts.method);
+        var base = segment.baseSpeed !== undefined ? ii5Number(segment.baseSpeed, 'Скорость отряда')
+            : (opts.speeds !== undefined ? travelPartySpeed(opts)
+                : (opts.baseSpeed !== undefined ? ii5Number(opts.baseSpeed, 'Скорость отряда') : method.speed));
+        var driven = Boolean(segment.driven !== undefined ? segment.driven : opts.driven);
+        if (driven && method.id === 'horse') base = 6;
+        var restrictions = travelRestriction({
+            encumbrance: segment.encumbrance !== undefined ? segment.encumbrance : opts.encumbrance,
+            load: segment.load !== undefined ? segment.load : opts.load,
+            condition: segment.condition !== undefined ? segment.condition : opts.condition
+        });
+        var activity = travelActivity(segment.activity !== undefined ? segment.activity : opts.activity);
+        var road = segment.road !== undefined ? travelRoad(segment.road, segment) : (opts.road !== undefined ? travelRoad(opts.road, opts) : 'none');
+        var terrain = travelTerrain(segment.terrain !== undefined ? segment.terrain : (opts.terrain !== undefined ? opts.terrain : 'open'));
+        var movement = travelMovementClass(terrain, road);
+        var speed = base * restrictions.factor * activity.factor;
+        if (movement.class === 'difficult') speed /= 2;
+        return {
+            method: method,
+            baseSpeed: base,
+            driven: driven,
+            restrictions: restrictions,
+            activity: activity,
+            road: road,
+            terrain: terrain,
+            movementClass: movement.class,
+            roadRemoved: movement.roadRemoved,
+            speed: speed,
+            factor: restrictions.factor * activity.factor
+        };
+    }
+
+    function travelVehicleCheck(opts) {
+        opts = opts || {};
+        var method = travelMethod(opts.method);
+        var vehicle = method.id === 'cart' || method.id === 'boat-down' || method.id === 'boat-up';
+        if (!vehicle) return { status: 'not-applicable', safe: true, note: 'Это не телега, повозка или лодка' };
+        var loadValue = opts.cargo !== undefined ? opts.cargo : opts.load;
+        if (opts.capacity === undefined || loadValue === undefined) {
+            return { status: 'needs-context', safe: null, note: 'Нужны вместимость и загрузка транспорта' };
+        }
+        var capacity = ii5Number(opts.capacity, 'Вместимость', true);
+        var load = ii5Number(loadValue, 'Загрузка', true);
+        return {
+            status: load > capacity ? 'overloaded' : 'ok',
+            safe: load <= capacity,
+            capacity: capacity,
+            load: load,
+            excess: Math.max(0, load - capacity),
+            note: load > capacity
+                ? 'Телегу, повозку или лодку нельзя безопасно использовать сверх вместимости'
+                : 'Загрузка в пределах вместимости'
+        };
+    }
+
+    function travelPlanDay(opts) {
+        opts = opts || {};
+        if (opts.impassable) {
+            return {
+                status: 'referee', reason: 'impassable', rng: false,
+                note: 'Непроходимая местность требует обхода, подготовки переправы или иного решения Рефери',
+                source: 'Передвижение'
+            };
+        }
+        var methodValue = opts.method;
+        if (methodValue === undefined && opts.segments && opts.segments[0] && opts.segments[0].method !== undefined) methodValue = opts.segments[0].method;
+        if (methodValue === undefined && opts.carry && opts.carry.method !== undefined) methodValue = opts.carry.method;
+        var method = travelMethod(methodValue === undefined ? 'foot' : methodValue);
+        var isVehicle = method.id === 'cart' || method.id === 'boat-down' || method.id === 'boat-up';
+        var vehicleLoad = opts.cargo !== undefined ? opts.cargo : (isVehicle && opts.capacity !== undefined && typeof opts.load === 'number' ? opts.load : undefined);
+        var restrictionLoad = opts.loadState !== undefined ? opts.loadState : opts.load;
+        if (vehicleLoad !== undefined && (opts.loadState === undefined && typeof opts.load === 'number')) restrictionLoad = opts.loadState;
+        var restrictions = travelRestriction({
+            encumbrance: opts.encumbrance,
+            load: restrictionLoad,
+            condition: opts.condition
+        });
+        var speedOpts = vehicleLoad !== undefined ? Object.assign({}, opts, { load: opts.loadState, cargo: vehicleLoad }) : opts;
+        var defaultActivity = travelActivity(opts.activity);
+        var dayFraction = opts.dayFraction !== undefined ? ii5Number(opts.dayFraction, 'Доля походного дня', true) : 1;
+        if (opts.spentFraction !== undefined) {
+            var spent = ii5Number(opts.spentFraction, 'Израсходованная доля дня', true);
+            if (spent > 1) throw new Error('Израсходованная доля дня не может превышать 1');
+            dayFraction = 1 - spent;
+        }
+        if (dayFraction > 1) throw new Error('Доля походного дня не может превышать 1');
+        if ((opts.capacity !== undefined || opts.load !== undefined) && (method.id === 'cart' || method.id === 'boat-down' || method.id === 'boat-up')) {
+            var check = travelVehicleCheck(opts);
+            if (check.status === 'overloaded') {
+                return { status: 'invalid', reason: 'vehicle-overloaded', vehicle: check, rng: false, note: 'Перегруженный транспорт не начинает переход' };
+            }
+        }
+        var segments = [];
+        if (opts.carry) segments.push(opts.carry);
+        if (opts.segments) {
+            if (!Array.isArray(opts.segments)) throw new Error('segments должен быть массивом');
+            opts.segments.forEach(function (s) { segments.push(s); });
+        } else if (opts.terrain !== undefined || opts.distance !== undefined) {
+            segments.push({
+                terrain: opts.terrain,
+                road: opts.road,
+                activity: opts.activity,
+                distance: opts.distance === undefined ? Infinity : opts.distance
+            });
+        } else if (!opts.carry) {
+            segments.push({ terrain: opts.terrain || 'open', distance: Infinity });
+        }
+
+        var remainingDay = dayFraction;
+        var travelled = 0;
+        var results = [];
+        var pending = null;
+        var stopped = null;
+        for (var i = 0; i < segments.length; i++) {
+            var segment = segments[i];
+            if (!segment || typeof segment !== 'object') throw new Error('Сегмент перехода должен быть объектом');
+            if (segment.impassable) {
+                return {
+                    status: 'referee', reason: 'impassable', rng: false,
+                    travelled: travelled, segments: results, pending: null,
+                    note: 'Непроходимый участок требует обхода, подготовки переправы или иного решения Рефери',
+                    source: 'Передвижение'
+                };
+            }
+            var distance = segment.distance !== undefined ? ii5Distance(segment.distance, 'Дальность сегмента') : 1;
+            if (segment.remainingHexes !== undefined && segment.distance === undefined) distance = ii5Distance(segment.remainingHexes, 'Остаток сегмента');
+            var speedInfo = travelEffectiveSpeed(speedOpts, segment);
+            var effectiveSpeed = speedInfo.speed;
+            var infiniteDistance = distance === Infinity;
+            var result = {
+                index: i + 1,
+                terrain: speedInfo.terrain.id,
+                terrainName: speedInfo.terrain.name,
+                encounterClass: speedInfo.terrain.encounter,
+                movementClass: speedInfo.movementClass,
+                road: speedInfo.road,
+                roadRemoved: speedInfo.roadRemoved,
+                activity: speedInfo.activity.id,
+                activityName: speedInfo.activity.name,
+                method: speedInfo.method.id,
+                baseSpeed: speedInfo.baseSpeed,
+                speed: effectiveSpeed,
+                distance: infiniteDistance ? null : distance,
+                completed: 0,
+                remaining: infiniteDistance ? 0 : distance,
+                dayCost: null
+            };
+            if (speedInfo.activity.factor === 0) {
+                result.remaining = infiniteDistance ? 0 : distance;
+                results.push(result);
+                stopped = 'cover';
+                break;
+            }
+            if (effectiveSpeed <= 0) throw new Error('Скорость перехода должна быть положительной');
+            var costPerHex = 1 / effectiveSpeed;
+            var affordable = remainingDay / costPerHex;
+            var done = infiniteDistance ? affordable : Math.min(distance, affordable);
+            result.completed = done;
+            result.remaining = infiniteDistance ? 0 : distance - done;
+            result.dayCost = done * costPerHex;
+            remainingDay -= result.dayCost;
+            travelled += done;
+            results.push(result);
+            if (!infiniteDistance && result.remaining > 1e-9) {
+                pending = {
+                    method: speedInfo.method.id,
+                    activity: speedInfo.activity.id,
+                    terrain: speedInfo.terrain.id,
+                    road: speedInfo.road,
+                    remainingHexes: result.remaining,
+                    baseSpeed: speedInfo.baseSpeed,
+                    completedInSegment: done,
+                    remainingSegments: ii5Clone(segments.slice(i + 1))
+                };
+                break;
+            }
+        }
+        return {
+            status: stopped === 'cover' ? 'stationary' : (pending ? 'partial' : 'complete'),
+            method: method.id,
+            methodName: method.name,
+            baseSpeed: opts.baseSpeed !== undefined ? opts.baseSpeed : (opts.speeds !== undefined ? travelPartySpeed(opts) : (opts.driven && method.id === 'horse' ? 6 : method.speed)),
+            restrictions: restrictions,
+            dayFraction: dayFraction,
+            dayFractionUsed: dayFraction - remainingDay,
+            remainingDayFraction: remainingDay,
+            effectiveSpeed: results.length ? results[0].speed : 0,
+            travelled: travelled,
+            segments: results,
+            pending: pending,
+            stopped: stopped,
+            rng: false,
+            note: pending ? 'Незавершённый переход продолжается на следующий день; дробная доля гекса сохраняется' : null
+        };
+    }
+
+    function travelContinueDay(state, opts) {
+        if (!state || state.status !== 'partial' || !state.pending) throw new Error('Нужен незавершённый переход');
+        var next = Object.assign({}, opts || {});
+        next.carry = state.pending;
+        if (next.segments === undefined && state.pending.remainingSegments && state.pending.remainingSegments.length) {
+            next.segments = state.pending.remainingSegments;
+        }
+        return travelPlanDay(next);
+    }
+
+    function travelDrivenHorses(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        var horses = opts.horses !== undefined ? opts.horses : (opts.count !== undefined ? opts.count : 0);
+        ii5Whole(horses, 'Число загнанных лошадей', true);
+        var rolls = [];
+        var deaths = 0;
+        for (var i = 0; i < horses; i++) {
+            var face = rng.d6('загнанная лошадь ' + (i + 1));
+            var dead = face <= 2;
+            if (dead) deaths++;
+            rolls.push({ horse: i + 1, face: face, dead: dead });
+        }
+        var survivors = horses - deaths;
+        return {
+            status: 'resolved',
+            baseSpeed: 6,
+            horses: horses,
+            rolls: rolls,
+            deaths: deaths,
+            survivors: survivors,
+            unsuitableForRiding: survivors > 0,
+            note: survivors > 0 ? 'Выжившие загнанные лошади к концу путешествия непригодны для дальнейшей езды' : 'Все загнанные лошади погибли',
+            source: 'Передвижение. Загнанные лошади'
+        };
+    }
+
+    function travelPartySpeed(opts) {
+        opts = opts || {};
+        if (opts.baseSpeed !== undefined) return ii5Number(opts.baseSpeed, 'Скорость отряда');
+        if (Array.isArray(opts.speeds) && opts.speeds.length) {
+            return opts.speeds.reduce(function (min, speed) {
+                var value = ii5Number(speed, 'Скорость участника');
+                return value < min ? value : min;
+            }, Infinity);
+        }
+        return travelMethod(opts.method).speed;
+    }
+
+    var travel = {
+        methods: TRAVEL_METHODS,
+        day: TRAVEL_DAY,
+        activities: TRAVEL_ACTIVITIES,
+        loadStates: TRAVEL_LOAD_STATES,
+        conditions: TRAVEL_CONDITIONS,
+        terrains: TRAVEL_TERRAIN,
+        method: travelMethod,
+        activity: travelActivity,
+        terrain: travelTerrain,
+        road: travelRoad,
+        roadCheck: travelRoad,
+        partySpeed: travelPartySpeed,
+        movementClass: travelMovementClass,
+        encounterClass: travelEncounterClass,
+        restriction: travelRestriction,
+        effectiveSpeed: travelEffectiveSpeed,
+        vehicleCheck: travelVehicleCheck,
+        planDay: travelPlanDay,
+        plan: travelPlanDay,
+        continueDay: travelContinueDay,
+        drivenHorses: travelDrivenHorses,
+        hexKm: HEX_KM
+    };
+
+    // ---------- navigation ----------
+
+    var NAV_DIRECTIONS = [
+        { id: 'north', name: 'Север', index: 0 },
+        { id: 'north-east', name: 'Северо-Восток', index: 1, aliases: ['северо-восток', 'ne'] },
+        { id: 'south-east', name: 'Юго-Восток', index: 2, aliases: ['юго-восток', 'se'] },
+        { id: 'south', name: 'Юг', index: 3 },
+        { id: 'south-west', name: 'Юго-Запад', index: 4, aliases: ['юго-запад', 'sw'] },
+        { id: 'north-west', name: 'Северо-Запад', index: 5, aliases: ['северо-запад', 'nw'] }
+    ];
+
+    function navDirection(value) {
+        if (typeof value === 'number') {
+            if (!isWholeNumber(value) || value < 0 || value > 5) throw new Error('Номер направления должен быть 0–5: ' + value);
+            return NAV_DIRECTIONS[value];
+        }
+        var direction = ii5Find(NAV_DIRECTIONS, value, 'направления');
+        if (!direction) throw new Error('Не указано направление');
+        return direction;
+    }
+
+    function navOtherDirections(intended) {
+        return NAV_DIRECTIONS.filter(function (d) { return d.id !== intended.id; });
+    }
+
+    function navTerrain(value) {
+        var key = ii5Lower(value === undefined ? 'open' : value);
+        if (key === 'desert' || key === 'пустыня') return { id: 'desert', threshold: 3 };
+        if (key === 'swamp' || key === 'болото') return { id: 'swamp', threshold: 3 };
+        travelTerrain(value);
+        return { id: travelTerrain(value).id, threshold: 2 };
+    }
+
+    function navigationRandomDirection(rng) {
+        rng = rng || createRollSource([]);
+        var face = rng.d6('случайное направление');
+        return Object.assign({ face: face }, NAV_DIRECTIONS[face - 1]);
+    }
+
+    function navigationWithinHex(rng) {
+        rng = rng || createRollSource([]);
+        var direction = NAV_DIRECTIONS[rng.d6('край гекса') - 1];
+        var sixths = rng.d6('шестые гекса');
+        return {
+            direction: direction,
+            sixths: sixths,
+            km: sixths * HEX_KM / 6,
+            oppositeEdge: sixths === 6,
+            source: 'Размещение внутри гекса: край + к6 шестых; 6 — противоположный край'
+        };
+    }
+
+    function navigationCheck(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        var intended = opts.intended !== undefined ? navDirection(opts.intended) : null;
+        var exemptions = [];
+        if (opts.road) exemptions.push('road');
+        if (opts.river) exemptions.push('river');
+        if (opts.familiar) exemptions.push('familiar');
+        if (opts.landmarks) exemptions.push('landmarks');
+        if (exemptions.length) {
+            return {
+                status: 'exempt',
+                check: false,
+                lost: false,
+                intended: intended,
+                actualDirection: intended,
+                exemptions: exemptions,
+                referee: { actualDirection: intended, wrong: false },
+                player: { lost: false, message: 'Проверка не требуется: путь обеспечен дорогой, рекой, знакомой местностью или ориентиром' },
+                rng: false,
+                source: 'Ход'
+            };
+        }
+        if (opts.mistake) {
+            var mistake = ii5Clone(opts.mistake);
+            if (!mistake.actualDirection) throw new Error('В сохранённой ошибке нет направления');
+            if (mistake.discovered) {
+                mistake.discovered = true;
+                return {
+                    status: 'discovered',
+                    check: false,
+                    lost: true,
+                    discovered: true,
+                    intended: mistake.intended || intended,
+                    actualDirection: mistake.actualDirection,
+                    referee: mistake,
+                    player: { lost: true, message: 'Отряд обнаружил, что сбился с пути; точное местоположение не раскрывается' },
+                    rng: false,
+                    source: 'Ход'
+                };
+            }
+            return {
+                status: 'lost',
+                check: false,
+                lost: true,
+                discovered: false,
+                intended: mistake.intended || intended,
+                actualDirection: mistake.actualDirection,
+                threshold: mistake.threshold,
+                referee: mistake,
+                player: { lost: true, message: 'Отряд сбился с пути; направление ошибки не раскрывается' },
+                rng: false,
+                source: 'Ход'
+            };
+        }
+        if (!intended) {
+            return {
+                status: 'needs-context',
+                check: false,
+                lost: null,
+                needs: ['intended'],
+                referee: null,
+                player: null,
+                rng: false,
+                source: 'Ход'
+            };
+        }
+        var terrain = navTerrain(opts.terrain);
+        var face;
+        if (opts.roll !== undefined) {
+            assertFace(opts.roll, 6);
+            face = opts.roll;
+        } else {
+            face = rng.d6('проверка потери пути');
+        }
+        var lost = face <= terrain.threshold;
+        var actual = intended;
+        if (lost) {
+            var chosen = chooseUniform(navOtherDirections(intended), rng, 'направление ошибки');
+            actual = chosen;
+        }
+        var referee = {
+            intended: intended,
+            actualDirection: actual,
+            wrong: lost,
+            threshold: terrain.threshold,
+            roll: face,
+            terrain: terrain.id,
+            discovered: false
+        };
+        return {
+            status: lost ? 'lost' : 'clear',
+            check: true,
+            lost: lost,
+            discovered: false,
+            threshold: terrain.threshold,
+            roll: face,
+            terrain: terrain.id,
+            intended: intended,
+            actualDirection: actual,
+            referee: referee,
+            player: {
+                lost: lost,
+                message: lost
+                    ? 'Отряд сбился с пути; Рефери сообщит об этом в конце дня, не раскрывая точного местоположения'
+                    : 'Отряд идёт в нужном направлении'
+            },
+            rng: true,
+            source: 'Ход'
+        };
+    }
+
+    function navigationDiscover(state) {
+        if (!state || !state.referee || !state.referee.wrong) return ii5Clone(state);
+        var out = ii5Clone(state);
+        out.status = 'discovered';
+        out.discovered = true;
+        out.referee.discovered = true;
+        out.player = { lost: true, message: 'Отряд обнаружил, что сбился с пути; точное местоположение не раскрывается' };
+        out.rng = false;
+        return out;
+    }
+
+    var navigation = {
+        directions: NAV_DIRECTIONS,
+        direction: navDirection,
+        others: navOtherDirections,
+        terrain: navTerrain,
+        check: navigationCheck,
+        discover: navigationDiscover,
+        randomDirection: navigationRandomDirection,
+        withinHex: navigationWithinHex,
+        hexKm: HEX_KM
+    };
+    // ---------- detection ----------
+
+    var DETECTION_BRACKETS = [
+        { min: 1, max: 5, threshold: 10, modifier: -1, label: '1–5' },
+        { min: 6, max: 15, threshold: 9, modifier: 0, label: '6–15' },
+        { min: 16, max: 30, threshold: 8, modifier: 1, label: '16–30' },
+        { min: 31, max: 60, threshold: 7, modifier: 2, label: '31–60' },
+        { min: 61, max: 100, threshold: 6, modifier: 3, label: '61–100' },
+        { min: 101, max: 300, threshold: 5, modifier: 4, label: '101–300' },
+        { min: 301, max: 1000, threshold: 4, modifier: 5, label: '301–1000' },
+        { min: 1001, max: Infinity, threshold: 3, modifier: 6, label: 'Более 1000' }
+    ];
+
+    var DETECTION_TERRAIN = [
+        { id: 'open', name: 'Открытая местность', modifier: 0, aliases: ['открытая', 'open', 'desert', 'пустыня', 'coast', 'побережье', 'rivers', 'реки'] },
+        { id: 'broken', name: 'Пересечённая местность, горы', modifier: -1, aliases: ['пересечённая', 'broken', 'mountains', 'горы', 'hills', 'холмы', 'woodedHills', 'лесистые холмы'] },
+        { id: 'forest', name: 'Густой лес', modifier: -2, aliases: ['густой лес', 'forest', 'лес', 'thickets', 'чащоба', 'jungle', 'джунгли'] },
+        { id: 'swamp', name: 'Болото, городская застройка', modifier: -3, aliases: ['болото', 'swamp', 'city', 'город', 'городская застройка', 'settlement'] }
+    ];
+
+    function detectionEffectiveSize(spec, opts) {
+        opts = opts || {};
+        if (typeof spec === 'number') return ii5Whole(spec, 'Численность отряда', true);
+        if (!spec || typeof spec !== 'object') throw new Error('Нужна численность отряда или её эквивалент');
+        if (spec.effective !== undefined) return ii5Whole(spec.effective, 'Эффективная численность', true);
+        if (spec.size !== undefined) return ii5Whole(spec.size, 'Численность отряда', true);
+        if (spec.value !== undefined) return ii5Whole(spec.value, 'Численность отряда', true);
+        if (spec.count !== undefined) return ii5Whole(spec.count, 'Численность отряда', true);
+        var total = 0;
+        if (spec.humans !== undefined) total += ii5Whole(spec.humans, 'Люди', true);
+        if (spec.horses !== undefined) total += 3 * ii5Whole(spec.horses, 'Лошади', true);
+        if (spec.wagons !== undefined) total += 15 * ii5Whole(spec.wagons, 'Повозки', true);
+        if (spec.airborne !== undefined) {
+            var airborne = ii5Whole(spec.airborne, 'Воздушные разведчики', true);
+            total += (opts.forSearch === false ? 1 : 1000) * airborne;
+        }
+        if (spec.others !== undefined) {
+            if (!Array.isArray(spec.others)) throw new Error('others должен быть массивом');
+            spec.others.forEach(function (entry) {
+                if (!entry || entry.count === undefined || entry.equivalent === undefined) throw new Error('Нужны count и equivalent');
+                total += ii5Number(entry.count, 'Численность группы', true) * ii5Number(entry.equivalent, 'Эквивалент группы', true);
+            });
+        }
+        if (!total && spec.humans === undefined && spec.horses === undefined && spec.wagons === undefined && spec.airborne === undefined && spec.others === undefined) {
+            throw new Error('Эффективная численность не задана');
+        }
+        return total;
+    }
+
+    function detectionBracket(size) {
+        var value = ii5Number(size, 'Эффективная численность', true);
+        for (var i = 0; i < DETECTION_BRACKETS.length; i++) {
+            if (value >= DETECTION_BRACKETS[i].min && value <= DETECTION_BRACKETS[i].max) return DETECTION_BRACKETS[i];
+        }
+        return DETECTION_BRACKETS[DETECTION_BRACKETS.length - 1];
+    }
+
+    function detectionTerrain(value) {
+        if (value === undefined || value === null) return { id: 'open', name: 'Не указана', modifier: 0, source: 'Рефери не указал местность' };
+        if (typeof value === 'number') return { id: 'override', name: 'Поправка Рефери', modifier: value };
+        if (Array.isArray(value)) throw new Error('Применяется одна местность; поправки разных классов не складываются');
+        var terrain = ii5Find(DETECTION_TERRAIN, value, 'местности обнаружения');
+        if (!terrain) throw new Error('Не указана местность обнаружения');
+        return terrain;
+    }
+
+    function detectionRangerBonus(opts, mode) {
+        var ranger = opts.ranger && typeof opts.ranger === 'object' ? opts.ranger : null;
+        var enabled = mode === 'search'
+            ? (opts.rangerSearch !== undefined ? Boolean(opts.rangerSearch) : Boolean(ranger && ranger.search))
+            : (opts.rangerEvasion !== undefined ? Boolean(opts.rangerEvasion) : Boolean(ranger && ranger.evasion));
+        if (!enabled) return { applies: false, modifier: 0 };
+        var familiar = opts.rangerFamiliar !== undefined ? Boolean(opts.rangerFamiliar) : Boolean(ranger && ranger.familiar);
+        if (!familiar) {
+            return { applies: false, modifier: 0, note: 'Преимущество Егеря требует знакомой природной среды или равноценной подготовки' };
+        }
+        return { applies: true, modifier: mode === 'search' ? 1 : -1 };
+    }
+
+    function detectionSearchState(opts) {
+        var previous = opts.searchState ? ii5Clone(opts.searchState) : null;
+        var key = opts.searchKey !== undefined ? opts.searchKey : (previous ? previous.key : null);
+        var day = opts.day !== undefined ? opts.day : (previous ? previous.day : null);
+        if (previous && previous.checks > 0 && key !== null && previous.key === key && previous.day === day && !opts.change) {
+            return {
+                status: 'duplicate',
+                check: false,
+                detected: null,
+                reason: 'duplicate',
+                searchState: previous,
+                note: 'Повторная проверка в тот же день без новых сведений не производится',
+                rng: false,
+                source: 'Поиск и скрытное передвижение'
+            };
+        }
+        return { status: 'allowed', check: true, searchState: previous, key: key, day: day };
+    }
+
+    function detectionCheck(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        var prior = detectionSearchState(opts);
+
+        var earlyTerrain = detectionTerrain(opts.terrain !== undefined ? opts.terrain : (opts.searching && opts.searching.terrain));
+        if (opts.automatic || (opts.controlledPassage && !opts.bypassObservers)) {
+            return {
+                status: 'automatic', check: false, detected: true,
+                reveal: opts.direct === false ? 'signs' : 'direct',
+                threshold: null, terrain: earlyTerrain,
+                reason: opts.controlledPassage && !opts.bypassObservers ? 'controlled-passage' : 'automatic',
+                searchState: prior.searchState,
+                note: 'Обнаружение очевидно; бросок не требуется', rng: false,
+                source: 'Обнаружение и уклонение'
+            };
+        }
+        if (opts.impossible) {
+            return {
+                status: 'impossible', check: false, detected: false,
+                threshold: null, terrain: earlyTerrain, reason: 'impossible',
+                searchState: prior.searchState,
+                note: 'Обнаружение невозможно; бросок не требуется', rng: false,
+                source: 'Обнаружение и уклонение'
+            };
+        }
+        if (opts.known) {
+            var earlyKnown = opts.known;
+            var earlyDetected = earlyKnown.detected !== undefined ? Boolean(earlyKnown.detected) : earlyKnown.status === 'detected';
+            return {
+                status: earlyKnown.status || (earlyDetected ? (earlyKnown.reveal === 'signs' ? 'signs' : 'detected') : 'not-detected'),
+                check: false, detected: earlyDetected, reveal: earlyKnown.reveal || null,
+                threshold: null, terrain: earlyTerrain, searchState: prior.searchState,
+                note: earlyKnown.note || 'Результат уже известен; бросок не повторяется', rng: false,
+                source: 'Обнаружение и уклонение'
+            };
+        }
+        if (opts.referee) {
+            return {
+                status: 'referee', check: false, detected: null, threshold: null,
+                terrain: earlyTerrain, searchState: prior.searchState,
+                note: opts.refereeNote || 'Обстоятельства требуют решения Рефери; бросок не производится',
+                rng: false, source: 'Обнаружение и уклонение'
+            };
+        }
+        if (prior.status === 'duplicate') return prior;
+
+        var hidingInput = opts.hiding !== undefined ? opts.hiding : opts.hidingSize;
+        var searchingInput = opts.searching !== undefined ? opts.searching : opts.searchingSize;
+        if (hidingInput === undefined) throw new Error('Нужна численность скрывающегося отряда');
+        var observers = opts.observers !== undefined ? opts.observers : (opts.searching && opts.searching.observers !== undefined ? opts.searching.observers : null);
+        if (observers !== null) ii5Whole(observers, 'Наблюдатели', true);
+        if (searchingInput === undefined && observers !== null) searchingInput = { humans: observers, observers: observers };
+        if (searchingInput && typeof searchingInput === 'object' && searchingInput.observers !== undefined
+            && searchingInput.size === undefined && searchingInput.humans === undefined
+            && searchingInput.effective === undefined && searchingInput.value === undefined && searchingInput.count === undefined) {
+            searchingInput = { humans: searchingInput.observers, observers: searchingInput.observers };
+        }
+        if (observers === 0) searchingInput = { humans: 1 };
+        if (searchingInput === undefined) throw new Error('Нужна численность ищущего отряда');
+        var hidingSize = detectionEffectiveSize(hidingInput, { forSearch: false });
+        var searchingSize = detectionEffectiveSize(searchingInput, { forSearch: true });
+        var effectiveSearchingSize = observers !== null ? Math.min(searchingSize, observers) : searchingSize;
+        var hidingBracket = hidingSize > 0 ? detectionBracket(hidingSize) : null;
+        var searchingBracket = detectionBracket(effectiveSearchingSize);
+        var terrain = detectionTerrain(opts.terrain !== undefined ? opts.terrain : (opts.searching && opts.searching.terrain));
+        var activeSearch = opts.activeSearch !== undefined
+            ? Boolean(opts.activeSearch)
+            : (opts.searching && opts.searching.activeSearch !== undefined ? Boolean(opts.searching.activeSearch) : true);
+        var rangerSearch = detectionRangerBonus(opts, 'search');
+        var rangerEvasion = detectionRangerBonus(opts, 'evasion');
+        var override = opts.override !== undefined ? opts.override : 0;
+        if (typeof override !== 'number' || !isFinite(override)) throw new Error('Поправка Рефери должна быть числом');
+
+        function finish(status, extra) {
+            var state = prior.searchState || { key: prior.key, day: prior.day, checks: 0 };
+            state = ii5Clone(state);
+            state.checks = (state.checks || 0) + 1;
+            if (state.key === null || state.key === undefined) state.key = prior.key;
+            if (state.day === null || state.day === undefined) state.day = prior.day;
+            return Object.assign({
+                status: status,
+                check: true,
+                detected: null,
+                threshold: hidingBracket ? hidingBracket.threshold : null,
+                hidingSize: hidingSize,
+                searchingSize: searchingSize,
+                effectiveSearchingSize: effectiveSearchingSize,
+                hidingBracket: hidingBracket,
+                searchingBracket: searchingBracket,
+                terrain: terrain,
+                searchState: state,
+                source: 'Обнаружение и уклонение'
+            }, extra || {});
+        }
+
+        if (opts.automatic || (opts.controlledPassage && !opts.bypassObservers)) {
+            return {
+                status: 'automatic',
+                check: false,
+                detected: true,
+                reveal: opts.direct === false ? 'signs' : 'direct',
+                threshold: hidingBracket ? hidingBracket.threshold : null,
+                terrain: terrain,
+                reason: opts.controlledPassage && !opts.bypassObservers ? 'controlled-passage' : 'automatic',
+                searchState: prior.searchState,
+                note: 'Обнаружение очевидно; бросок не требуется',
+                rng: false,
+                source: 'Обнаружение и уклонение'
+            };
+        }
+        if (opts.impossible) {
+            return {
+                status: 'impossible',
+                check: false,
+                detected: false,
+                threshold: hidingBracket ? hidingBracket.threshold : null,
+                terrain: terrain,
+                reason: 'impossible',
+                searchState: prior.searchState,
+                note: 'Обнаружение невозможно; бросок не требуется',
+                rng: false,
+                source: 'Обнаружение и уклонение'
+            };
+        }
+        if (opts.known) {
+            var known = opts.known;
+            var knownDetected = known.detected !== undefined ? Boolean(known.detected) : known.status === 'detected';
+            return {
+                status: known.status || (knownDetected ? (known.reveal === 'signs' ? 'signs' : 'detected') : 'not-detected'),
+                check: false,
+                detected: knownDetected,
+                reveal: known.reveal || null,
+                threshold: hidingBracket ? hidingBracket.threshold : null,
+                terrain: terrain,
+                searchState: prior.searchState,
+                note: known.note || 'Результат уже известен; бросок не повторяется',
+                rng: false,
+                source: 'Обнаружение и уклонение'
+            };
+        }
+        if (observers === 0 || searchingSize === 0) {
+            return {
+                status: 'not-detected',
+                check: false,
+                detected: false,
+                threshold: hidingBracket ? hidingBracket.threshold : null,
+                terrain: terrain,
+                reason: 'no-observers',
+                searchState: prior.searchState,
+                note: 'Нет участников, способных вести наблюдение или поиск; обычная проверка невозможна',
+                rng: false,
+                source: 'Обнаружение и уклонение'
+            };
+        }
+        if (opts.referee) {
+            return {
+                status: 'referee',
+                check: false,
+                detected: null,
+                threshold: hidingBracket ? hidingBracket.threshold : null,
+                terrain: terrain,
+                searchState: prior.searchState,
+                note: opts.refereeNote || 'Обстоятельства требуют решения Рефери; бросок не производится',
+                rng: false,
+                source: 'Обнаружение и уклонение'
+            };
+        }
+        if (hidingBracket === null) {
+            return {
+                status: 'not-detected',
+                check: false,
+                detected: false,
+                threshold: null,
+                terrain: terrain,
+                reason: 'no-hiding-party',
+                searchState: prior.searchState,
+                note: 'Скрывающегося отряда нет',
+                rng: false,
+                source: 'Обнаружение и уклонение'
+            };
+        }
+
+        var modifier = searchingBracket.modifier + terrain.modifier + override;
+        if (!activeSearch) modifier -= 2;
+        if (opts.tracks) modifier += 2;
+        if (rangerSearch.applies) modifier += rangerSearch.modifier;
+        if (rangerEvasion.applies) modifier += rangerEvasion.modifier;
+        var dice;
+        var sum;
+        if (opts.dice) {
+            if (!Array.isArray(opts.dice) || opts.dice.length !== 2) throw new Error('dice должен содержать две грани');
+            assertFace(opts.dice[0], 6);
+            assertFace(opts.dice[1], 6);
+            dice = [opts.dice[0], opts.dice[1]];
+            sum = dice[0] + dice[1];
+        } else if (opts.sum !== undefined) {
+            if (!isWholeNumber(opts.sum) || opts.sum < 2 || opts.sum > 12) throw new Error('Сумма обнаружения должна быть 2–12');
+            dice = null;
+            sum = opts.sum;
+        } else {
+            dice = [rng.d6('2к6 обнаружения'), rng.d6('2к6 обнаружения')];
+            sum = dice[0] + dice[1];
+        }
+        var naturalTwelve = dice !== null && dice[0] === 6 && dice[1] === 6;
+        var total = sum + modifier;
+        var success = naturalTwelve || total >= hidingBracket.threshold;
+        var direct = opts.direct === true;
+        var status = success ? (direct ? 'detected' : 'signs') : 'not-detected';
+        var result = finish(status, {
+            dice: dice,
+            sum: sum,
+            modifier: modifier,
+            total: total,
+            naturalTwelve: naturalTwelve,
+            detected: success,
+            reveal: success ? (direct ? 'direct' : 'signs') : null,
+            evasion: success ? null : 'possible',
+            modifiers: {
+                searching: searchingBracket.modifier,
+                terrain: terrain.modifier,
+                noActiveSearch: activeSearch ? 0 : -2,
+                tracks: opts.tracks ? 2 : 0,
+                rangerSearch: rangerSearch.applies ? rangerSearch.modifier : 0,
+                rangerEvasion: rangerEvasion.applies ? rangerEvasion.modifier : 0,
+                override: override
+            },
+            notes: [rangerSearch.note, rangerEvasion.note].filter(Boolean)
+        });
+        result.rng = !opts.dice && opts.sum === undefined;
+        result.note = success
+            ? (direct ? 'Прямое обнаружение' : 'Обнаружены признаки присутствия; точное укрытие не раскрыто')
+            : 'Обнаружение не удалось; скрывающийся отряд может избежать встречи';
+        return result;
+    }
+
+    function detectionIndependentChecks(list, rng) {
+        if (!Array.isArray(list) || !list.length) throw new Error('Нужен список независимых групп');
+        return list.map(function (spec, index) {
+            var result = detectionCheck(spec, rng);
+            result.group = spec.id || ('group-' + (index + 1));
+            return result;
+        });
+    }
+
+    var detection = {
+        brackets: DETECTION_BRACKETS,
+        terrains: DETECTION_TERRAIN,
+        effectiveSize: detectionEffectiveSize,
+        bracket: detectionBracket,
+        terrainModifier: detectionTerrain,
+        rangerBonus: detectionRangerBonus,
+        check: detectionCheck,
+        independentChecks: detectionIndependentChecks
+    };
+
+    // ---------- surprise ----------
+
+    function encounterSurprise(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        var sides = opts.sides;
+        if (!sides) {
+            if (opts.party && opts.opponent) sides = [{ id: 'party' }, { id: 'opponent' }];
+            else return { status: 'not-applicable', sides: [], note: 'Стороны не заданы', rng: false };
+        }
+        if (!Array.isArray(sides) || !sides.length) throw new Error('sides должен быть непустым массивом');
+        var seen = {};
+        sides.forEach(function (side) {
+            if (!side || !side.id) throw new Error('У стороны должен быть id');
+            if (seen[side.id]) throw new Error('Повторный id стороны: ' + side.id);
+            seen[side.id] = true;
+        });
+        var out = [];
+        var rolled = false;
+        sides.forEach(function (side, index) {
+            var value;
+            var source;
+            if (side.surprised !== undefined) {
+                value = Boolean(side.surprised);
+                source = 'known';
+            } else if (side.override !== undefined) {
+                value = Boolean(side.override);
+                source = 'override';
+            } else if (opts.known && opts.known[side.id] !== undefined) {
+                value = Boolean(opts.known[side.id]);
+                source = 'known';
+            } else {
+                var face = rng.d6('к6 внезапности: ' + side.id);
+                value = face <= 2;
+                rolled = true;
+                out.push({ id: side.id, surprised: value, roll: face, source: 'roll' });
+                return;
+            }
+            out.push({ id: side.id, surprised: value, roll: null, source: source });
+        });
+        var mutual = out.length > 1 && out.every(function (s) { return s.surprised; });
+        return {
+            status: 'resolved',
+            sides: out,
+            mutual: mutual,
+            rng: rolled,
+            note: mutual ? 'Возможна взаимная внезапность' : null,
+            source: 'Встречи. Внезапность'
+        };
+    }
+
+    // ---------- reaction ----------
+
+    var REACTION_ROWS = [
+        { max: 2, id: 'worst', label: 'Худшая из возможных', aliases: ['худшая', 'worst'] },
+        { min: 3, max: 5, id: 'negative', label: 'Отрицательная', aliases: ['отрицательная', 'negative'] },
+        { min: 6, max: 8, id: 'ambiguous', label: 'Неоднозначная', aliases: ['неоднозначная', 'ambiguous'] },
+        { min: 9, max: 11, id: 'positive', label: 'Положительная', aliases: ['положительная', 'positive'] },
+        { min: 12, max: Infinity, id: 'best', label: 'Лучшая из возможных', aliases: ['лучшая', 'best'] }
+    ];
+
+    function reactionRow(total) {
+        for (var i = 0; i < REACTION_ROWS.length; i++) {
+            var row = REACTION_ROWS[i];
+            if ((row.min === undefined || total >= row.min) && total <= row.max) return row;
+        }
+        return REACTION_ROWS[REACTION_ROWS.length - 1];
+    }
+
+    function reactionKnown(value) {
+        if (!value) return null;
+        if (typeof value === 'object') value = value.id || value.label || value.reaction;
+        for (var i = 0; i < REACTION_ROWS.length; i++) {
+            var row = REACTION_ROWS[i];
+            if (row.id === value || ii5Lower(row.label) === ii5Lower(value)) return row;
+            for (var a = 0; a < row.aliases.length; a++) {
+                if (ii5Lower(row.aliases[a]) === ii5Lower(value)) return row;
+            }
+        }
+        throw new Error('Неизвестная реакция: ' + value);
+    }
+
+    function encounterReaction(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        if (opts.intentionsKnown) {
+            return {
+                status: 'not-required',
+                check: false,
+                reaction: opts.known || null,
+                note: 'Намерения известны; реакция не разыгрывается',
+                rng: false,
+                source: 'Встречи. Реакция'
+            };
+        }
+        var known = opts.known !== undefined ? reactionKnown(opts.known) : null;
+        if (known) {
+            return { status: 'known', check: false, reaction: known, total: null, rng: false, source: 'Встречи. Реакция' };
+        }
+        var peoples = opts.peoples || (opts.relation && opts.relation.peoples);
+        if (peoples) {
+            if (!Array.isArray(peoples) || peoples.length !== 2) throw new Error('peoples должен содержать два народа');
+            var relation = faeBetween(peoples[0], peoples[1]);
+            if (relation.action !== 'no-special-rule' && relation.randomOverride === false) {
+                var id = (relation.action === 'attack' || relation.action === 'attack-on-sight') ? 'worst'
+                    : (relation.action === 'never-attack' ? 'best' : 'ambiguous');
+                return {
+                    status: 'determined',
+                    check: false,
+                    reaction: reactionRow(id === 'worst' ? 2 : (id === 'best' ? 12 : 7)),
+                    relation: relation,
+                    note: 'Поведение определено отношениями народов; случайная реакция не отменяет правило',
+                    rng: false,
+                    source: 'Приложение I. Народы фэйри. Отношения'
+                };
+            }
+        }
+        var modifier = 0;
+        if (opts.modifier !== undefined) {
+            if (typeof opts.modifier !== 'number' || !isFinite(opts.modifier)) throw new Error('Поправка реакции должна быть числом');
+            modifier += opts.modifier;
+        }
+        if (opts.modifiers !== undefined) {
+            if (!Array.isArray(opts.modifiers)) throw new Error('modifiers должен быть массивом');
+            opts.modifiers.forEach(function (m) {
+                if (typeof m !== 'number' || !isFinite(m)) throw new Error('Поправка реакции должна быть числом');
+                modifier += m;
+            });
+        }
+        var dice;
+        var sum;
+        if (opts.dice) {
+            if (!Array.isArray(opts.dice) || opts.dice.length !== 2) throw new Error('dice должен содержать две грани');
+            assertFace(opts.dice[0], 6);
+            assertFace(opts.dice[1], 6);
+            dice = [opts.dice[0], opts.dice[1]];
+            sum = dice[0] + dice[1];
+        } else if (opts.sum !== undefined) {
+            if (!isWholeNumber(opts.sum) || opts.sum < 2 || opts.sum > 12) throw new Error('Сумма реакции должна быть 2–12');
+            dice = null;
+            sum = opts.sum;
+        } else {
+            dice = [rng.d6('2к6 реакции'), rng.d6('2к6 реакции')];
+            sum = dice[0] + dice[1];
+        }
+        var total = sum + modifier;
+        var row = reactionRow(total);
+        return {
+            status: 'resolved',
+            check: true,
+            dice: dice,
+            sum: sum,
+            modifier: modifier,
+            total: total,
+            reaction: row,
+            note: row.id === 'worst'
+                ? 'Худшая реакция не означает автоматического начала боя'
+                : (row.id === 'best' ? 'Лучшая реакция не отменяет намерений и обстоятельств' : null),
+            rng: !opts.dice && opts.sum === undefined,
+            source: 'Встречи. Реакция'
+        };
+    }
+
+    // ---------- placement ----------
+
+    var PLACEMENT_ACTIVITIES = [
+        { id: 'ambush', name: 'Засада' },
+        { id: 'hiding', name: 'Скрывается' },
+        { id: 'foraging', name: 'Добывает припасы' },
+        { id: 'marching', name: 'Идёт маршем' },
+        { id: 'positioned', name: 'Занял позиции' },
+        { id: 'searching', name: 'Ведёт поиск' }
+    ];
+
+    var PLACEMENT_DISTANCES = [
+        { id: 'near', name: 'Рядом', min: 0, max: 25 },
+        { id: 'close', name: 'Близко', min: 25, max: 50 },
+        { id: 'nearby', name: 'Неподалёку', min: 50, max: 150 },
+        { id: 'far', name: 'Далеко', min: 150, max: Infinity }
+    ];
+
+    function placementActivity(value) {
+        if (value && typeof value === 'object' && value.id) value = value.id;
+        var key = ii5Lower(value);
+        for (var i = 0; i < PLACEMENT_ACTIVITIES.length; i++) {
+            if (ii5Lower(PLACEMENT_ACTIVITIES[i].id) === key || ii5Lower(PLACEMENT_ACTIVITIES[i].name) === key) return PLACEMENT_ACTIVITIES[i];
+        }
+        throw new Error('Неизвестное действие отряда: ' + value);
+    }
+
+    function placementRoles(parts, total) {
+        if (!parts) return [{ key: 'members', label: 'Участники', count: total, category: 'rankAndFile' }];
+        if (!Array.isArray(parts)) throw new Error('parts должен быть массивом');
+        var out = parts.map(function (part) {
+            if (!part || typeof part !== 'object') throw new Error('Роль должна быть объектом');
+            var count = part.count !== undefined ? part.count : part.number;
+            ii5Whole(count, part.label || part.key || 'Численность роли', true);
+            return Object.assign({}, part, { count: count });
+        });
+        var sum = out.reduce(function (s, p) { return p.includedInTotal === false ? s : s + p.count; }, 0);
+        if (total !== undefined && total !== null && sum !== total) {
+            throw new Error('Сумма ролей не совпадает с численностью: ' + sum + ' ≠ ' + total);
+        }
+        return out;
+    }
+
+    function placementSplit(parts, groupCount) {
+        var groups = [];
+        for (var i = 0; i < groupCount; i++) groups.push([]);
+        parts.forEach(function (part) {
+            var base = Math.floor(part.count / groupCount);
+            var remainder = part.count - base * groupCount;
+            for (var g = 0; g < groupCount; g++) {
+                var count = base + (g < remainder ? 1 : 0);
+                if (count > 0) groups[g].push(Object.assign({}, part, { count: count }));
+            }
+        });
+        return groups;
+    }
+
+    function placementGroupView(parts, index, direct) {
+        var total = parts.reduce(function (s, p) { return s + p.count; }, 0);
+        var includedTotal = parts.reduce(function (s, p) { return p.includedInTotal === false ? s : s + p.count; }, 0);
+        return {
+            index: index,
+            direct: direct,
+            parts: parts,
+            total: total,
+            includedTotal: includedTotal,
+            distance: direct ? PLACEMENT_DISTANCES[0] : PLACEMENT_DISTANCES[2],
+            roles: parts.map(function (p) { return p.key; })
+        };
+    }
+
+    function encounterPlace(opts) {
+        opts = opts || {};
+        if (opts.knownPlacement) {
+            return {
+                status: 'known',
+                placement: ii5Clone(opts.knownPlacement),
+                regenerated: false,
+                rng: false,
+                note: 'Известное расположение не пересобирается'
+            };
+        }
+        var activity = placementActivity(opts.activity);
+        var total = opts.total !== undefined ? ii5Whole(opts.total, 'Численность отряда', true) : null;
+        var parts = placementRoles(opts.parts, total);
+        if (total === null) total = parts.reduce(function (s, p) { return s + p.count; }, 0);
+        if (total === 0) throw new Error('Численность отряда должна быть положительной');
+        var roles = parts.map(function (p) { return Object.assign({}, p); });
+        var base = {
+            status: 'resolved',
+            activity: activity,
+            total: total,
+            parts: roles,
+            rng: false,
+            source: 'Расположение отрядов и подкрепления',
+            distances: PLACEMENT_DISTANCES
+        };
+        if (activity.id === 'positioned') {
+            if (opts.distributed || opts.positions) {
+                return Object.assign(base, {
+                    formation: 'distributed',
+                    positions: opts.positions !== undefined ? ii5Clone(opts.positions) : { status: 'referee' },
+                    groups: [placementGroupView(roles, 0, true)],
+                    directGroup: 0,
+                    nearbyGroups: [],
+                    note: 'Отряд распределён между известными позициями; конкретное распределение задаёт Рефери'
+                });
+            }
+            return Object.assign(base, {
+                formation: 'concentrated',
+                groups: [placementGroupView(roles, 0, true)],
+                directGroup: 0,
+                nearbyGroups: [],
+                note: 'Отряд сосредоточен в лагере, логове или у охраняемого объекта; при необходимости Рефери распределяет силы по позициям'
+            });
+        }
+        if (activity.id === 'ambush') {
+            return Object.assign(base, {
+                formation: 'concealed-ambush',
+                concealed: true,
+                cover: 'nearby-cover',
+                positionsKnownUntil: 'detection-or-attack',
+                groups: [placementGroupView(roles, 0, true)],
+                directGroup: 0,
+                nearbyGroups: [],
+                note: 'Позиции скрыты до обнаружения или нападения'
+            });
+        }
+        if (activity.id === 'hiding') {
+            return Object.assign(base, {
+                formation: 'concealed',
+                concealed: true,
+                groups: [placementGroupView(roles, 0, true)],
+                directGroup: 0,
+                nearbyGroups: [],
+                note: 'Рефери тайно размещает отряд в подходящем укрытии'
+            });
+        }
+        if (activity.id === 'marching') {
+            return Object.assign(base, {
+                formation: 'column',
+                column: true,
+                scouts: opts.scouts !== undefined ? opts.scouts : { status: 'referee' },
+                groups: [placementGroupView(roles, 0, true)],
+                directGroup: 0,
+                nearbyGroups: [],
+                note: 'Колонна на дороге, тропе или маршруте; длину колонны и положение дозорных определяет Рефери'
+            });
+        }
+        if (activity.id === 'searching' || activity.id === 'foraging') {
+            var groupCount = Math.min(3, total);
+            var split = placementSplit(roles, groupCount);
+            var groups = split.map(function (groupParts, index) { return placementGroupView(groupParts, index, index === 0); });
+            var conservation = {
+                total: groups.reduce(function (s, g) { return s + g.total; }, 0),
+                roles: roles.reduce(function (acc, role) {
+                    var sum = groups.reduce(function (s, g) {
+                        return s + g.parts.filter(function (p) { return p.key === role.key; }).reduce(function (n, p) { return n + p.count; }, 0);
+                    }, 0);
+                    acc.push({ key: role.key, expected: role.count, actual: sum, ok: sum === role.count });
+                    return acc;
+                }, [])
+            };
+            var special = roles.filter(function (p) {
+                return p.category === 'leaders' || p.category === 'mounts' || p.category === 'separate';
+            });
+            return Object.assign(base, {
+                formation: 'separated',
+                groups: groups,
+                directGroup: 0,
+                nearbyGroups: groups.slice(1).map(function (g) { return g.index; }),
+                conservation: conservation,
+                refereeAssignment: special.length > 0,
+                note: 'Одна группа участвует во встрече непосредственно, остальные находятся в окрестностях; население и роли сохраняются'
+            });
+        }
+        return Object.assign(base, { formation: 'referee', note: 'Расположение определяет Рефери' });
+    }
+
+    var placement = {
+        activities: PLACEMENT_ACTIVITIES,
+        distances: PLACEMENT_DISTANCES,
+        place: encounterPlace
+    };
+    // ---------- reinforcements ----------
+
+    function reinforcementDirection(value) {
+        if (value === undefined || value === null) return null;
+        return navDirection(value);
+    }
+
+    function reinforcementMinutes(group) {
+        if (group.distanceMeters !== undefined && group.speedMetersPerMinute !== undefined) {
+            var meters = ii5Number(group.distanceMeters, 'Расстояние', true);
+            var speed = ii5Number(group.speedMetersPerMinute, 'Скорость', false);
+            return Math.ceil(meters / speed);
+        }
+        if (group.distanceKm !== undefined && group.speedKmPerHour !== undefined) {
+            var km = ii5Number(group.distanceKm, 'Расстояние', true);
+            var kmh = ii5Number(group.speedKmPerHour, 'Скорость', false);
+            return Math.ceil(km / kmh * 60);
+        }
+        if (group.distanceHexes !== undefined && group.speedHexesPerDay !== undefined) {
+            var hexes = ii5Number(group.distanceHexes, 'Расстояние', true);
+            var perDay = ii5Number(group.speedHexesPerDay, 'Скорость', false);
+            var metersPerMinute = perDay * HEX_KM * 1000 / (TRAVEL_DAY.travelHours * 60);
+            return Math.ceil(hexes * HEX_KM * 1000 / metersPerMinute);
+        }
+        if (group.distanceMeters !== undefined && group.speedMetersPerRound !== undefined) {
+            var m2 = ii5Number(group.distanceMeters, 'Расстояние', true);
+            var perRound = ii5Number(group.speedMetersPerRound, 'Скорость', false);
+            return Math.ceil(m2 / (perRound * 10));
+        }
+        if (group.distanceMeters !== undefined && group.speedMetersPerRound === undefined && group.speedMetersPerMinute === undefined) {
+            return null;
+        }
+        return null;
+    }
+
+    function reinforcementGroupView(group, ctx, rng) {
+        var id = group.id || ('group-' + (ctx.index + 1));
+        var result = {
+            id: id,
+            count: group.count !== undefined ? ii5Whole(group.count, 'Численность подкрепления', true) : null,
+            roleKey: group.roleKey || null,
+            label: group.label || group.roleKey || id,
+            informed: group.informed === undefined ? ctx.notified !== false : Boolean(group.informed),
+            activity: group.activity || 'прежняя деятельность',
+            arrivalMinutes: null,
+            direction: null,
+            directionRoll: null,
+            waitingFor: group.waitsFor || null,
+            source: group.source || null
+        };
+        if (!result.informed) {
+            result.status = 'unaware';
+            result.note = 'Группа не знает о столкновении и продолжает прежнюю деятельность';
+            return result;
+        }
+        if (group.passable === false || group.terrainPassable === false) {
+            result.status = 'blocked';
+            result.note = 'Непроходимая местность; прибытие невозможно без обхода';
+            return result;
+        }
+        if (group.arrivalMinutes !== undefined) {
+            result.arrivalMinutes = ii5Number(group.arrivalMinutes, 'Время прибытия', true);
+            result.arrivalSource = 'known';
+        } else {
+            var computed = reinforcementMinutes(group);
+            if (computed !== null) {
+                result.arrivalMinutes = computed;
+                result.arrivalSource = 'distance';
+            } else {
+                var face = group.delayRoll !== undefined ? group.delayRoll : rng.d6('к6 минут подкрепления: ' + id);
+                assertFace(face, 6);
+                result.arrivalMinutes = face;
+                result.delayRoll = face;
+                result.arrivalSource = 'd6-minutes';
+            }
+        }
+        result.notificationMinutes = group.notificationMinutes !== undefined ? ii5Number(group.notificationMinutes, 'Время получения сигнала', true) : 0;
+        result.arrivalAfterNotification = result.arrivalMinutes;
+        result.arrivalMinutes += result.notificationMinutes;
+        if (group.direction !== undefined) {
+            result.direction = reinforcementDirection(group.direction);
+            result.directionSource = 'known';
+        } else if (group.directionKnown) {
+            throw new Error('Направление указано как известное, но не задано: ' + id);
+        } else if (group.directionRoll !== undefined) {
+            assertFace(group.directionRoll, 6);
+            result.directionRoll = group.directionRoll;
+            result.direction = NAV_DIRECTIONS[group.directionRoll - 1];
+            result.directionSource = 'known-roll';
+        } else {
+            var dirFace = rng.d6('к6 направления подкрепления: ' + id);
+            result.directionRoll = dirFace;
+            result.direction = NAV_DIRECTIONS[dirFace - 1];
+            result.directionSource = 'roll';
+            if (ctx.blockedDirections && ctx.blockedDirections.indexOf(result.direction.id) >= 0) {
+                result.directionBlocked = true;
+                result.note = 'Выпавшее направление непроходимо; повторный бросок не производится, нужно решение Рефери';
+            }
+        }
+        result.status = result.directionBlocked ? 'blocked-direction' : 'arriving';
+        return result;
+    }
+
+    function reinforcementsResolve(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        var groups = opts.groups !== undefined ? opts.groups : (opts.group ? [opts.group] : null);
+        if (!groups) throw new Error('Нужен список доступных групп подкрепления');
+        if (!Array.isArray(groups) || !groups.length) throw new Error('groups должен быть непустым массивом');
+        var seen = {};
+        groups.forEach(function (g) {
+            if (!g || !g.id) throw new Error('У группы подкрепления должен быть id');
+            if (seen[g.id]) throw new Error('Повторный id группы подкрепления: ' + g.id);
+            seen[g.id] = true;
+            if (g.directionKnown && g.direction === undefined) throw new Error('Направление указано как известное, но не задано: ' + g.id);
+        });
+        var context = { notified: opts.notified, blockedDirections: opts.blockedDirections || [] };
+        var views = groups.map(function (g, index) { return reinforcementGroupView(g, { index: index, notified: context.notified, blockedDirections: context.blockedDirections }, rng); });
+        // Группа может задержаться, чтобы присоединиться к другой.
+        var byId = {};
+        views.forEach(function (v) { byId[v.id] = v; });
+        var guard = 0;
+        var changed = true;
+        while (changed && guard++ < views.length * 2) {
+            changed = false;
+            views.forEach(function (v) {
+                if (!v.waitingFor) return;
+                var target = byId[v.waitingFor];
+                if (!target) throw new Error('Нет группы ожидания: ' + v.waitingFor);
+                if (target === v) throw new Error('Группа не может ждать саму себя');
+                if (target.arrivalMinutes !== null && v.arrivalMinutes !== null && target.arrivalMinutes > v.arrivalMinutes) {
+                    v.arrivalMinutes = target.arrivalMinutes;
+                    v.waitedForArrival = true;
+                    changed = true;
+                }
+            });
+        }
+        var arrivals = views.filter(function (v) { return v.status === 'arriving'; }).sort(function (a, b) { return a.arrivalMinutes - b.arrivalMinutes; });
+        var unaware = views.filter(function (v) { return v.status === 'unaware'; });
+        var blocked = views.filter(function (v) { return v.status === 'blocked' || v.status === 'blocked-direction'; });
+        return {
+            status: 'resolved',
+            notified: context.notified !== false,
+            groups: views,
+            arrivals: arrivals,
+            unaware: unaware,
+            blocked: blocked,
+            nextArrival: arrivals.length ? arrivals[0] : null,
+            source: 'Расположение отрядов и подкрепления',
+            note: 'Подкрепления прибывают только после получения сигнала или обнаружения схватки; действительные силы не увеличиваются'
+        };
+    }
+
+    function reinforcementsDwarf(opts, rng) {
+        opts = opts || {};
+        if (opts.known) return { status: 'known', reinforcement: ii5Clone(opts.known), rng: false };
+        if (!opts.called) return { status: 'none', reason: 'not-called', note: 'Вызова подкрепления не было', rng: false };
+        rng = rng || createRollSource([]);
+        var base = faeDwarfReinforcement({ called: true }, rng);
+        if (base.status === 'none') return base;
+        var arrival;
+        var delayRoll = null;
+        if (opts.arrivalMinutes !== undefined) {
+            arrival = ii5Number(opts.arrivalMinutes, 'Время прибытия', true);
+        } else if (opts.distanceKnown && opts.distanceMeters !== undefined && opts.speedMetersPerMinute !== undefined) {
+            arrival = reinforcementMinutes(opts);
+        } else {
+            delayRoll = opts.delayRoll !== undefined ? opts.delayRoll : rng.d6('к6 × 10 минут подкрепления дварфов');
+            assertFace(delayRoll, 6);
+            arrival = delayRoll * 10;
+        }
+        return {
+            status: 'reinforcement',
+            kind: base.kind,
+            roll: base.roll,
+            party: base.party,
+            arrivalMinutes: arrival,
+            delayRoll: delayRoll,
+            arrivalSource: delayRoll === null ? 'known' : 'd6x10-minutes',
+            rng: true,
+            source: 'Приложение I. Дварф. Дозор. Подкрепление'
+        };
+    }
+
+    function reinforcementsTengu(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        var result = tenguReinforcements(opts, rng);
+        return Object.assign({ status: 'resolved', rng: true }, result, {
+            note: 'Подкрепления тэнгу прибывают каждые три минуты; интервалы не заменяются общим к6 минут'
+        });
+    }
+
+    function reinforcementsGoblin(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        var total = opts.total;
+        var opponents = opts.opponents;
+        if (total === undefined || opponents === undefined) {
+            return {
+                status: 'needs-context', rng: false,
+                needs: total === undefined ? ['total'] : ['opponents'],
+                note: 'Для оценки превосходства нужны действительные силы обеих сторон'
+            };
+        }
+        var attack = faeGoblinAttack(total, opponents);
+        if (attack.status === 'needs-context') return Object.assign({ rng: false }, attack);
+        if (attack.attacks) {
+            return {
+                status: 'immediate-attack',
+                attack: attack,
+                rng: false,
+                note: 'Гоблины превосходят не менее чем три к двум и нападают; сбор племени не начинается',
+                source: 'Приложение I. Гоблин. Встреча'
+            };
+        }
+        var shadowRoll = opts.shadowRoll !== undefined ? opts.shadowRoll : rng.d6('к6 скрытного следования гоблинов');
+        assertFace(shadowRoll, 6);
+        if (opts.gatheringDays !== undefined) ii5Number(opts.gatheringDays, 'Дни сбора племени', false);
+        if (shadowRoll > 3) {
+            return {
+                status: 'no-pursuit',
+                attack: attack,
+                shadowRoll: shadowRoll,
+                rng: true,
+                note: 'Гоблины не следуют за отрядом и не собирают племя',
+                source: 'Приложение I. Гоблин. Встреча'
+            };
+        }
+        var days = opts.gatheringDays !== undefined ? ii5Number(opts.gatheringDays, 'Дни сбора племени', false) : rng.d3('к3 дня сбора племени');
+        var army = opts.availableArmy !== undefined
+            ? { status: 'known', total: ii5Whole(opts.availableArmy, 'Действительные силы племени', true) }
+            : { status: 'referee', min: 200, max: 2000, armoredShare: '1/5', kings: 5, note: 'Численность войска задаёт Рефери; готовые окрестные племена имеют приоритет' };
+        return {
+            status: 'gathering',
+            attack: attack,
+            shadowRoll: shadowRoll,
+            gatheringDays: days,
+            army: army,
+            tacticalTiming: false,
+            rng: true,
+            note: 'Сбор племени измеряется днями, а не тактическими минутами; это не подкрепление текущего столкновения',
+            source: 'Приложение I. Гоблин. Встреча'
+        };
+    }
+
+    function reinforcementsElf(party, opts) {
+        if (!party) throw new Error('Нужен сгенерированный эльфийский отряд');
+        var result = faeDetachElves(party, opts || {});
+        return Object.assign({ rng: false, source: 'Приложение I. Эльф. Выделение отряда' }, result);
+    }
+
+    function reinforcementsLairReserves(lair, opts) {
+        opts = opts || {};
+        if (!lair || !lair.population || !Array.isArray(lair.population.unassigned)) {
+            throw new Error('Нужно готовое логово с распределённым населением');
+        }
+        var roles = lair.population.roles || [];
+        var roleMap = {};
+        roles.forEach(function (r) { roleMap[r.key] = r; });
+        var groups = lair.population.unassigned.filter(function (u) {
+            if (opts.includeSeparate ? false : u.includedInTotal === false) return false;
+            if (opts.roleKeys && opts.roleKeys.indexOf(u.roleKey) < 0) return false;
+            return u.count > 0;
+        }).map(function (u) {
+            var role = roleMap[u.roleKey] || {};
+            return {
+                id: 'lair-reserve-' + u.roleKey,
+                roleKey: u.roleKey,
+                label: u.label,
+                count: u.count,
+                creatureId: role.creatureId || null,
+                category: role.category || null,
+                informed: opts.informed !== false,
+                source: 'Резерв логова; население не создаётся повторно'
+            };
+        });
+        var total = groups.reduce(function (s, g) { return s + g.count; }, 0);
+        return {
+            status: 'resolved',
+            groups: groups,
+            total: total,
+            assigned: lair.population.assigned ? ii5Clone(lair.population.assigned) : [],
+            absent: lair.population.absent ? ii5Clone(lair.population.absent) : [],
+            rng: false,
+            note: 'Доступны только незанятые силы; вся популяция логова автоматически не разворачивается',
+            source: 'Логово. Распределение охраны'
+        };
+    }
+
+    var reinforcements = {
+        resolve: reinforcementsResolve,
+        dwarf: reinforcementsDwarf,
+        tengu: reinforcementsTengu,
+        goblin: reinforcementsGoblin,
+        elf: reinforcementsElf,
+        lairReserves: reinforcementsLairReserves,
+        directions: NAV_DIRECTIONS,
+        travelMinutes: reinforcementMinutes
+    };
+
+    // ---------- pursuit ----------
+
+    var PURSUIT_EVENTS = ['sighting', 'located', 'lost-sight', 'detection', 'new-evidence', 'advance', 'split', 'abandon-cargo', 'cover', 'inaccessible-route', 'wait'];
+
+    var COVER_RULES = [
+        { id: 'partial', name: 'Частичное', modifier: -1, aliases: ['частичное', 'partial'] },
+        { id: 'significant', name: 'Значительное', modifier: -2, aliases: ['значительное', 'significant'] },
+        { id: 'almost-full', name: 'Почти полное', modifier: -3, aliases: ['почти полное', 'almost-full', 'almostFull'] },
+        { id: 'full', name: 'Полное', modifier: null, impossible: true, aliases: ['полное', 'full'] }
+    ];
+
+    function coverRule(value) {
+        if (value === undefined || value === null) return { status: 'none', attackModifier: 0, attackImpossible: false };
+        var list = Array.isArray(value) ? value : [value];
+        if (!list.length) return { status: 'none', attackModifier: 0, attackImpossible: false };
+        var worst = null;
+        var worstIndex = -1;
+        var visual = null;
+        list.forEach(function (entry) {
+            if (entry && entry.visual !== undefined) {
+                var visualRule = ii5Find(COVER_RULES, entry.visual, 'зрительного укрытия');
+                visual = visualRule;
+                return;
+            }
+            var id = entry && entry.cover !== undefined ? entry.cover : (entry && entry.type !== undefined ? entry.type : entry);
+            var rule = ii5Find(COVER_RULES, id, 'укрытия');
+            if (!rule) throw new Error('Неизвестное укрытие: ' + id);
+            var rank = rule.impossible ? 99 : Math.abs(rule.modifier);
+            if (!worst || rank > worstIndex) {
+                worst = rule;
+                worstIndex = rank;
+            }
+        });
+        if (!worst) return { status: 'visual-only', attackModifier: 0, attackImpossible: false, visualConcealment: visual, note: 'Зрительное укрытие не даёт поправки к БА', source: 'Укрытия' };
+        return {
+            status: worst.impossible ? 'impossible' : 'resolved',
+            cover: worst,
+            attackModifier: worst.modifier,
+            attackImpossible: Boolean(worst.impossible),
+            visualConcealment: visual,
+            multiple: list.length > 1,
+            note: worst.impossible
+                ? 'Полное укрытие делает атаку невозможной'
+                : 'Несколько препятствий оцениваются вместе; поправки не складываются. Укрытие не заменяет БЗ. Зрительное укрытие учитывается отдельно',
+            source: 'Укрытия'
+        };
+    }
+
+    function pursuitStart(opts) {
+        opts = opts || {};
+        var tracks = Boolean(opts.tracks);
+        return {
+            version: VERSION,
+            kind: 'pursuit',
+            status: 'active',
+            minutes: opts.minutes !== undefined ? ii5Number(opts.minutes, 'Минуты погони', true) : 0,
+            lostSight: false,
+            lostAtMinutes: null,
+            checksRemaining: 1,
+            tracks: tracks,
+            searchMayContinue: tracks,
+            events: [],
+            note: 'Погоня продолжается, пока преследователи видят бегущих или иначе определяют их местоположение',
+            source: 'Преследование'
+        };
+    }
+
+    function pursuitEvent(state, event) {
+        if (!state || state.kind !== 'pursuit') throw new Error('Нужно состояние погони');
+        if (!event || !event.type) throw new Error('Нужно событие погони');
+        if (PURSUIT_EVENTS.indexOf(event.type) < 0) throw new Error('Неизвестное событие погони: ' + event.type);
+        var out = ii5Clone(state);
+        out.events.push(ii5Clone(event));
+        var minutes = event.minutes !== undefined ? ii5Number(event.minutes, 'Минуты события', true) : 0;
+        out.minutes += minutes;
+
+        if (event.type === 'sighting' || event.type === 'located') {
+            out.status = 'active';
+            out.lostSight = false;
+            out.lostAtMinutes = null;
+            out.checksRemaining = 1;
+            out.note = 'Преследователи вновь видят бегущих';
+            return out;
+        }
+        if (event.type === 'lost-sight') {
+            out.status = 'search';
+            out.lostSight = true;
+            out.lostAtMinutes = out.minutes;
+            out.checksRemaining = 1;
+            out.note = 'Преследователи потеряли бегущих из виду; возможна одна проверка обнаружения';
+            return out;
+        }
+        if (event.type === 'detection') {
+            if (event.found || event.detected) {
+                out.status = 'active';
+                out.lostSight = false;
+                out.lostAtMinutes = null;
+                out.checksRemaining = 1;
+                out.note = 'Бегущие вновь обнаружены';
+                return out;
+            }
+            out.checksRemaining = Math.max(0, out.checksRemaining - 1);
+            if (out.checksRemaining === 0) {
+                out.status = 'escaped';
+                out.searchMayContinue = Boolean(out.tracks || event.tracks);
+                out.note = out.searchMayContinue
+                    ? 'Бегущие ушли; следы позволяют продолжить активный поиск по общим правилам'
+                    : 'Бегущие ушли; новых сведений для проверки нет';
+            } else {
+                out.status = 'search';
+                out.note = 'Обнаружение не удалось; остаётся ещё одна проверка';
+            }
+            return out;
+        }
+        if (event.type === 'new-evidence') {
+            out.checksRemaining = 1;
+            out.status = out.status === 'escaped' ? 'search' : out.status;
+            if (out.status === 'search') out.lostAtMinutes = out.minutes;
+            out.note = 'Появились новые следы или сведения; разрешена ещё одна проверка обнаружения';
+            return out;
+        }
+        if (event.type === 'advance') {
+            if (out.status === 'search' && out.lostAtMinutes !== null && out.minutes - out.lostAtMinutes >= 10) {
+                out.status = 'escaped';
+                out.searchMayContinue = Boolean(out.tracks || event.tracks);
+                out.note = out.searchMayContinue
+                    ? 'Прошло десять минут; бегущие считаются ушедшими, но следы позволяют продолжить активный поиск'
+                    : 'Прошло десять минут; бегущие считаются ушедшими';
+            }
+            return out;
+        }
+        if (event.type === 'cover') {
+            out.concealment = coverRule(event.cover);
+            if (event.cover) out.note = 'Бегущие используют укрытие; исход определяется обстоятельствами, а не новым броском';
+            return out;
+        }
+        if (event.type === 'split') {
+            out.split = { groups: event.groups !== undefined ? ii5Clone(event.groups) : { status: 'referee' }, note: 'Разделение фиксируется как событие; численность не придумывается' };
+            return out;
+        }
+        if (event.type === 'abandon-cargo') {
+            out.abandonedCargo = event.cargo !== undefined ? ii5Clone(event.cargo) : { status: 'referee' };
+            out.note = 'Бегущие бросают часть груза; последствия определяет Рефери';
+            return out;
+        }
+        if (event.type === 'inaccessible-route') {
+            out.inaccessibleRoute = event.route !== undefined ? ii5Clone(event.route) : { status: 'referee' };
+            out.note = 'Бегущие используют недоступный преследователям маршрут; результат определяет Рефери';
+            return out;
+        }
+        if (event.type === 'wait') {
+            out.note = 'Преследователи ждут; время учтено';
+            return out;
+        }
+        return out;
+    }
+
+    var pursuit = {
+        events: PURSUIT_EVENTS,
+        covers: COVER_RULES,
+        start: pursuitStart,
+        event: pursuitEvent,
+        advance: function (state, minutes) { return pursuitEvent(state, { type: 'advance', minutes: minutes }); },
+        cover: coverRule
+    };
+    // ---------- encounter selection and generation ----------
+
+    var ENCOUNTER_MODES = ['daily', 'additional', 'prepared', 'manual'];
+    var ENCOUNTER_TIME_PERIODS = ['morning', 'day', 'eveningOrNight'];
+    var FAE_PEOPLE = {
+        goblin: 'goblin',
+        dwarf: 'dwarf',
+        troll: 'troll',
+        elf: 'elf',
+        fairy: 'fairy',
+        'dark-elf': 'dark-elf'
+    };
+
+    var ENCOUNTER_PROBABILITY = {
+        open: { faces: [6], label: '6', threshold: '6' },
+        broken: { faces: [5, 6], label: '5–6', threshold: '5–6' },
+        difficult: { faces: [4, 5, 6], label: '4–6', threshold: '4–6' }
+    };
+
+    var ACTIVITY_ROWS = {
+        2: { id: 'ambush', label: 'Засада' },
+        3: { id: 'hiding', label: 'Скрывается' },
+        4: { id: 'foraging', label: 'Добывает припасы' },
+        5: { id: 'marching', label: 'Идёт маршем' },
+        6: { id: 'positioned', label: 'Занял позиции' },
+        7: { id: 'positioned', label: 'Занял позиции' },
+        8: { id: 'positioned', label: 'Занял позиции' },
+        9: { id: 'marching', label: 'Идёт маршем' },
+        10: { id: 'foraging', label: 'Добывает припасы' },
+        11: { id: 'searching', label: 'Ведёт поиск' },
+        12: { id: 'ambush', label: 'Засада' }
+    };
+
+    function encounterTimePeriod(face) {
+        assertFace(face, 6);
+        if (face <= 2) return 'morning';
+        if (face <= 4) return 'day';
+        return 'eveningOrNight';
+    }
+
+    function encounterTimeLabel(period) {
+        if (period === 'morning') return 'Утро';
+        if (period === 'day') return 'День';
+        return 'Вечер или ночь';
+    }
+
+    function encounterContextTime(period, night) {
+        if (period === 'morning' || period === 'day') return 'day';
+        if (night === true) return 'night';
+        if (night === false) return 'evening';
+        return undefined;
+    }
+
+    function encounterProbability(terrain) {
+        var cls = travelEncounterClass(terrain);
+        return Object.assign({ class: cls }, ENCOUNTER_PROBABILITY[cls]);
+    }
+
+    function encounterCheckEncounter(terrain, opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        var probability = encounterProbability(terrain);
+        var face;
+        if (opts.encounterRoll !== undefined) {
+            assertFace(opts.encounterRoll, 6);
+            face = opts.encounterRoll;
+        } else {
+            face = rng.d6('проверка встречи за день');
+        }
+        var hit = probability.faces.indexOf(face) >= 0;
+        return {
+            status: hit ? 'encounter' : 'no-encounter',
+            encounter: hit,
+            face: face,
+            threshold: probability.threshold,
+            faces: probability.faces.slice(),
+            terrain: travelTerrain(terrain).id,
+            class: probability.class,
+            rng: opts.encounterRoll === undefined,
+            source: 'Ход. Вероятность встречи'
+        };
+    }
+
+    function encounterResolveTerrain(input, period, night) {
+        if (input.terrain !== undefined) return { status: 'ok', terrain: travelTerrain(input.terrain).id };
+        var pt = input.periodTerrain;
+        if (pt) {
+            var key = period === 'eveningOrNight'
+                ? (night === true ? 'night' : (night === false ? 'evening' : 'eveningOrNight'))
+                : period;
+            if (pt[key] !== undefined) return { status: 'ok', terrain: travelTerrain(pt[key]).id };
+            if (period === 'eveningOrNight') {
+                if (pt.evening !== undefined && pt.night !== undefined) {
+                    if (travelTerrain(pt.evening).id === travelTerrain(pt.night).id) return { status: 'ok', terrain: travelTerrain(pt.evening).id };
+                    return { status: 'needs-context', needs: ['night'], reason: 'evening-or-night-terrain' };
+                }
+                if (pt.evening !== undefined) return { status: 'ok', terrain: travelTerrain(pt.evening).id, assumed: 'evening' };
+                if (pt.night !== undefined) return { status: 'ok', terrain: travelTerrain(pt.night).id, assumed: 'night' };
+            }
+            return { status: 'needs-context', needs: ['terrain'], reason: 'period-terrain-missing' };
+        }
+        var route = input.route;
+        if (route) {
+            if (!Array.isArray(route) || !route.length) throw new Error('route должен быть непустым массивом');
+            if (route.length === 1) return { status: 'ok', terrain: travelTerrain(route[0].terrain).id };
+            var matches = route.filter(function (segment) {
+                if (!segment || segment.terrain === undefined) throw new Error('Сегмент маршрута должен указывать местность');
+                if (segment.period === period) return true;
+                if (segment.periods && segment.periods.indexOf(period) >= 0) return true;
+                if (period === 'eveningOrNight' && night === true && (segment.period === 'night' || segment.night === true)) return true;
+                if (period === 'eveningOrNight' && night === false && segment.period === 'evening') return true;
+                return false;
+            });
+            if (matches.length === 1) return { status: 'ok', terrain: travelTerrain(matches[0].terrain).id };
+            if (matches.length > 1) return { status: 'needs-context', needs: ['segment'], reason: 'multiple-route-segments' };
+            return { status: 'needs-context', needs: ['terrain'], reason: 'route-segment-not-marked' };
+        }
+        if (input.column !== undefined && TRAVEL_TERRAIN[input.column]) return { status: 'ok', terrain: TRAVEL_TERRAIN[input.column].id, assumed: 'column' };
+        return { status: 'needs-context', needs: ['terrain'], reason: 'terrain-not-specified' };
+    }
+
+    function encounterSelectArticle(column, context, rng, opts) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        if (!TABLES[column]) throw new Error('Неизвестный столбец встречи: ' + column);
+        var before = rng.log().length;
+        if (opts.known) {
+            if (!REGISTRY[opts.known]) throw new Error('Неизвестная известная встреча: ' + opts.known);
+            return {
+                status: 'known', column: column, sum: null, dice: null,
+                selected: opts.known, candidates: [opts.known], needs: [], resolution: null,
+                resume: null, rolls: [], rng: false, source: 'Известная местная встреча'
+            };
+        }
+        var resume = opts.resume || null;
+        var dice;
+        if (resume && resume.dice) {
+            dice = resume.dice.slice();
+            assertFace(dice[0], 6);
+            assertFace(dice[1], 6);
+        } else if (opts.dice) {
+            if (!Array.isArray(opts.dice) || opts.dice.length !== 2) throw new Error('dice должен содержать две грани');
+            dice = [opts.dice[0], opts.dice[1]];
+            assertFace(dice[0], 6);
+            assertFace(dice[1], 6);
+        } else {
+            dice = [rng.d6('2к6 таблицы встреч'), rng.d6('2к6 таблицы встреч')];
+        }
+        var sum = dice[0] + dice[1];
+        var resolution = resolveCell(column, sum, context, rng, null, resume);
+        var out = {
+            status: resolution.status,
+            column: column,
+            sum: sum,
+            dice: dice,
+            cellKind: resolution.cellKind,
+            selected: resolution.selected,
+            candidates: resolution.candidates,
+            excluded: resolution.excluded,
+            needs: resolution.needs,
+            replacement: resolution.replacement,
+            resolution: resolution,
+            rolls: resolution.rolls.slice(),
+            resume: {
+                dice: dice.slice(),
+                cellRoll: null,
+                replacementRoll: null
+            },
+            rng: rng.log().length > before,
+            source: 'Таблицы случайных встреч в Дикой Местности'
+        };
+        resolution.rolls.forEach(function (roll) {
+            if (roll.purpose === 'ячейка') out.resume.cellRoll = roll.face;
+            if (roll.purpose === 'замена') out.resume.replacementRoll = roll.face;
+        });
+        return out;
+    }
+
+    function encounterPart(key, label, count, creatureId, category, extra) {
+        return Object.assign({
+            key: key,
+            label: label,
+            count: count,
+            creatureId: creatureId || null,
+            category: category || 'rankAndFile',
+            includedInTotal: true
+        }, extra || {});
+    }
+
+    function encounterPartTotal(parts, includedOnly) {
+        return parts.reduce(function (s, p) {
+            if (includedOnly && p.includedInTotal === false) return s;
+            return s + p.count;
+        }, 0);
+    }
+
+    function encounterRecord(id) {
+        if (!REGISTRY[id]) throw new Error('Неизвестная статья Приложения I: ' + id);
+        return REGISTRY[id];
+    }
+
+    function encounterKnownPartyResult(articleId, opts) {
+        var parts = opts.parts || opts.roles || (opts.knownParty && (opts.knownParty.parts || opts.knownParty.roles));
+        if (!parts) throw new Error('Нужен известный состав отряда');
+        var roles = parts.map(function (part) {
+            if (!part || part.count === undefined) throw new Error('Роль должна указывать count');
+            ii5Whole(part.count, part.label || part.key || 'Численность роли', true);
+            return Object.assign({}, part);
+        });
+        return {
+            status: 'resolved',
+            kind: 'known',
+            articleId: articleId,
+            total: encounterPartTotal(roles, true),
+            allTotal: encounterPartTotal(roles, false),
+            parts: roles,
+            party: opts.knownParty || null,
+            rolls: [],
+            rng: false,
+            source: 'Известный или введённый вручную отряд'
+        };
+    }
+
+    function encounterHumanParts(group) {
+        var parts = [];
+        if (group.type === 'civilians') {
+            if (group.kind === 'merchants') {
+                if (group.merchants) parts.push(encounterPart('merchants', 'Купцы', group.merchants, 'human', 'rankAndFile'));
+                if (group.guards) parts.push(encounterPart('guards', 'Охрана', group.guards, 'human-soldiers', 'subordinates'));
+            } else if (group.kind === 'caravan') {
+                if (group.wagons) parts.push(encounterPart('wagons', 'Повозки', group.wagons, null, 'mounts', { includedInTotal: false }));
+                if (group.guards) parts.push(encounterPart('guards', 'Охрана', group.guards, 'human-soldiers', 'subordinates'));
+            } else {
+                if (group.peasants) parts.push(encounterPart('peasants', 'Крестьяне', group.peasants, 'human-peasants', 'rankAndFile'));
+            }
+            return parts;
+        }
+        if (group.type === 'spellcaster') {
+            parts.push(encounterPart('spellcaster', 'Заклинатель', 1, 'human-spellcaster', 'leaders'));
+            if (group.companions) parts.push(encounterPart('companions', 'Спутники', group.companions, 'human', 'allies'));
+            return parts;
+        }
+        if (group.type === 'human') {
+            parts.push(encounterPart('human', group.occupation || 'Человек', group.total || 1, 'human', 'rankAndFile'));
+            return parts;
+        }
+        if (group.cavalry) parts.push(encounterPart('cavalry', 'Конница', group.cavalry, 'human-soldiers', 'rankAndFile'));
+        if (group.infantry) parts.push(encounterPart('infantry', 'Пехота', group.infantry, 'human-soldiers', 'rankAndFile'));
+        return parts;
+    }
+
+    function encounterHumanGenerate(articleId, opts, rng) {
+        var record = encounterRecord(articleId);
+        var label = record.name;
+        if (articleId === 'human-soldiers' || articleId === 'human-bandits') {
+            var groupOptions = {
+                terrain: opts.terrain || 'other',
+                context: opts.context || {},
+                total: opts.total,
+                kind: articleId === 'human-bandits' ? 'bandits' : 'soldiers'
+            };
+            var group = opts.equip === false ? createGroup(groupOptions, rng) : generateGroup(groupOptions, rng);
+            var parts = encounterHumanParts(group);
+            var result = {
+                status: group.status === 'resolved' ? 'resolved' : 'needs-decision',
+                kind: 'human',
+                articleId: articleId,
+                group: group,
+                total: group.total,
+                parts: parts,
+                rolls: group.rolls || [],
+                rng: true,
+                source: group.source || record.source
+            };
+            if (group.status !== 'resolved') {
+                result.partial = { kind: 'human-group', articleId: articleId, group: group, options: groupOptions, equip: opts.equip !== false };
+                result.needs = [{ id: 'infantry', kind: 'count', min: group.allowedInfantry ? group.allowedInfantry[0] : null, max: group.allowedInfantry ? group.allowedInfantry[1] : null, note: 'Выберите целое число пехоты; броски состава сохраняются' }];
+            }
+            return result;
+        }
+        if (articleId === 'human-peasants' || articleId === 'human-caravan') {
+            var civ = rollCivilians({ kind: articleId === 'human-caravan' ? 'caravan' : 'peasants', terrain: opts.terrain, context: opts.context }, rng);
+            var civParts = encounterHumanParts(civ);
+            var civTotal = articleId === 'human-caravan'
+                ? (civ.guards || 0)
+                : (articleId === 'human-peasants' ? (civ.peasants || 0) : ((civ.merchants || 0) + (civ.guards || 0)));
+            return {
+                status: civ.status === 'resolved' ? 'resolved' : 'needs-decision',
+                kind: 'human',
+                articleId: articleId,
+                civilians: civ,
+                total: civTotal,
+                parts: civParts,
+                rolls: civ.rolls || [],
+                rng: true,
+                source: civ.source || record.source
+            };
+        }
+        if (articleId === 'human-spellcaster') {
+            var caster = rollSpellcaster(opts, rng);
+            var casterParts = encounterHumanParts(caster);
+            return {
+                status: 'resolved',
+                kind: 'human',
+                articleId: articleId,
+                spellcaster: caster,
+                total: 1 + (caster.companions || 0),
+                parts: casterParts,
+                refereeSelection: true,
+                rolls: caster.rolls || [],
+                rng: true,
+                source: caster.source || record.source
+            };
+        }
+        if (articleId === 'human' || articleId.indexOf('human-') === 0) {
+            if (opts.total === undefined) {
+                return {
+                    status: 'needs-decision',
+                    kind: 'human',
+                    articleId: articleId,
+                    needs: [{ id: 'total', kind: 'count', min: 1, max: null, note: 'Численность людской группы задаёт Рефери' }],
+                    partial: { kind: 'total', articleId: articleId },
+                    rng: false,
+                    source: record.source
+                };
+            }
+            var total = ii5Whole(opts.total, 'Численность людей');
+            var card = humanCard({ occupation: articleId === 'human' ? (opts.occupation || 'решение Рефери') : label, intentions: opts.intentions });
+            var parts = [encounterPart('human', label, total, articleId, 'rankAndFile')];
+            return { status: 'resolved', kind: 'human', articleId: articleId, human: card, total: total, parts: parts, rolls: [], rng: false, source: card.source };
+        }
+        throw new Error('Нет людской процедуры для статьи: ' + articleId);
+    }
+
+    function encounterFaeGenerate(articleId, opts, rng) {
+        var faeOpts = Object.assign({}, opts.fae || {});
+        if (opts.total !== undefined) faeOpts.total = opts.total;
+        if (opts.location !== undefined) faeOpts.location = opts.location;
+        if (opts.kind !== undefined) faeOpts.kind = opts.kind;
+        if (opts.opponents !== undefined) faeOpts.opponents = opts.opponents;
+        if (opts.decisions !== undefined) faeOpts.decisions = opts.decisions;
+        if (articleId === 'goblin' && faeOpts.location === 'lair' && faeOpts.population === undefined && opts.total !== undefined) {
+            faeOpts.population = ii5Whole(opts.total, 'Население логова');
+        }
+        var state = faeStartParty(articleId, faeOpts, rng);
+        var partial = { kind: 'fae', articleId: articleId, state: state };
+        if (state.status === 'needs-decision') {
+            return {
+                status: 'needs-decision',
+                kind: 'fae',
+                articleId: articleId,
+                state: state,
+                needs: state.decisions || [],
+                partial: partial,
+                rolls: state.rolls || [],
+                rng: true,
+                source: state.source
+            };
+        }
+        if (state.status === 'invalid') {
+            return { status: 'referee', kind: 'fae', articleId: articleId, state: state, issues: state.issues || [], rng: false, source: state.source };
+        }
+        var party = faeFinishParty(state, opts.decisions || {});
+        if (party.status === 'needs-decision') {
+            return {
+                status: 'needs-decision',
+                kind: 'fae',
+                articleId: articleId,
+                state: state,
+                party: party,
+                needs: party.missing || state.decisions || [],
+                partial: partial,
+                rolls: state.rolls || [],
+                rng: true,
+                source: state.source
+            };
+        }
+        if (party.status === 'invalid') {
+            return { status: 'referee', kind: 'fae', articleId: articleId, state: state, party: party, issues: party.issues || [], rng: false, source: state.source };
+        }
+        return {
+            status: 'resolved',
+            kind: 'fae',
+            articleId: articleId,
+            party: party,
+            total: party.total,
+            allTotal: party.parts.reduce(function (s, p) { return s + p.count; }, 0),
+            parts: party.parts,
+            rolls: state.rolls || [],
+            rng: true,
+            source: state.source
+        };
+    }
+
+    function encounterDragonGenerate(articleId, opts, rng) {
+        var dragon = createDragonForEncounter(articleId, opts, rng);
+        if (dragon.status === 'needs-age-step') {
+            return {
+                status: 'needs-decision',
+                kind: 'dragon',
+                articleId: articleId,
+                dragon: dragon,
+                needs: [{ id: 'ageStep', kind: 'count', min: dragon.ageStepRange[0], max: dragon.ageStepRange[1], note: 'Возрастную ступень выбирает Рефери в выпавшем диапазоне' }],
+                partial: { kind: 'dragon', articleId: articleId, ageCategory: dragon.ageCategory, options: opts },
+                rolls: dragon.rolls || [],
+                rng: true,
+                source: dragon.source
+            };
+        }
+        return encounterDragonResolved(articleId, dragon);
+    }
+
+    function encounterDragonResolved(articleId, dragon, opts) {
+        return {
+            status: 'resolved',
+            kind: 'dragon',
+            articleId: articleId,
+            dragon: dragon,
+            total: 1,
+            allTotal: 1,
+            parts: [encounterPart('dragon', dragon.ageName || 'Дракон', 1, articleId, 'leaders', { dragon: dragon })],
+            rolls: dragon.rolls || [],
+            rng: true,
+            source: dragon.source
+        };
+    }
+
+    function encounterVariantSpecial(articleId, opts, rng) {
+        var match;
+        if ((match = /^lycanthrope-(human|wolf|bear|lion)$/.exec(articleId))) {
+            var form = match[1];
+            var lycan = bestiaryLycanthrope({ form: form, silver: opts.silver, crafted: opts.crafted, magic: opts.magic });
+            return { id: articleId, kind: 'lycanthrope', result: lycan, form: form, number: REGISTRY[articleId].number };
+        }
+        if ((match = /^unicorn-(horse|ktesias|oryx)$/.exec(articleId))) {
+            return { id: articleId, kind: 'unicorn', result: bestiaryUnicorn({ variant: match[1] }) };
+        }
+        if (articleId === 'unicorn') {
+            return { id: articleId, kind: 'unicorn', result: bestiaryUnicorn({ variant: opts.variant || 'horse' }) };
+        }
+        if ((match = /^sea-serpent-(small|common|giant)$/.exec(articleId))) {
+            return { id: articleId, kind: 'sea-serpent', result: bestiarySeaSerpent({ encounterResult: articleId }) };
+        }
+        if (articleId === 'roc-female' || articleId === 'roc-male') {
+            return { id: articleId, kind: 'roc', result: rocEncounter({ sex: articleId === 'roc-female' ? 'female' : 'male', terrain: opts.terrain }) };
+        }
+        return null;
+    }
+
+    function encounterSpecialTotal(articleId, result, opts) {
+        var record = encounterRecord(articleId);
+        if (opts.total !== undefined) return ii5Whole(opts.total, 'Численность');
+        if (result && result.count !== undefined) return ii5Whole(result.count, 'Численность');
+        if (result && result.total !== undefined && isWholeNumber(result.total)) return result.total;
+        if (result && result.parts) return encounterPartTotal(result.parts, true);
+        if (record.number.kind === 'fixed') return record.number.value;
+        return null;
+    }
+
+    function encounterSpecialGenerate(articleId, opts, rng) {
+        var handler = BESTIARY_SPECIAL[articleId];
+        if (!handler) throw new Error('Нет особой процедуры для статьи: ' + articleId);
+        var result = bestiarySpecial(articleId, opts, rng);
+        if (result.status === 'needs-decision' || result.status === 'needs-context' || result.status === 'needs-form' || result.status === 'needs-age-step') {
+            return {
+                status: 'needs-decision',
+                kind: 'special',
+                articleId: articleId,
+                result: result,
+                needs: result.forms || result.needs || [],
+                partial: { kind: 'special', articleId: articleId, result: result, options: opts },
+                rolls: [],
+                rng: false,
+                source: result.source
+            };
+        }
+        if (result.status === 'part-of-party' || result.status === 'mount') {
+            return { status: 'part-of-party', kind: 'special', articleId: articleId, result: result, total: null, parts: [], rolls: [], rng: false, source: result.source, note: result.note || 'Статья является частью другого отряда или скакуном' };
+        }
+        var total = encounterSpecialTotal(articleId, result, opts);
+        if (total === null) {
+            return {
+                status: 'needs-decision',
+                kind: 'special',
+                articleId: articleId,
+                result: result,
+                needs: [{ id: 'total', kind: 'count', min: 1, max: null, note: 'Численность задаёт Рефери по статье' }],
+                partial: { kind: 'special-total', articleId: articleId, result: result, options: opts },
+                rolls: [],
+                rng: false,
+                source: result.source
+            };
+        }
+        var parts = result.parts ? result.parts.map(function (p) { return Object.assign({}, p); }) : [encounterPart(articleId, encounterRecord(articleId).name, total, articleId, 'rankAndFile')];
+        return {
+            status: 'resolved',
+            kind: 'special',
+            articleId: articleId,
+            result: result,
+            total: total,
+            allTotal: encounterPartTotal(parts, false),
+            parts: parts,
+            rolls: [],
+            rng: false,
+            source: result.source
+        };
+    }
+
+    function encounterOrdinaryGenerate(articleId, opts, rng) {
+        var record = encounterRecord(articleId);
+        if (opts.total !== undefined) {
+            var knownTotal = ii5Whole(opts.total, 'Численность');
+            return {
+                status: 'resolved', kind: 'ordinary', articleId: articleId, record: record,
+                total: knownTotal, allTotal: knownTotal,
+                parts: [encounterPart(articleId, record.name, knownTotal, articleId, 'rankAndFile')],
+                population: { total: knownTotal, known: true }, rolls: [], rng: false, source: record.source
+            };
+        }
+        try {
+            var rolled = population.roll(record.number, opts, rng);
+            return {
+                status: 'resolved', kind: 'ordinary', articleId: articleId, record: record,
+                total: rolled.total, allTotal: rolled.total,
+                parts: [encounterPart(articleId, record.name, rolled.total, articleId, 'rankAndFile')],
+                population: rolled, rolls: rolled.rolls || [], rng: true, source: record.source
+            };
+        } catch (err) {
+            if (err && err.name === 'RefereeDecision') {
+                return {
+                    status: 'needs-decision', kind: 'ordinary', articleId: articleId, record: record,
+                    total: null, parts: [], needs: [{ id: 'total', kind: 'count', min: 1, max: null, note: err.message }],
+                    partial: { kind: 'ordinary', articleId: articleId, options: opts },
+                    message: err.message, detail: err.detail || null, rolls: [], rng: false, source: record.source
+                };
+            }
+            throw err;
+        }
+    }
+
+    function encounterGenerate(articleId, opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        if (!articleId) throw new Error('Не указана статья встречи');
+        var record = encounterRecord(articleId);
+        if (opts.knownParty || opts.parts || opts.roles) return encounterKnownPartyResult(articleId, opts);
+        if (articleId === 'troll-lord' || articleId === 'troll-king') {
+            return {
+                status: 'part-of-party', kind: 'special', articleId: articleId, total: null, parts: [],
+                note: 'Сословие троллей входит в отряд по статье «Тролль»; отдельная численность не создаётся',
+                rolls: [], rng: false, source: record.source
+            };
+        }
+        if (FAE_PEOPLE[articleId]) return encounterFaeGenerate(articleId, opts, rng);
+        if (articleId === 'dragon' || articleId === 'dragon-great') return encounterDragonGenerate(articleId, opts, rng);
+        if (articleId.indexOf('human') === 0) return encounterHumanGenerate(articleId, opts, rng);
+        var variant = encounterVariantSpecial(articleId, opts, rng);
+        if (variant) {
+            var total = opts.total !== undefined ? ii5Whole(opts.total, 'Численность') : null;
+            if (total === null && record.number.kind === 'fixed') total = record.number.value;
+            if (total === null) {
+                return {
+                    status: 'needs-decision', kind: 'variant', articleId: articleId, result: variant,
+                    total: null, parts: [], needs: [{ id: 'total', kind: 'count', min: 1, max: null, note: 'Численность задаёт Рефери по статье' }],
+                    partial: { kind: 'variant-total', articleId: articleId, result: variant, options: opts },
+                    rolls: [], rng: true, source: record.source
+                };
+            }
+            return {
+                status: 'resolved', kind: 'variant', articleId: articleId, result: variant,
+                total: total, allTotal: total,
+                parts: [encounterPart(articleId, record.name, total, articleId, 'rankAndFile')],
+                rolls: [], rng: true, source: record.source
+            };
+        }
+        if (BESTIARY_SPECIAL[articleId]) return encounterSpecialGenerate(articleId, opts, rng);
+        return encounterOrdinaryGenerate(articleId, opts, rng);
+    }
+
+    function encounterResumeGeneration(partial, decisions, rng) {
+        if (!partial) throw new Error('Нет приостановленной генерации');
+        decisions = decisions || {};
+        rng = rng || createRollSource([]);
+        if (partial.kind === 'fae') {
+            var party = faeFinishParty(partial.state, decisions);
+            if (party.status === 'needs-decision') {
+                return {
+                    status: 'needs-decision', kind: 'fae', articleId: partial.articleId, state: partial.state,
+                    party: party, needs: party.missing || partial.state.decisions || [], partial: partial,
+                    rolls: partial.state.rolls || [], rng: false, source: partial.state.source
+                };
+            }
+            if (party.status === 'invalid') {
+                return { status: 'referee', kind: 'fae', articleId: partial.articleId, party: party, issues: party.issues || [], rng: false, source: partial.state.source };
+            }
+            return {
+                status: 'resolved', kind: 'fae', articleId: partial.articleId, party: party,
+                total: party.total, allTotal: party.parts.reduce(function (s, p) { return s + p.count; }, 0),
+                parts: party.parts, rolls: partial.state.rolls || [], rng: false, source: partial.state.source
+            };
+        }
+        if (partial.kind === 'human-group') {
+            var group = partial.group;
+            if (group.status === 'needs-composition-choice') {
+                if (decisions.infantry === undefined) {
+                    return {
+                        status: 'needs-decision', kind: 'human', articleId: partial.articleId, group: group,
+                        needs: [{ id: 'infantry', kind: 'count', min: group.allowedInfantry[0], max: group.allowedInfantry[1] }],
+                        partial: partial, rng: false, source: group.source
+                    };
+                }
+                group = setComposition(group, decisions.infantry);
+                if (group.status !== 'resolved') {
+                    return { status: 'referee', kind: 'human', articleId: partial.articleId, group: group, rng: false, source: group.source };
+                }
+            }
+            if (partial.equip !== false && group.stage !== 'equipped') group = equipGroup(group, rng);
+            return {
+                status: 'resolved', kind: 'human', articleId: partial.articleId, group: group,
+                total: group.total, parts: encounterHumanParts(group), rolls: group.rolls || [],
+                rng: true, source: group.source
+            };
+        }
+        if (partial.kind === 'dragon') {
+            if (decisions.ageStep === undefined) {
+                return {
+                    status: 'needs-decision', kind: 'dragon', articleId: partial.articleId, dragon: partial.result || null,
+                    needs: [{ id: 'ageStep', kind: 'count', min: partial.ageCategory ? DRAGON_AGES.filter(function (a) { return a.id === partial.ageCategory; })[0].stepMin : 1, max: partial.ageCategory ? DRAGON_AGES.filter(function (a) { return a.id === partial.ageCategory; })[0].stepMax : 34 }],
+                    partial: partial, rng: false, source: 'Дракон (Вирм). Возраст'
+                };
+            }
+            var dragon = createDragonForEncounter(partial.articleId, Object.assign({}, partial.options || {}, { ageStep: decisions.ageStep, ageCategory: partial.ageCategory }), rng);
+            return encounterDragonResolved(partial.articleId, dragon);
+        }
+        if (partial.kind === 'ordinary' || partial.kind === 'special-total' || partial.kind === 'variant-total' || partial.kind === 'total') {
+            if (decisions.total === undefined) {
+                return {
+                    status: 'needs-decision', kind: partial.kind, articleId: partial.articleId,
+                    needs: [{ id: 'total', kind: 'count', min: 1, max: null }],
+                    partial: partial, rng: false, source: 'Решение Рефери'
+                };
+            }
+            var total = ii5Whole(decisions.total, 'Численность');
+            var record = encounterRecord(partial.articleId);
+            return {
+                status: 'resolved', kind: partial.kind, articleId: partial.articleId, record: record,
+                total: total, allTotal: total,
+                parts: [encounterPart(partial.articleId, record.name, total, partial.articleId, 'rankAndFile')],
+                rolls: [], rng: false, source: record.source
+            };
+        }
+        if (partial.kind === 'special') {
+            if (decisions.form && partial.result && partial.result.status === 'needs-form') {
+                var opts = Object.assign({}, partial.options || {}, { form: decisions.form });
+                var result = bestiarySpecial(partial.articleId, opts, rng);
+                var specialTotal = encounterSpecialTotal(partial.articleId, result, opts);
+                if (specialTotal === null) {
+                    return {
+                        status: 'needs-decision', kind: 'special', articleId: partial.articleId, result: result,
+                        needs: [{ id: 'total', kind: 'count', min: 1, max: null }],
+                        partial: { kind: 'special-total', articleId: partial.articleId, result: result, options: opts },
+                        rng: false, source: result.source
+                    };
+                }
+                return {
+                    status: 'resolved', kind: 'special', articleId: partial.articleId, result: result,
+                    total: specialTotal, allTotal: specialTotal,
+                    parts: [encounterPart(partial.articleId, encounterRecord(partial.articleId).name, specialTotal, partial.articleId, 'rankAndFile')],
+                    rolls: [], rng: false, source: result.source
+                };
+            }
+            if (partial.result && partial.result.status === 'needs-form') {
+                return {
+                    status: 'needs-decision', kind: 'special', articleId: partial.articleId, result: partial.result,
+                    needs: partial.result.forms || [],
+                    partial: partial, rng: false, source: partial.result.source
+                };
+            }
+            if (decisions.total !== undefined) {
+                var knownSpecialTotal = ii5Whole(decisions.total, 'Численность');
+                return {
+                    status: 'resolved', kind: 'special', articleId: partial.articleId, result: partial.result,
+                    total: knownSpecialTotal, allTotal: knownSpecialTotal,
+                    parts: [encounterPart(partial.articleId, encounterRecord(partial.articleId).name, knownSpecialTotal, partial.articleId, 'rankAndFile')],
+                    rolls: [], rng: false, source: partial.result && partial.result.source
+                };
+            }
+            return {
+                status: 'needs-decision', kind: 'special', articleId: partial.articleId, result: partial.result,
+                needs: [{ id: 'total', kind: 'count', min: 1, max: null }],
+                partial: partial, rng: false, source: partial.result && partial.result.source
+            };
+        }
+        throw new Error('Неизвестный вид приостановленной генерации: ' + partial.kind);
+    }
+
+    function encounterActivity(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        if (opts.known !== undefined) {
+            var known = opts.known && opts.known.id ? opts.known : null;
+            var key = known ? known.id : opts.known;
+            var row = null;
+            for (var i = 2; i <= 12; i++) {
+                if (ACTIVITY_ROWS[i].id === key || ii5Lower(ACTIVITY_ROWS[i].label) === ii5Lower(key)) { row = ACTIVITY_ROWS[i]; break; }
+            }
+            if (!row) throw new Error('Неизвестное действие отряда: ' + opts.known);
+            return {
+                status: 'known', check: false, activity: row, sum: null, dice: null, rng: false,
+                note: 'Действие известно; бросок не производится', source: 'Действия встреченного отряда'
+            };
+        }
+        var dice;
+        var sum;
+        if (opts.dice) {
+            if (!Array.isArray(opts.dice) || opts.dice.length !== 2) throw new Error('dice должен содержать две грани');
+            assertFace(opts.dice[0], 6);
+            assertFace(opts.dice[1], 6);
+            dice = [opts.dice[0], opts.dice[1]];
+            sum = dice[0] + dice[1];
+        } else if (opts.sum !== undefined) {
+            if (!isWholeNumber(opts.sum) || opts.sum < 2 || opts.sum > 12) throw new Error('Сумма действия должна быть 2–12');
+            sum = opts.sum;
+            dice = null;
+        } else {
+            dice = [rng.d6('2к6 действия отряда'), rng.d6('2к6 действия отряда')];
+            sum = dice[0] + dice[1];
+        }
+        return {
+            status: 'resolved', check: true, activity: ACTIVITY_ROWS[sum], sum: sum, dice: dice,
+            rng: !opts.dice && opts.sum === undefined, note: 'Рефери толкует результат с учётом природы существа, намерений и местности',
+            source: 'Действия встреченного отряда'
+        };
+    }
+    // ---------- daily encounter procedure ----------
+
+    function encounterDailyCheck(opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        if (opts.terrain !== undefined) travelTerrain(opts.terrain);
+        if (opts.column !== undefined && !TABLES[opts.column]) throw new Error('Неизвестный столбец встречи: ' + opts.column);
+        if (opts.route !== undefined && (!Array.isArray(opts.route) || !opts.route.length)) throw new Error('route должен быть непустым массивом');
+        if (opts.route) opts.route.forEach(function (segment) { if (!segment || segment.terrain === undefined) throw new Error('Сегмент маршрута должен указывать местность'); travelTerrain(segment.terrain); });
+        if (opts.periodTerrain) Object.keys(opts.periodTerrain).forEach(function (key) { travelTerrain(opts.periodTerrain[key]); });
+        var period = opts.timePeriod !== undefined ? encounterValidatePeriod(opts.timePeriod) : null;
+        var timeRoll = null;
+        if (opts.timeRoll !== undefined) assertFace(opts.timeRoll, 6);
+        if (opts.encounterRoll !== undefined) assertFace(opts.encounterRoll, 6);
+        if (!period) {
+            if (opts.timeRoll !== undefined) {
+                timeRoll = opts.timeRoll;
+            } else {
+                timeRoll = rng.d6('время встречи');
+            }
+            period = encounterTimePeriod(timeRoll);
+        }
+        var night = opts.night;
+        var terrainResult = encounterResolveTerrain(opts, period, night);
+        if (terrainResult.status !== 'ok') {
+            return {
+                status: 'needs-context',
+                timePeriod: period,
+                time: encounterTimeLabel(period),
+                timeRoll: timeRoll,
+                night: night === undefined ? null : Boolean(night),
+                terrain: null,
+                needs: terrainResult.needs || ['terrain'],
+                reason: terrainResult.reason || null,
+                context: terrainResult,
+                rng: timeRoll !== null,
+                source: 'Ход'
+            };
+        }
+        var check = encounterCheckEncounter(terrainResult.terrain, opts, rng);
+        return {
+            status: check.status,
+            timePeriod: period,
+            time: encounterTimeLabel(period),
+            timeRoll: timeRoll,
+            night: night === undefined ? null : Boolean(night),
+            terrain: terrainResult.terrain,
+            encounter: check.encounter,
+            check: check,
+            context: opts.periodTerrain || opts.route ? { status: 'resolved', assumed: terrainResult.assumed || null } : null,
+            rng: timeRoll !== null || check.rng,
+            source: 'Ход'
+        };
+    }
+
+    // ---------- unified encounter workflow ----------
+
+    function encounterValidateContext(context) {
+        if (context === undefined || context === null) return {};
+        if (typeof context !== 'object' || Array.isArray(context)) throw new Error('context должен быть объектом');
+        var out = normalizeContext(context);
+        if (context.time !== undefined && out.time === undefined) throw new Error('Недопустимое время контекста: ' + context.time);
+        if (context.water !== undefined && out.water === undefined) throw new Error('Недопустимый водоём контекста: ' + context.water);
+        return out;
+    }
+
+    function encounterValidatePeriod(value) {
+        if (value === undefined) return null;
+        var key = ii5Lower(value);
+        if (key === 'morning' || key === 'утро') return 'morning';
+        if (key === 'day' || key === 'день') return 'day';
+        if (key === 'eveningornight' || key === 'evening-or-night' || key === 'вечер или ночь') return 'eveningOrNight';
+        throw new Error('Недопустимый период встречи: ' + value);
+    }
+
+    function encounterValidateStart(opts) {
+        if (!opts || typeof opts !== 'object') throw new Error('Нужны параметры встречи');
+        if (opts.mode !== undefined && ENCOUNTER_MODES.indexOf(opts.mode) < 0) throw new Error('Неизвестный режим встречи: ' + opts.mode);
+        if (opts.column !== undefined && !TABLES[opts.column]) throw new Error('Неизвестный столбец встречи: ' + opts.column);
+        if (opts.articleId !== undefined && !REGISTRY[opts.articleId]) throw new Error('Неизвестная статья встречи: ' + opts.articleId);
+        if (opts.known !== undefined && !REGISTRY[opts.known]) throw new Error('Неизвестная известная встреча: ' + opts.known);
+        if (opts.terrain !== undefined) travelTerrain(opts.terrain);
+        if (opts.route !== undefined && (!Array.isArray(opts.route) || !opts.route.length)) throw new Error('route должен быть непустым массивом');
+        if (opts.route) opts.route.forEach(function (segment) {
+            if (!segment || segment.terrain === undefined) throw new Error('Сегмент маршрута должен указывать местность');
+            travelTerrain(segment.terrain);
+            if (segment.period !== undefined) {
+                var segmentPeriod = ii5Lower(segment.period);
+                if (segmentPeriod !== 'evening' && segmentPeriod !== 'night' && segmentPeriod !== 'вечер' && segmentPeriod !== 'ночь') {
+                    encounterValidatePeriod(segment.period);
+                }
+            }
+        });
+        if (opts.periodTerrain) {
+            if (typeof opts.periodTerrain !== 'object') throw new Error('periodTerrain должен быть объектом');
+            Object.keys(opts.periodTerrain).forEach(function (key) { travelTerrain(opts.periodTerrain[key]); });
+        }
+        if (opts.timeRoll !== undefined) assertFace(opts.timeRoll, 6);
+        if (opts.encounterRoll !== undefined) assertFace(opts.encounterRoll, 6);
+        if (opts.timePeriod !== undefined) encounterValidatePeriod(opts.timePeriod);
+        if (opts.time !== undefined) {
+            var timeKey = ii5Lower(opts.time);
+            if (['morning', 'day', 'eveningornight', 'evening', 'night', 'утро', 'день', 'вечер', 'ночь'].indexOf(timeKey) < 0) throw new Error('Недопустимое время встречи: ' + opts.time);
+        }
+        if (opts.timeDice !== undefined) throw new Error('Время встречи задаётся одной к6, а не 2к6');
+        if (opts.tableDice !== undefined) {
+            if (!Array.isArray(opts.tableDice) || opts.tableDice.length !== 2) throw new Error('tableDice должен содержать две грани');
+            assertFace(opts.tableDice[0], 6);
+            assertFace(opts.tableDice[1], 6);
+        }
+        if (opts.activity !== undefined) encounterActivity({ known: opts.activity });
+        if (opts.activitySum !== undefined && (!isWholeNumber(opts.activitySum) || opts.activitySum < 2 || opts.activitySum > 12)) throw new Error('activitySum должен быть 2–12');
+        encounterValidateContext(opts.context);
+        if (opts.detection !== undefined && (typeof opts.detection !== 'object' || Array.isArray(opts.detection))) throw new Error('detection должен быть объектом');
+        if (opts.surprise !== undefined && (typeof opts.surprise !== 'object' || Array.isArray(opts.surprise))) throw new Error('surprise должен быть объектом');
+        if (opts.reaction !== undefined && opts.reaction !== true && (typeof opts.reaction !== 'object' || Array.isArray(opts.reaction))) throw new Error('reaction должен быть объектом или true');
+        if (opts.reinforcements !== undefined && (typeof opts.reinforcements !== 'object' || Array.isArray(opts.reinforcements))) throw new Error('reinforcements должен быть объектом');
+        if (opts.lair !== undefined && opts.lair !== true && (typeof opts.lair !== 'object' || Array.isArray(opts.lair))) throw new Error('lair должен быть объектом или true');
+        if (opts.treasure !== undefined && opts.treasure !== true && (typeof opts.treasure !== 'object' || Array.isArray(opts.treasure))) throw new Error('treasure должен быть объектом или true');
+        return true;
+    }
+
+    function encounterStart(opts) {
+        opts = opts || {};
+        encounterValidateStart(opts);
+        var period = opts.timePeriod !== undefined ? encounterValidatePeriod(opts.timePeriod) : null;
+        var night = opts.night === undefined ? undefined : Boolean(opts.night);
+        if (opts.time !== undefined) {
+            var timeKey = ii5Lower(opts.time);
+            if (timeKey === 'morning' || timeKey === 'утро') period = 'morning';
+            else if (timeKey === 'day' || timeKey === 'день') period = 'day';
+            else if (timeKey === 'eveningornight' || timeKey === 'вечер или ночь') period = 'eveningOrNight';
+            else if (timeKey === 'evening' || timeKey === 'вечер') { period = 'eveningOrNight'; night = false; }
+            else if (timeKey === 'night' || timeKey === 'ночь') { period = 'eveningOrNight'; night = true; }
+        }
+        var context = encounterValidateContext(opts.context);
+        if (opts.context && opts.context.time !== undefined) context.time = opts.context.time;
+        var input = ii5Clone(opts);
+        input.timePeriod = period;
+        input.night = night;
+        return {
+            version: VERSION,
+            kind: 'encounter',
+            status: 'started',
+            stage: opts.mode === 'manual' ? (opts.articleId ? 'generation' : 'table') : 'time',
+            mode: opts.mode || 'daily',
+            input: input,
+            time: opts.time !== undefined ? opts.time : null,
+            timePeriod: period,
+            timeRoll: opts.timeRoll !== undefined ? opts.timeRoll : null,
+            night: night === undefined ? null : night,
+            terrain: opts.terrain !== undefined ? travelTerrain(opts.terrain).id : null,
+            column: opts.column || null,
+            context: context,
+            check: null,
+            table: null,
+            articleId: opts.articleId || opts.known || (opts.prepared && opts.prepared.articleId) || null,
+            generation: null,
+            activity: null,
+            placement: null,
+            detection: null,
+            surprise: null,
+            reaction: null,
+            reinforcements: null,
+            lair: null,
+            treasure: null,
+            contact: null,
+            decisions: opts.decisions ? ii5Clone(opts.decisions) : {},
+            pending: null,
+            terminal: null,
+            paused: false,
+            corrections: [],
+            history: [],
+            rolls: []
+        };
+    }
+
+    function encounterApplyPatch(out, patch) {
+        if (!patch) return;
+        if (typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Поправка должна быть объектом');
+        if (patch.context !== undefined) {
+            out.context = encounterValidateContext(Object.assign({}, out.context, patch.context));
+            out.input.context = ii5Clone(out.context);
+        }
+        if (patch.decisions !== undefined) {
+            if (typeof patch.decisions !== 'object' || Array.isArray(patch.decisions)) throw new Error('decisions должен быть объектом');
+            out.decisions = Object.assign({}, out.decisions || {}, ii5Clone(patch.decisions));
+        }
+        if (patch.time !== undefined) {
+            var key = ii5Lower(patch.time);
+            if (key === 'morning' || key === 'утро') out.timePeriod = 'morning';
+            else if (key === 'day' || key === 'день') out.timePeriod = 'day';
+            else if (key === 'eveningornight' || key === 'вечер или ночь') out.timePeriod = 'eveningOrNight';
+            else if (key === 'evening' || key === 'вечер') { out.timePeriod = 'eveningOrNight'; out.night = false; }
+            else if (key === 'night' || key === 'ночь') { out.timePeriod = 'eveningOrNight'; out.night = true; }
+            else throw new Error('Недопустимое время встречи: ' + patch.time);
+            out.time = patch.time;
+            out.input.time = patch.time;
+        }
+        if (patch.timePeriod !== undefined) {
+            out.timePeriod = encounterValidatePeriod(patch.timePeriod);
+            out.input.timePeriod = out.timePeriod;
+        }
+        if (patch.timeRoll !== undefined) {
+            assertFace(patch.timeRoll, 6);
+            out.timeRoll = patch.timeRoll;
+            out.input.timeRoll = patch.timeRoll;
+            out.timePeriod = encounterTimePeriod(patch.timeRoll);
+        }
+        if (patch.night !== undefined) {
+            out.night = Boolean(patch.night);
+            out.input.night = out.night;
+        }
+        if (patch.terrain !== undefined) {
+            out.terrain = travelTerrain(patch.terrain).id;
+            out.input.terrain = out.terrain;
+        }
+        if (patch.column !== undefined) {
+            if (!TABLES[patch.column]) throw new Error('Неизвестный столбец встречи: ' + patch.column);
+            out.column = patch.column;
+            out.input.column = patch.column;
+        }
+        if (patch.route !== undefined) {
+            if (!Array.isArray(patch.route) || !patch.route.length) throw new Error('route должен быть непустым массивом');
+            patch.route.forEach(function (s) { travelTerrain(s.terrain); });
+            out.input.route = ii5Clone(patch.route);
+        }
+        if (patch.periodTerrain !== undefined) {
+            Object.keys(patch.periodTerrain).forEach(function (k) { travelTerrain(patch.periodTerrain[k]); });
+            out.input.periodTerrain = ii5Clone(patch.periodTerrain);
+        }
+        if (patch.articleId !== undefined || patch.known !== undefined) {
+            var articleId = patch.articleId !== undefined ? patch.articleId : patch.known;
+            if (!REGISTRY[articleId]) throw new Error('Неизвестная статья встречи: ' + articleId);
+            out.articleId = articleId;
+            out.input.articleId = articleId;
+            out.generation = null;
+            out.activity = null;
+            out.placement = null;
+            out.detection = null;
+            out.surprise = null;
+            out.reaction = null;
+            out.lair = null;
+            out.treasure = null;
+            if (out.stage !== 'time' && out.stage !== 'check' && out.stage !== 'table') out.stage = 'generation';
+        }
+        if (patch.localEncounter !== undefined) {
+            if (!REGISTRY[patch.localEncounter]) throw new Error('Неизвестная местная встреча: ' + patch.localEncounter);
+            out.articleId = patch.localEncounter;
+            out.input.localEncounter = patch.localEncounter;
+            out.stage = 'generation';
+        }
+        if (patch.total !== undefined) {
+            out.input.total = ii5Whole(patch.total, 'Численность');
+            out.decisions.total = out.input.total;
+        }
+        if (patch.parts !== undefined) {
+            out.input.parts = ii5Clone(patch.parts);
+        }
+        if (patch.knownParty !== undefined) {
+            out.input.knownParty = ii5Clone(patch.knownParty);
+            if (patch.knownParty.parts) out.input.parts = ii5Clone(patch.knownParty.parts);
+        }
+        if (patch.activity !== undefined) {
+            var knownActivity = encounterActivity({ known: patch.activity });
+            out.input.activity = patch.activity;
+            out.activity = knownActivity;
+            out.placement = null;
+            out.detection = null;
+            out.surprise = null;
+            out.reaction = null;
+            if (['placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'done'].indexOf(out.stage) >= 0) out.stage = 'placement';
+        }
+        if (patch.activitySum !== undefined) {
+            if (!isWholeNumber(patch.activitySum) || patch.activitySum < 2 || patch.activitySum > 12) throw new Error('activitySum должен быть 2–12');
+            out.input.activitySum = patch.activitySum;
+        }
+        if (patch.activityDice !== undefined) {
+            if (!Array.isArray(patch.activityDice) || patch.activityDice.length !== 2) throw new Error('activityDice должен содержать две грани');
+            assertFace(patch.activityDice[0], 6);
+            assertFace(patch.activityDice[1], 6);
+            out.input.activityDice = patch.activityDice.slice();
+        }
+        if (patch.encounterRoll !== undefined) {
+            assertFace(patch.encounterRoll, 6);
+            out.input.encounterRoll = patch.encounterRoll;
+            if (out.check) out.check = null;
+        }
+        if (patch.tableDice !== undefined) {
+            if (!Array.isArray(patch.tableDice) || patch.tableDice.length !== 2) throw new Error('tableDice должен содержать две грани');
+            assertFace(patch.tableDice[0], 6);
+            assertFace(patch.tableDice[1], 6);
+            out.input.tableDice = patch.tableDice.slice();
+            out.table = null;
+        }
+        if (patch.placement !== undefined) {
+            out.input.placement = ii5Clone(patch.placement);
+        }
+        if (patch.detection !== undefined) {
+            if (typeof patch.detection !== 'object' || Array.isArray(patch.detection)) throw new Error('detection должен быть объектом');
+            out.input.detection = ii5Clone(patch.detection);
+        }
+        if (patch.surprise !== undefined) out.input.surprise = ii5Clone(patch.surprise);
+        if (patch.reaction !== undefined) out.input.reaction = ii5Clone(patch.reaction);
+        if (patch.reinforcements !== undefined) out.input.reinforcements = ii5Clone(patch.reinforcements);
+        if (patch.lair !== undefined) out.input.lair = ii5Clone(patch.lair);
+        if (patch.treasure !== undefined) out.input.treasure = ii5Clone(patch.treasure);
+        if (patch.evasion !== undefined) out.input.evasion = Boolean(patch.evasion);
+        if (patch.contactAfterSigns !== undefined) out.input.contactAfterSigns = Boolean(patch.contactAfterSigns);
+        if (patch.confrontation !== undefined) out.input.confrontation = Boolean(patch.confrontation);
+        if (out.pending) {
+            var pendingKind = out.pending.kind;
+            if (pendingKind === 'terrain' && (patch.terrain !== undefined || patch.route !== undefined || patch.periodTerrain !== undefined || patch.night !== undefined || patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined)) out.pending = null;
+            if (pendingKind === 'context' && patch.context !== undefined) out.pending = null;
+            if ((pendingKind === 'decisions' || pendingKind === 'lair' || pendingKind === 'treasure' || pendingKind === 'reinforcements') && patch.decisions !== undefined) out.pending = null;
+            if (pendingKind === 'article' && (patch.articleId !== undefined || patch.known !== undefined || patch.localEncounter !== undefined || patch.column !== undefined)) out.pending = null;
+            if (pendingKind === 'placement' && (patch.placement !== undefined || patch.parts !== undefined || patch.total !== undefined)) out.pending = null;
+        }
+    }
+
+    function encounterCapture(out, rng, before) {
+        if (rng && rng.log) out.rolls = out.rolls.concat(rng.log().slice(before));
+        return out;
+    }
+
+    function encounterTerminal(out, status, extra) {
+        out.status = status;
+        out.stage = 'done';
+        out.paused = false;
+        out.pending = null;
+        out.terminal = Object.assign({ status: status }, extra || {});
+        return out;
+    }
+
+    function encounterPause(out, status, kind, needs, extra) {
+        out.status = status;
+        out.paused = true;
+        out.pending = Object.assign({ kind: kind, needs: needs || [] }, extra || {});
+        return out;
+    }
+
+    function encounterAdvance(state, patch, rng) {
+        if (!state || state.kind !== 'encounter') throw new Error('Нужно состояние встречи');
+        rng = rng || createRollSource([]);
+        var out = ii5Clone(state);
+        encounterApplyPatch(out, patch);
+        var before = rng.log() ? rng.log().length : 0;
+        var guard = 0;
+        while (guard++ < 60) {
+            if (out.stage === 'done') {
+                return encounterCapture(out, rng, before);
+            }
+            var stage = out.stage;
+            out.history.push({ stage: stage, at: out.history.length });
+            if (stage === 'time') {
+                if (out.mode === 'manual') {
+                    out.stage = out.articleId ? 'generation' : 'table';
+                    continue;
+                }
+                if (out.mode === 'additional' && out.articleId && !out.terrain && !out.input.terrain
+                    && !out.input.route && !out.input.periodTerrain && !out.column) {
+                    if (!out.timePeriod) out.timePeriod = 'day';
+                    out.time = out.time || encounterTimeLabel(out.timePeriod);
+                    out.stage = 'check';
+                    continue;
+                }
+                if (!out.timePeriod) {
+                    var timeFace;
+                    if (out.timeRoll !== null && out.timeRoll !== undefined) timeFace = out.timeRoll;
+                    else if (out.input.timeRoll !== undefined) timeFace = out.input.timeRoll;
+                    else timeFace = rng.d6('время встречи');
+                    assertFace(timeFace, 6);
+                    out.timeRoll = timeFace;
+                    out.timePeriod = encounterTimePeriod(timeFace);
+                }
+                if (out.time === null || out.time === undefined) out.time = encounterTimeLabel(out.timePeriod);
+                var terrainResult = encounterResolveTerrain(Object.assign({}, out.input, { terrain: out.terrain || out.input.terrain }), out.timePeriod, out.night);
+                if (terrainResult.status !== 'ok') {
+                    encounterPause(out, 'needs-context', 'terrain', terrainResult.needs || ['terrain'], { timePeriod: out.timePeriod, reason: terrainResult.reason || null });
+                    return encounterCapture(out, rng, before);
+                }
+                out.terrain = terrainResult.terrain;
+                out.context.time = out.context.time !== undefined ? out.context.time : encounterContextTime(out.timePeriod, out.night);
+                out.stage = 'check';
+                continue;
+            }
+            if (stage === 'check') {
+                if (out.mode === 'manual') {
+                    out.check = { status: 'manual', encounter: true, rng: false, note: 'Ручная встреча не проверяет вероятность' };
+                    out.stage = 'table';
+                    continue;
+                }
+                if (out.mode === 'additional') {
+                    out.check = { status: 'additional', encounter: true, rng: false, note: 'Явная дополнительная встреча' };
+                    out.stage = 'table';
+                    continue;
+                }
+                if (out.check) {
+                    out.stage = 'table';
+                    continue;
+                }
+                var check = encounterCheckEncounter(out.terrain, out.input, rng);
+                out.check = check;
+                if (!check.encounter) {
+                    encounterTerminal(out, 'no-encounter', { check: check, time: out.time, timePeriod: out.timePeriod, terrain: out.terrain });
+                    return encounterCapture(out, rng, before);
+                }
+                out.stage = 'table';
+                continue;
+            }
+            if (stage === 'table') {
+                if (out.articleId) {
+                    out.stage = 'generation';
+                    continue;
+                }
+                if (out.mode === 'manual') {
+                    encounterPause(out, 'needs-context', 'article', ['articleId'], { note: 'Для ручной встречи нужна статья или отряд' });
+                    return encounterCapture(out, rng, before);
+                }
+                if (!out.column) {
+                    if (out.input.localEncounter) {
+                        out.articleId = out.input.localEncounter;
+                        out.stage = 'generation';
+                        continue;
+                    }
+                    encounterPause(out, 'needs-context', 'article', ['column'], { note: 'Нет столбца таблицы; нужна ручная или местная встреча' });
+                    return encounterCapture(out, rng, before);
+                }
+                if (out.table && out.table.status === 'resolved') {
+                    out.articleId = out.table.selected;
+                    out.stage = 'generation';
+                    continue;
+                }
+                var tableOpts = { resume: out.table && out.table.resume ? out.table.resume : null };
+                if (!out.table) tableOpts.dice = out.input.tableDice;
+                var selected = encounterSelectArticle(out.column, out.context, rng, tableOpts);
+                out.table = selected;
+                if (selected.status === 'needs-context') {
+                    encounterPause(out, 'needs-context', 'context', selected.needs, { table: selected });
+                    return encounterCapture(out, rng, before);
+                }
+                if (selected.status === 'no-valid') {
+                    if (out.input.localEncounter) {
+                        out.articleId = out.input.localEncounter;
+                        out.stage = 'generation';
+                        continue;
+                    }
+                    encounterTerminal(out, 'signs', { reason: 'no-valid', table: selected, note: 'Подходящих вариантов нет; возвращаются признаки присутствия, таблица не перебрасывается' });
+                    return encounterCapture(out, rng, before);
+                }
+                if (selected.status === 'known') {
+                    out.articleId = selected.selected;
+                    out.stage = 'generation';
+                    continue;
+                }
+                out.articleId = selected.selected;
+                out.stage = 'generation';
+                continue;
+            }
+            if (stage === 'generation') {
+                if (!out.articleId) {
+                    encounterPause(out, 'needs-context', 'article', ['articleId']);
+                    return encounterCapture(out, rng, before);
+                }
+                if (!out.generation) {
+                    var genOptions = Object.assign({}, out.input, out.input.generation || {}, {
+                        terrain: out.terrain,
+                        context: out.context,
+                        decisions: out.decisions,
+                        total: out.input.total,
+                        parts: out.input.parts,
+                        knownParty: out.input.knownParty,
+                        location: out.input.inLair ? 'lair' : out.input.location,
+                        kind: out.input.kind,
+                        fae: out.input.fae,
+                        opponents: out.input.opponents,
+                        equip: out.input.equip
+                    });
+                    out.generation = encounterGenerate(out.articleId, genOptions, rng);
+                }
+                if (out.generation.status === 'needs-decision' && out.generation.partial && out.decisions && Object.keys(out.decisions).length) {
+                    out.generation = encounterResumeGeneration(out.generation.partial, out.decisions, rng);
+                }
+                if (out.generation.status === 'needs-decision') {
+                    encounterPause(out, 'referee', 'decisions', out.generation.needs || [], { generation: out.generation });
+                    return encounterCapture(out, rng, before);
+                }
+                if (out.generation.status === 'referee' || out.generation.status === 'part-of-party' || out.generation.status === 'not-applicable' || out.generation.status === 'invalid') {
+                    encounterTerminal(out, 'referee', { generation: out.generation, note: out.generation.note || 'Требуется решение Рефери' });
+                    return encounterCapture(out, rng, before);
+                }
+                out.stage = 'activity';
+                continue;
+            }
+            if (stage === 'activity') {
+                if (out.input.skipActivity) {
+                    out.activity = { status: 'skipped', activity: null, rng: false };
+                    out.placement = { status: 'skipped', rng: false };
+                    out.stage = 'detection';
+                    continue;
+                } else if (!out.activity) {
+                    out.activity = encounterActivity({ known: out.input.activity, sum: out.input.activitySum, dice: out.input.activityDice }, rng);
+                }
+                if (!out.activity.activity) {
+                    encounterPause(out, 'referee', 'activity', ['activity']);
+                    return encounterCapture(out, rng, before);
+                }
+                out.stage = 'placement';
+                continue;
+            }
+            if (stage === 'placement') {
+                if (out.input.skipPlacement) {
+                    out.placement = { status: 'skipped', rng: false };
+                    out.stage = 'detection';
+                    continue;
+                }
+                if (!out.placement) {
+                    out.placement = encounterPlace({
+                        activity: out.activity.activity.id,
+                        total: out.generation.total,
+                        parts: out.generation.parts,
+                        knownPlacement: out.input.placement,
+                        scouts: out.input.scouts,
+                        distributed: out.input.distributed,
+                        positions: out.input.positions
+                    });
+                }
+                if (out.placement.status === 'referee' || out.placement.status === 'needs-decision') {
+                    encounterPause(out, 'referee', 'placement', ['placement'], { placement: out.placement });
+                    return encounterCapture(out, rng, before);
+                }
+                out.stage = 'detection';
+                continue;
+            }
+            if (stage === 'detection') {
+                if (!out.input.detection && !out.input.evasion) {
+                    out.contact = { status: out.input.confrontation ? 'direct' : 'assumed', source: 'detection-not-requested' };
+                    out.stage = 'surprise';
+                    continue;
+                }
+                if (!out.detection) {
+                    var detectionSpec = Object.assign({}, out.input.detection || {});
+                    var detectionObvious = detectionSpec.automatic || detectionSpec.impossible || detectionSpec.known || detectionSpec.referee
+                        || (detectionSpec.controlledPassage && !detectionSpec.bypassObservers);
+                    if (!detectionObvious && detectionSpec.hiding === undefined && detectionSpec.hidingSize === undefined) {
+                        encounterPause(out, 'needs-context', 'detection', ['hiding'], { note: 'Для обнаружения нужна численность скрывающегося отряда' });
+                        return encounterCapture(out, rng, before);
+                    }
+                    if (!detectionObvious && detectionSpec.searching === undefined && detectionSpec.searchingSize === undefined) {
+                        encounterPause(out, 'needs-context', 'detection', ['searching'], { note: 'Для обнаружения нужна численность ищущего отряда' });
+                        return encounterCapture(out, rng, before);
+                    }
+                    out.detection = detection.check(detectionSpec, rng);
+                }
+                if (out.detection.status === 'duplicate') {
+                    encounterTerminal(out, 'referee', { detection: out.detection, note: out.detection.note || 'Повторная проверка не положена' });
+                    return encounterCapture(out, rng, before);
+                }
+                if (out.detection.status === 'impossible' || out.detection.status === 'not-detected') {
+                    encounterTerminal(out, 'avoided', { detection: out.detection, note: 'Обнаружение не удалось; скрывающийся отряд может избежать встречи' });
+                    return encounterCapture(out, rng, before);
+                }
+                if (out.detection.status === 'signs' && !out.input.contactAfterSigns) {
+                    encounterTerminal(out, 'signs', { detection: out.detection, note: 'Обнаружены только признаки присутствия; прямого контакта нет' });
+                    return encounterCapture(out, rng, before);
+                }
+                if (out.detection.status === 'automatic' || out.detection.status === 'detected' || out.detection.status === 'signs') {
+                    out.contact = { status: 'direct', detection: out.detection };
+                    out.stage = 'surprise';
+                    continue;
+                }
+                encounterTerminal(out, 'referee', { detection: out.detection });
+                return encounterCapture(out, rng, before);
+            }
+            if (stage === 'surprise') {
+                if (!out.surprise) {
+                    if (!out.input.surprise && !out.input.rollSurprise && !out.input.confrontation) {
+                        out.surprise = { status: 'not-rolled', rng: false, note: 'Внезапность не запрашивалась и не очевидна' };
+                    } else {
+                        var surpriseInput = Object.assign({}, out.input.surprise || {});
+                        if (!surpriseInput.sides && out.input.sides) surpriseInput.sides = out.input.sides;
+                        if (!surpriseInput.sides) surpriseInput.sides = [{ id: 'party' }, { id: 'opponent' }];
+                        out.surprise = encounterSurprise(surpriseInput, rng);
+                    }
+                }
+                out.stage = 'reaction';
+                continue;
+            }
+            if (stage === 'reaction') {
+                if (!out.reaction) {
+                    if (!out.input.reaction && !out.input.rollReaction && !out.input.confrontation) {
+                        out.reaction = { status: 'not-rolled', rng: false, note: 'Реакция не запрашивалась' };
+                    } else {
+                        var reactionInput = Object.assign({}, typeof out.input.reaction === 'object' ? out.input.reaction : {});
+                        if (out.input.intentionsKnown) reactionInput.intentionsKnown = true;
+                        if (out.input.peoples) reactionInput.peoples = out.input.peoples;
+                        out.reaction = encounterReaction(reactionInput, rng);
+                    }
+                }
+                out.stage = 'reinforcements';
+                continue;
+            }
+            if (stage === 'reinforcements') {
+                if (out.input.reinforcements && !out.reinforcements) {
+                    var r = Object.assign({}, out.input.reinforcements);
+                    if (r.type === 'dwarf') out.reinforcements = reinforcementsDwarf(r, rng);
+                    else if (r.type === 'tengu') out.reinforcements = reinforcementsTengu(r, rng);
+                    else if (r.type === 'goblin') out.reinforcements = reinforcementsGoblin(r, rng);
+                    else if (r.type === 'elf') out.reinforcements = reinforcementsElf(r.party, r);
+                    else if (r.type === 'lair') out.reinforcements = reinforcementsLairReserves(r.lair, r);
+                    else out.reinforcements = reinforcementsResolve(r, rng);
+                    if (out.reinforcements && (out.reinforcements.status === 'needs-context' || out.reinforcements.status === 'needs-decision')) {
+                        encounterPause(out, 'referee', 'reinforcements', out.reinforcements.needs || [], { reinforcements: out.reinforcements });
+                        return encounterCapture(out, rng, before);
+                    }
+                }
+                out.stage = 'lair';
+                continue;
+            }
+            if (stage === 'lair') {
+                if (out.input.lair && !out.lair) {
+                    var lairResult = encounterPrepareLair(out, out.input.lair, rng);
+                    out.lair = lairResult;
+                    if (lairResult && (lairResult.status === 'needs-decision' || lairResult.status === 'invalid')) {
+                        encounterPause(out, 'referee', 'lair', lairResult.decisions || [], { lair: lairResult });
+                        return encounterCapture(out, rng, before);
+                    }
+                } else if (out.lair && (out.lair.status === 'needs-decision' || out.lair.status === 'invalid')) {
+                    if (!out.decisions || !Object.keys(out.decisions).length) {
+                        encounterPause(out, 'referee', 'lair', out.lair.decisions || [], { lair: out.lair });
+                        return encounterCapture(out, rng, before);
+                    }
+                    var resumed = lairFinish(out.lair.state || out.lair, out.decisions, rng);
+                    if (resumed.status === 'needs-decision' || resumed.status === 'invalid') resumed.state = out.lair.state || out.lair;
+                    out.lair = resumed;
+                    if (resumed.status === 'needs-decision' || resumed.status === 'invalid') {
+                        encounterPause(out, 'referee', 'lair', resumed.decisions || [], { lair: resumed });
+                        return encounterCapture(out, rng, before);
+                    }
+                }
+                out.stage = 'treasure';
+                continue;
+            }
+            if (stage === 'treasure') {
+                if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid')
+                    && out.treasure.state && out.decisions && Object.keys(out.decisions).length) {
+                    var resumedTreasure = lairFinish(out.treasure.state, out.decisions, rng);
+                    if (resumedTreasure.status === 'needs-decision' || resumedTreasure.status === 'invalid') {
+                        resumedTreasure.state = out.treasure.state;
+                        out.treasure = resumedTreasure;
+                    } else {
+                        out.treasure = { status: 'prepared', treasure: resumedTreasure.treasure, lair: resumedTreasure, rng: true, note: 'Добыча собрана через логово; население повторно не бросалось' };
+                    }
+                }
+                if (out.input.treasure && !out.treasure) {
+                    if (out.lair && out.lair.treasure && out.lair.treasure.status !== 'not-created' && out.lair.treasure.status !== 'none') {
+                        out.treasure = { status: 'from-lair', treasure: out.lair.treasure, rng: false, note: 'Добыча уже собрана логовом; второй сбор не создаётся' };
+                    } else {
+                        out.treasure = encounterPrepareTreasure(out, out.input.treasure, rng);
+                    }
+                    if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid' || out.treasure.status === 'locked')) {
+                        encounterPause(out, 'referee', 'treasure', out.treasure.decisions || [], { treasure: out.treasure });
+                        return encounterCapture(out, rng, before);
+                    }
+                }
+                if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid' || out.treasure.status === 'locked')) {
+                    encounterPause(out, 'referee', 'treasure', out.treasure.decisions || [], { treasure: out.treasure });
+                    return encounterCapture(out, rng, before);
+                }
+                var finalStatus = out.contact && out.contact.status === 'direct' ? 'direct' : 'completed';
+                if (out.input.confrontation && !out.contact) finalStatus = 'direct';
+                encounterTerminal(out, finalStatus, { time: out.time, timePeriod: out.timePeriod, terrain: out.terrain, articleId: out.articleId, generation: out.generation });
+                return encounterCapture(out, rng, before);
+            }
+            throw new Error('Неизвестная стадия встречи: ' + stage);
+        }
+        throw new Error('Слишком много стадий встречи без завершения');
+    }
+
+    function encounterCorrect(state, patch) {
+        if (!state || state.kind !== 'encounter') throw new Error('Нужно состояние встречи');
+        if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Поправка должна быть объектом');
+        var out = ii5Clone(state);
+        var order = ['time', 'check', 'table', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'done'];
+        function invalidateFrom(stageName) {
+            var index = order.indexOf(stageName);
+            if (index < 0) throw new Error('Неизвестная стадия: ' + stageName);
+            var fields = {
+                time: ['time', 'timePeriod', 'timeRoll', 'terrain', 'check', 'table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
+                check: ['check', 'table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
+                table: ['table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
+                generation: ['generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
+                activity: ['activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
+                placement: ['placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
+                detection: ['detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
+                surprise: ['surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'terminal'],
+                reaction: ['reaction', 'reinforcements', 'lair', 'treasure', 'terminal'],
+                reinforcements: ['reinforcements', 'lair', 'treasure', 'terminal'],
+                lair: ['lair', 'treasure', 'terminal'],
+                treasure: ['treasure', 'terminal']
+            };
+            (fields[stageName] || []).forEach(function (field) { out[field] = null; });
+            out.stage = stageName;
+            out.status = 'started';
+            out.paused = false;
+            out.pending = null;
+            out.terminal = null;
+            if (['time', 'check', 'table', 'generation', 'activity', 'placement', 'detection'].indexOf(stageName) >= 0) out.contact = null;
+        }
+        if (patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined || patch.night !== undefined) {
+            invalidateFrom('time');
+            encounterApplyTimePatch(out, patch);
+        } else if (patch.terrain !== undefined || patch.route !== undefined || patch.periodTerrain !== undefined) {
+            if (patch.terrain !== undefined) {
+                out.terrain = travelTerrain(patch.terrain).id;
+                out.input.terrain = out.terrain;
+            }
+            if (patch.route !== undefined) out.input.route = ii5Clone(patch.route);
+            if (patch.periodTerrain !== undefined) out.input.periodTerrain = ii5Clone(patch.periodTerrain);
+            invalidateFrom('check');
+        } else if (patch.context !== undefined) {
+            var previousStage = out.stage;
+            var savedResume = out.table && out.table.resume ? ii5Clone(out.table.resume) : null;
+            var savedDice = out.table && out.table.dice ? out.table.dice.slice() : null;
+            out.context = encounterValidateContext(Object.assign({}, out.context, patch.context));
+            out.input.context = ii5Clone(out.context);
+            if (out.mode === 'manual' && out.articleId) {
+                invalidateFrom('generation');
+                out.stage = 'generation';
+                out.corrections.push({ patch: ii5Clone(patch), at: out.corrections.length });
+                return out;
+            }
+            invalidateFrom('table');
+            if (previousStage === 'time' || previousStage === 'check') {
+                out.stage = previousStage;
+                out.table = null;
+            } else if (savedResume) {
+                // Дайсы таблицы независимы от контекста: сохраняем resume без повторного броска.
+                out.table = { status: 'needs-context', resume: savedResume, needs: [], dice: savedDice };
+            }
+        } else if (patch.column !== undefined) {
+            if (!TABLES[patch.column]) throw new Error('Неизвестный столбец встречи: ' + patch.column);
+            out.column = patch.column;
+            out.input.column = patch.column;
+            invalidateFrom('table');
+            out.table = null;
+        } else if (patch.articleId !== undefined || patch.known !== undefined || patch.localEncounter !== undefined) {
+            var articleId = patch.articleId !== undefined ? patch.articleId : (patch.known !== undefined ? patch.known : patch.localEncounter);
+            if (!REGISTRY[articleId]) throw new Error('Неизвестная статья встречи: ' + articleId);
+            out.articleId = articleId;
+            out.input.articleId = articleId;
+            invalidateFrom('generation');
+        } else if (patch.total !== undefined || patch.parts !== undefined || patch.knownParty !== undefined) {
+            if (patch.total !== undefined) out.input.total = ii5Whole(patch.total, 'Численность');
+            if (patch.parts !== undefined) out.input.parts = ii5Clone(patch.parts);
+            if (patch.knownParty !== undefined) out.input.knownParty = ii5Clone(patch.knownParty);
+            invalidateFrom('generation');
+        } else if (patch.encounterRoll !== undefined) {
+            assertFace(patch.encounterRoll, 6);
+            out.input.encounterRoll = patch.encounterRoll;
+            invalidateFrom('check');
+        } else if (patch.tableDice !== undefined) {
+            if (!Array.isArray(patch.tableDice) || patch.tableDice.length !== 2) throw new Error('tableDice должен содержать две грани');
+            assertFace(patch.tableDice[0], 6);
+            assertFace(patch.tableDice[1], 6);
+            out.input.tableDice = patch.tableDice.slice();
+            invalidateFrom('table');
+            out.table = null;
+        } else if (patch.decisions !== undefined) {
+            out.decisions = Object.assign({}, out.decisions || {}, ii5Clone(patch.decisions));
+            out.pending = null;
+            if (out.generation && out.generation.status === 'needs-decision') out.stage = 'generation';
+        } else if (patch.activity !== undefined) {
+            out.input.activity = patch.activity;
+            out.activity = encounterActivity({ known: patch.activity });
+            invalidateFrom('placement');
+        } else if (patch.placement !== undefined) {
+            out.input.placement = ii5Clone(patch.placement);
+            invalidateFrom('detection');
+        } else if (patch.detection !== undefined) {
+            out.input.detection = ii5Clone(patch.detection);
+            invalidateFrom('detection');
+        } else if (patch.surprise !== undefined) {
+            out.input.surprise = ii5Clone(patch.surprise);
+            invalidateFrom('surprise');
+        } else if (patch.reaction !== undefined) {
+            out.input.reaction = ii5Clone(patch.reaction);
+            invalidateFrom('reaction');
+        } else if (patch.reinforcements !== undefined) {
+            out.input.reinforcements = ii5Clone(patch.reinforcements);
+            invalidateFrom('reinforcements');
+        } else if (patch.lair !== undefined) {
+            out.input.lair = ii5Clone(patch.lair);
+            invalidateFrom('lair');
+        } else if (patch.treasure !== undefined) {
+            out.input.treasure = ii5Clone(patch.treasure);
+            invalidateFrom('treasure');
+        } else {
+            throw new Error('Поправка не меняет ни одного зависимого поля');
+        }
+        out.corrections.push({ patch: ii5Clone(patch), at: out.corrections.length });
+        return out;
+    }
+
+    function encounterApplyTimePatch(out, patch) {
+        if (patch.time !== undefined) {
+            var key = ii5Lower(patch.time);
+            if (key === 'morning' || key === 'утро') out.timePeriod = 'morning';
+            else if (key === 'day' || key === 'день') out.timePeriod = 'day';
+            else if (key === 'eveningornight' || key === 'вечер или ночь') out.timePeriod = 'eveningOrNight';
+            else if (key === 'evening' || key === 'вечер') { out.timePeriod = 'eveningOrNight'; out.night = false; }
+            else if (key === 'night' || key === 'ночь') { out.timePeriod = 'eveningOrNight'; out.night = true; }
+            else throw new Error('Недопустимое время встречи: ' + patch.time);
+            out.time = patch.time;
+            out.input.time = patch.time;
+        }
+        if (patch.timePeriod !== undefined) {
+            out.timePeriod = encounterValidatePeriod(patch.timePeriod);
+            out.input.timePeriod = out.timePeriod;
+        }
+        if (patch.timeRoll !== undefined) {
+            assertFace(patch.timeRoll, 6);
+            out.timeRoll = patch.timeRoll;
+            out.input.timeRoll = patch.timeRoll;
+            out.timePeriod = encounterTimePeriod(patch.timeRoll);
+        }
+        if (patch.night !== undefined) {
+            out.night = Boolean(patch.night);
+            out.input.night = out.night;
+        }
+    }
+
+    function encounterSerialize(state) {
+        return JSON.stringify(state);
+    }
+
+    function encounterDeserialize(json) {
+        var out = JSON.parse(json);
+        if (out.version !== VERSION || out.kind !== 'encounter') throw new Error('Неподдерживаемое состояние встречи');
+        return out;
+    }
+
+    function encounterPrepareLair(state, options, rng) {
+        if (!state || !state.generation) throw new Error('Логово готовится после генерации отряда');
+        var opts = typeof options === 'object' && options ? ii5Clone(options) : {};
+        var articleId = state.articleId;
+        var encounter = {
+            id: articleId,
+            articleId: articleId,
+            people: state.generation.kind === 'fae' && state.generation.party ? state.generation.party.people : null,
+            total: state.generation.total,
+            parts: state.generation.parts,
+            source: state.generation.source
+        };
+        var lairOptions = Object.assign({}, opts, { articleId: articleId, mode: opts.mode || 'visit', rng: rng || createRollSource([]) });
+        var lairState = lairFromEncounter(encounter, lairOptions);
+        if (lairState.status === 'not-applicable') return lairState;
+        var decisions = opts.decisions || state.decisions || {};
+        var finished = lairFinish(lairState, decisions, lairOptions.rng);
+        if (finished.status === 'needs-decision' || finished.status === 'invalid') finished.state = lairState;
+        return finished;
+    }
+
+    function encounterGenerateLairTreasure(lair, decisions, rng) {
+        var clone = ii5Clone(lair);
+        clone.encounterLinked = false;
+        clone.knownTreasure = null;
+        clone.treasure = null;
+        clone.generated.treasure = false;
+        var finished = lairFinish(clone, decisions || {}, rng || createRollSource([]));
+        if (finished.status === 'needs-decision' || finished.status === 'invalid' || finished.status === 'locked') {
+            finished.state = clone;
+            return finished;
+        }
+        return { status: 'prepared', treasure: finished.treasure, lair: finished, rng: true, note: 'Добыча собрана через логово; население повторно не бросалось' };
+    }
+
+    function encounterPrepareTreasure(state, options, rng) {
+        var opts = typeof options === 'object' && options ? options : {};
+        if (state.treasure && state.treasure.status === 'from-lair') return state.treasure;
+        if (state.lair && state.lair.treasure && state.lair.treasure.status !== 'not-created' && state.lair.treasure.status !== 'none') {
+            return { status: 'from-lair', treasure: state.lair.treasure, rng: false, note: 'Добыча уже собрана логовом; второй сбор не создаётся' };
+        }
+        if (state.lair && state.lair.status === 'needs-decision' && !state.lair.state) return state.lair;
+        var lair = state.lair ? (state.lair.state || state.lair) : encounterPrepareLair(state, Object.assign({}, opts, { mode: 'visit' }), rng);
+        if (lair.status === 'not-applicable') return { status: 'not-applicable', note: lair.note, rng: false };
+        if (lair.status === 'needs-decision' || lair.status === 'invalid' || lair.status === 'locked') return lair;
+        if (lair.treasure && lair.treasure.status !== 'not-created' && lair.treasure.status !== 'none') {
+            return { status: 'prepared', treasure: lair.treasure, lair: lair, rng: false, note: 'Добыча уже собрана логовом' };
+        }
+        return encounterGenerateLairTreasure(lair, opts.decisions || state.decisions || {}, rng);
+    }
+
+    function encounterRun(opts, rng) {
+        var state = encounterStart(opts);
+        return encounterAdvance(state, null, rng);
+    }
+
+    var encounters = {
+        modes: ENCOUNTER_MODES,
+        probability: ENCOUNTER_PROBABILITY,
+        activities: ACTIVITY_ROWS,
+        timePeriod: encounterTimePeriod,
+        timeLabel: encounterTimeLabel,
+        contextTime: encounterContextTime,
+        probabilityFor: encounterProbability,
+        check: encounterCheckEncounter,
+        dailyCheck: encounterDailyCheck,
+        resolveTerrain: encounterResolveTerrain,
+        selectArticle: encounterSelectArticle,
+        generate: encounterGenerate,
+        resumeGeneration: encounterResumeGeneration,
+        activity: encounterActivity,
+        surprise: encounterSurprise,
+        reaction: encounterReaction,
+        place: encounterPlace,
+        prepareLair: encounterPrepareLair,
+        prepareTreasure: encounterPrepareTreasure,
+        start: encounterStart,
+        advance: encounterAdvance,
+        resume: encounterAdvance,
+        run: encounterRun,
+        correct: encounterCorrect,
+        serialize: encounterSerialize,
+        deserialize: encounterDeserialize
+    };
+    // <<< II.5 TRAVEL & ENCOUNTER ORCHESTRATION <<<
 
     // ---------- exports ----------
 
@@ -11847,6 +15340,13 @@ var PSIU316 = (function () {
             bugbear: faeBugbearEncounter,
             religion: faeReligion
         },
+        travel: travel,
+        navigation: navigation,
+        detection: detection,
+        encounters: encounters,
+        reinforcements: reinforcements,
+        pursuit: pursuit,
+        placement: placement,
         resolveCell: resolveCell,
         rollEncounter: rollEncounter,
         RefereeDecision: RefereeDecision
