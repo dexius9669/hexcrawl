@@ -327,5 +327,5 @@ II.5 — путешествие, действия, обнаружение; II.6 
 обязательным результатом II.4, а не заявлением о завершённой сверке.
 
 PR не создавался автоматически: в среде нет `gh`. Ветка
-`migration/psiu-3.3.16` отправлена в `origin` (HEAD `8b48cab`). Ссылка для создания PR:
+`migration/psiu-3.3.16` отправлена в `origin` (актуальный HEAD — в `git log`). Ссылка для создания PR:
 `https://github.com/dexius9669/hexcrawl/compare/main...migration/psiu-3.3.16?expand=1`.
