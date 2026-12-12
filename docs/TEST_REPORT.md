@@ -139,7 +139,7 @@
 
 ## 2. Нормативные тесты (`node tests/rules316/run-rules316.js`)
 
-Итог: **35 passed, 0 failed**.
+Итог: **36 passed, 0 failed**.
 
 Покрыто:
 

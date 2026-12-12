@@ -108,7 +108,7 @@ The generator shares the character sheet's design system
 - Документы: `docs/RULES_MAPPING_3.3.16.md` (статус по областям),
   `docs/MIGRATION_REPORT.md`, `docs/RULES_QUESTIONS.md`,
   `docs/TEST_REPORT.md` (раздел II.1). Нормативные тесты:
-  `node tests/rules316/run-rules316.js` (35 проверок, включая 121 ячейку
+  `node tests/rules316/run-rules316.js` (36 проверок, включая 121 ячейку
   против независимой фикстуры).
 - Реестр 3.3.16 пока статистический: поведение, логова и клады статей
   помечены `pending-special` и уточняются в II.3–II.4. Не выдавайте

@@ -2314,7 +2314,8 @@ var PSIU316 = (function () {
             features: extra.features || [],
             behavior: extra.behavior || null,
             parent: extra.parent || null,
-            status: extra.status || 'stats-ready'
+            status: extra.status || 'stats-ready',
+            requiresLair: extra.requiresLair === true
         };
         REGISTRY[id] = entry;
         REGISTRY_LIST.push(entry);
@@ -2555,6 +2556,7 @@ var PSIU316 = (function () {
     defineCreature('basilisk', 'Василиск', GROUPS.monsters, 3, '1 (прикосновение)', 'none', { ground: [12, 24] }, { number: fixed(1) });
     defineCreature('hydra', 'Гидра', GROUPS.monsters, '1 за голову, 2 за центральную', 'по числу голов, один БА на цель', 'none', { ground: [12, 24] }, {
         number: fixed(1),
+        requiresLair: true,
         features: ['только логово', 'девять голов', 'центральная голова бессмертна', 'невосприимчива к Ослаблению'],
         behavior: 'Нападает на всякого, кто приблизится к логову на 30 м.',
         lair: 'Логово в пустынях, горах и лесах.',
@@ -2984,6 +2986,16 @@ var PSIU316 = (function () {
         var needs = [];
         list.forEach(function (option) {
             var check = conditionState(option.when, ctx);
+            var required = REGISTRY[option.id] && REGISTRY[option.id].requiresLair;
+            if (required) {
+                if (ctx.lair === undefined) {
+                    check.state = 'unknown';
+                    if (check.missing.indexOf('lair') < 0) check.missing.push('lair');
+                } else if (!ctx.lair) {
+                    check.state = 'no';
+                    check.missing = [];
+                }
+            }
             if (check.state === 'ok') valid.push(option);
             else if (check.state === 'no') excluded.push({ id: option.id, reason: 'несовместимое обстоятельство' });
             else {

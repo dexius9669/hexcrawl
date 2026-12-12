@@ -272,6 +272,15 @@ test('реки 2: гидра только в логове у берега, ин�
   assert.strictEqual(rng.used(), 1);
 });
 
+test('гидра возможна только в логове и вне логова не подменяется', () => {
+  assert.strictEqual(PSIU.creature('hydra').requiresLair, true);
+  assert.strictEqual(PSIU.resolveCell('jungle', 2, { lair: false }, rngFactory([])).status, 'no-valid');
+  assert.strictEqual(PSIU.resolveCell('jungle', 2, { lair: true }, rngFactory([])).selected, 'hydra');
+  const unknown = PSIU.resolveCell('jungle', 2, {}, rngFactory([]));
+  assert.strictEqual(unknown.status, 'needs-context');
+  assert.deepStrictEqual(unknown.needs, ['lair']);
+});
+
 test('джунгли 6: гадюка только у воды', () => {
   const dry = PSIU.resolveCell('jungle', 6, { water: 'none' }, rngFactory([]));
   assert.strictEqual(dry.status, 'resolved');
