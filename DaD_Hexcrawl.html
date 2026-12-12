@@ -5271,6 +5271,510 @@ var PSIU316 = (function () {
 
     // <<< II.3A TREASURES <<<
 
+    // >>> II.3B DRAGONS >>>
+    // ---------- dragons (II.3b) ----------
+
+    var DRAGON_AGES = [
+        { min: 2, max: 5, id: 'young', name: 'Юный', stepMin: 1, stepMax: 9, attacks: 1 },
+        { min: 6, max: 8, id: 'adult', name: 'Взрослый', stepMin: 10, stepMax: 24, attacks: 2 },
+        { min: 9, max: 12, id: 'ancient', name: 'Древний', stepMin: 25, stepMax: 34, attacks: 3 }
+    ];
+
+    var DRAGON_SIZES = [
+        { min: 2, max: 5, id: 'small', name: 'Малый', indicator: 10 },
+        { min: 6, max: 8, id: 'ordinary', name: 'Обычный', indicator: 15 },
+        { min: 9, max: 10, id: 'large', name: 'Крупный', indicator: 20 },
+        { min: 11, max: 12, id: 'great', name: 'Великий', indicator: 30 }
+    ];
+
+    var DRAGON_WOUNDS = {
+        young: { small: 8, ordinary: 9, large: 10, great: 12 },
+        adult: { small: 9, ordinary: 10, large: 11, great: 13 },
+        ancient: { small: 10, ordinary: 11, large: 12, great: 14 }
+    };
+
+    var DRAGON_SPEEDS = {
+        young: { small: [27, 54], ordinary: [24, 48], large: [22.5, 45], great: [21, 42] },
+        adult: { small: [21, 48], ordinary: [18, 42], large: [16.5, 39], great: [15, 36] },
+        ancient: { small: [15, 42], ordinary: [12, 36], large: [10.5, 33], great: [9, 30] }
+    };
+
+    var DRAGON_HEADS = [
+        'Баранья с витыми рогами', 'Верблюжья с рогами', 'Верблюжья с рогами',
+        'Крокодилья без рогов', 'Крокодилья без рогов', 'Крокодилья без рогов',
+        'Слоновья', 'Как у саламандры', 'Змеиная', 'Змеиная'
+    ];
+
+    var DRAGON_SCALES = [
+        'Зелёная', 'Зелёная', 'Броневые пластины', 'Броневые пластины', 'Броневые пластины',
+        'Красная', 'Красная', 'Золотая', 'Зелёная в броневых щитках', 'Красная в броневых щитках'
+    ];
+
+    var DRAGON_FEATURE_SETS = {
+        2: ['Панцирь на брюхе', 'Передние лапы тигра'],
+        3: ['Перепончатые лапы', 'Коровьи уши'],
+        4: ['Передние лапы льва', 'Задние лапы орла'],
+        5: ['Раздвоенный хвост', 'Длинная змеиная шея'],
+        6: ['Крылья', 'Панцирь на брюхе', 'Передние лапы тигра', 'Перепончатые лапы', 'Коровьи уши'],
+        7: ['Крылья', 'Перепончатые лапы', 'Коровьи уши', 'Передние лапы льва', 'Задние лапы орла'],
+        8: ['Крылья', 'Панцирь на брюхе', 'Передние лапы тигра', 'Передние лапы льва', 'Задние лапы орла'],
+        9: ['Крылья', 'Передние лапы льва', 'Задние лапы орла', 'Раздвоенный хвост', 'Длинная змеиная шея'],
+        10: ['Крылья', 'Панцирь на брюхе', 'Передние лапы тигра', 'Раздвоенный хвост', 'Длинная змеиная шея'],
+        11: ['Крылья', 'Перепончатые лапы', 'Коровьи уши', 'Раздвоенный хвост', 'Длинная змеиная шея'],
+        12: ['Крылья', 'Панцирь на брюхе', 'Передние лапы тигра', 'Перепончатые лапы', 'Коровьи уши',
+            'Передние лапы льва', 'Задние лапы орла', 'Раздвоенный хвост', 'Длинная змеиная шея']
+    };
+
+    var DRAGON_INT = [
+        { min: 2, max: 3, value: 7 }, { min: 4, max: 5, value: 8 }, { min: 6, max: 8, value: 9 },
+        { min: 9, max: 10, value: 10 }, { min: 11, max: 11, value: 11 }, { min: 12, max: 12, value: 12 }
+    ];
+
+    var DRAGON_EGO = [
+        { min: 2, max: 4, mod: -6, text: 'Достаточно любого из трёх условий; согласие на 11+ (2к6)' },
+        { min: 5, max: 6, mod: -3, text: 'Достаточно любого из трёх условий; согласие на 12 (2к6)' },
+        { min: 7, max: 9, mod: 0, text: 'Нужна вещь, отвечающая интересам, и хотя бы одно из остальных условий; согласие на 12 (2к6)' },
+        { min: 10, max: 11, mod: 3, text: 'Никогда не соглашается; на 1–3 (к6) нападает на просителей иной стороны' },
+        { min: 12, max: 12, mod: 6, text: 'Никогда не соглашается; на 1–3 (к6) нападает на приблизившихся к логову на 30 м' }
+    ];
+
+    var DRAGON_GREED = [
+        { min: 2, max: 3, mod: -10, text: 'Делит поровну; в крайней нужде может отдать одну вещь' },
+        { min: 4, max: 5, mod: -4, text: 'Делит поровну; не терпит посягательств на свой клад' },
+        { min: 6, max: 7, mod: 0, text: 'Требует десятую часть делимого клада; повторяет требование один раз' },
+        { min: 8, max: 9, mod: 1, text: 'Требует пятую часть; нападает после первого отказа' },
+        { min: 10, max: 10, mod: 3, text: 'Требует две пятых и забрать долю первым' },
+        { min: 11, max: 11, mod: 6, text: 'Требует половину и забрать долю первым' },
+        { min: 12, max: 12, mod: 12, text: 'Требует всю добычу; нападает на приблизившихся к логову на 30 м' }
+    ];
+
+    var DRAGON_TRAITS = {
+        2: [{ name: 'Открытый', mod: -4 }],
+        3: [{ name: 'Храбрый', mod: -1 }, { name: 'Трусливый', mod: 0 }],
+        4: [{ name: 'Добрый', mod: -4 }],
+        5: [{ name: 'Кровожадный', mod: 0 }, { name: 'Смертоносный', mod: 0 }],
+        6: [{ name: 'Честный', mod: -2 }, { name: 'Недалёкий', mod: 0 }],
+        7: [{ name: 'Любит приключения', mod: 0 }, { name: 'Изобретательный', mod: 0 }],
+        8: [{ name: 'Обжора', mod: 1 }, { name: 'Скупой', mod: 2 }],
+        9: [{ name: 'Остроумный', mod: 0 }, { name: 'Коварный', mod: 1 }],
+        10: [{ name: 'Болтливый', mod: 0 }],
+        11: [{ name: 'Вероломный', mod: 3 }, { name: 'Злобный', mod: 3 }],
+        12: [{ name: 'Высокомерный', mod: 2 }, { name: 'Напыщенный', mod: 0 }]
+    };
+
+    var DRAGON_BREATH = [
+        { min: 1, max: 5, death: '2' },
+        { min: 6, max: 12, death: '2–3' },
+        { min: 13, max: 22, death: '2–4' },
+        { min: 23, max: 34, death: '2–5' },
+        { min: 35, max: 49, death: '2–6' },
+        { min: 50, max: 65, death: '2–7' },
+        { min: 66, max: 77, death: '2–8' },
+        { min: 78, max: 87, death: '2–9' },
+        { min: 88, max: 94, death: '2–10' },
+        { min: 95, max: 99, death: '2–11' },
+        { min: 100, max: Infinity, death: 'автоматически' }
+    ];
+
+    var DRAGON_LAIRS = [
+        { min: 2, max: 8, id: 'cave', name: 'Пещера' },
+        { min: 9, max: 9, id: 'nest', name: 'Открытое горное гнездо' },
+        { min: 10, max: 10, id: 'volcano', name: 'Потухший вулкан' },
+        { min: 11, max: 12, id: 'ruins', name: 'Руины храма или дворца' }
+    ];
+
+    function dragonAgeByRoll(sum) {
+        return DRAGON_AGES.filter(function (a) { return sum >= a.min && sum <= a.max; })[0];
+    }
+
+    function dragonAgeByStep(step) {
+        if (step <= 9) return DRAGON_AGES[0];
+        if (step <= 24) return DRAGON_AGES[1];
+        return DRAGON_AGES[2];
+    }
+
+    function dragonSizeByRoll(sum) {
+        return DRAGON_SIZES.filter(function (s) { return sum >= s.min && sum <= s.max; })[0];
+    }
+
+    function dragonSizeById(id) {
+        return DRAGON_SIZES.filter(function (s) { return s.id === id; })[0];
+    }
+
+    function dragonIntByRoll(sum) {
+        return DRAGON_INT.filter(function (r) { return sum >= r.min && sum <= r.max; })[0].value;
+    }
+
+    function dragonRowByRoll(rows, sum) {
+        return rows.filter(function (r) { return sum >= r.min && sum <= r.max; })[0];
+    }
+
+    function dragonTraitChoices(knownTraits) {
+        var all = [];
+        Object.keys(DRAGON_TRAITS).forEach(function (sum) {
+            DRAGON_TRAITS[sum].forEach(function (t) { all.push(t); });
+        });
+        return all;
+    }
+
+    function resolveDragonTraits(opts, rng) {
+        if (opts.traits) {
+            if (!Array.isArray(opts.traits) || opts.traits.length !== 3) throw new Error('Нужно ровно три различные черты');
+            var known = opts.traits.map(function (name) {
+                var found = dragonTraitChoices().filter(function (t) { return t.name === name; })[0];
+                if (!found) throw new Error('Неизвестная черта: ' + name);
+                return found;
+            });
+            var names = known.map(function (t) { return t.name; });
+            if (new Set(names).size !== 3) throw new Error('Черты должны быть различными');
+            return known.map(function (t) { return { name: t.name, mod: t.mod }; });
+        }
+        var out = [];
+        var used = [];
+        var guard = 0;
+        while (out.length < 3 && guard++ < 200) {
+            var sum = rng.d2d6('2к6 черты нрава');
+            var options = DRAGON_TRAITS[sum];
+            var chosen;
+            if (options.length === 1) chosen = options[0];
+            else {
+                var choice = opts.traitChoices && opts.traitChoices[out.length];
+                if (choice !== 1 && choice !== 2) choice = rng.d6('к6 выбора парной черты') <= 3 ? 1 : 2;
+                chosen = options[choice - 1];
+            }
+            if (used.indexOf(chosen.name) >= 0) continue;
+            used.push(chosen.name);
+            out.push({ name: chosen.name, mod: chosen.mod });
+        }
+        if (out.length !== 3) throw new Error('Не удалось получить три различные черты');
+        return out;
+    }
+
+    function resolveEgoOrGreed(value, table, rng, purpose) {
+        if (value && typeof value === 'object') {
+            if (isWholeNumber(value.mod)) return { sum: value.sum || null, mod: value.mod, text: value.text || null };
+            if (isWholeNumber(value.sum)) value = value.sum;
+        }
+        var sum;
+        if (isWholeNumber(value)) sum = value;
+        else sum = rng.d2d6(purpose);
+        var row = dragonRowByRoll(table, sum);
+        if (!row) throw new Error('Нет строки для суммы ' + sum);
+        return { sum: sum, mod: row.mod, text: row.text };
+    }
+
+    function dragonAffiliation(ego, greed, traits) {
+        var sum = ego.mod + greed.mod + traits.reduce(function (s, t) { return s + t.mod; }, 0);
+        return {
+            sum: sum,
+            id: sum <= -1 ? 'light' : (sum <= 1 ? 'neutral' : 'dark'),
+            name: sum <= -1 ? 'Свет' : (sum <= 1 ? 'Нейтралитет' : 'Тьма')
+        };
+    }
+
+    function dragonBreath(step, actualSize) {
+        var range = Math.round((27 + 3 * step) / 5) * 5;
+        var strength = Math.floor(actualSize / 10);
+        var row = DRAGON_BREATH.filter(function (r) { return strength >= r.min && strength <= r.max; })[0];
+        return {
+            coneAngle: 45,
+            rangeMeters: range,
+            strength: strength,
+            instantDeath: row ? row.death : 'автоматически',
+            save: [
+                { min: -Infinity, max: 5, result: 'гибель' },
+                { min: 6, max: 8, result: 'два ранения' },
+                { min: 9, max: Infinity, result: 'без вреда' }
+            ],
+            cooldownRounds: 3,
+            notes: [
+                'Дальность: 27 м + 3 м за возрастную ступень, округление до ближайших 5 м',
+                'После выдоха дыхание недоступно три следующих раунда',
+                'Устойчивые к огню пропускают проверку мгновенной гибели и сразу делают спасбросок'
+            ],
+            source: 'Дракон (Вирм). Дыхание'
+        };
+    }
+
+    function dragonSpeed(ageId, sizeId, wings) {
+        var pair = DRAGON_SPEEDS[ageId][sizeId];
+        var out = {
+            ground: { walk: pair[0], run: pair[0] * 2 },
+            fly: wings ? { walk: pair[1], run: pair[1] * 2 } : null,
+            note: wings ? 'Наземная скорость и полёт; ускорение удваивает дистанцию' : 'Бескрылый вирм пользуется только наземной скоростью'
+        };
+        return out;
+    }
+
+    function dragonMagicDefense(ageId) {
+        return ageId === 'young' ? 1 : (ageId === 'adult' ? 2 : 3);
+    }
+
+    function dragonMagic(ageStep, int, affiliation, hasMagicInterest) {
+        var group = affiliation === 'light' ? 'light' : (affiliation === 'dark' ? 'dark' : 'special');
+        var spells = int >= 10 ? FORMULAS.filter(function (f) { return f.group === group; }).map(function (f) {
+            return { id: f.id, name: f.name, modes: f.modes.map(function (m) { return { cost: m.cost, prep: m.prep, save: m.save }; }) };
+        }) : [];
+        var reserve = 15 * ageStep;
+        var rate = hasMagicInterest ? 0.20 : 0.05;
+        return {
+            magicGift: true,
+            magicAccess: int >= 10,
+            group: group,
+            spells: spells,
+            spellCount: spells.length,
+            reserve: reserve,
+            reserveRecoveryDays: hasMagicInterest ? 14 : 30,
+            tension: 0,
+            pn: Math.ceil(reserve * rate),
+            dailyRate: hasMagicInterest ? '20%' : '5%',
+            note: int >= 10 ? 'Врождённая магия использует базовую стоимость режимов; Общие Чары не добавляются' : 'Магический дар есть, но Ум ниже 10 не позволяет применять Чары',
+            source: 'Дракон (Вирм). Врождённая магия'
+        };
+    }
+
+    function createDragon(opts, rng) {
+        opts = opts || {};
+        var issues = [];
+        var ageStep = opts.ageStep;
+        var ageCategory = opts.ageCategory ? DRAGON_AGES.filter(function (a) { return a.id === opts.ageCategory; })[0] : null;
+        if (ageStep === undefined) {
+            var ageRoll = opts.ageCategory ? null : rng.d2d6('2к6 возраста вирма');
+            var category = ageCategory || (ageRoll ? dragonAgeByRoll(ageRoll) : null);
+            if (!category) throw new Error('Неизвестная возрастная категория: ' + opts.ageCategory);
+            return {
+                type: 'dragon',
+                status: 'needs-age-step',
+                ageCategory: category.id,
+                ageName: category.name,
+                ageStepRange: [category.stepMin, category.stepMax],
+                attacks: category.attacks,
+                needsAgeStep: true,
+                note: 'Возрастную ступень выбирает Рефери в выпавшем диапазоне; случайно не разыгрывается',
+                rolls: rng.log(),
+                source: 'Дракон (Вирм). Возраст и величина'
+            };
+        }
+        if (!isWholeNumber(ageStep) || ageStep < 1) throw new Error('Возрастная ступень должна быть целым положительным числом');
+        ageCategory = ageCategory || dragonAgeByStep(ageStep);
+        if (ageStep <= 34 && (ageStep < ageCategory.stepMin || ageStep > ageCategory.stepMax)) {
+            throw new Error('Возрастная ступень не соответствует категории');
+        }
+        if (ageStep > 34) {
+            ageCategory = DRAGON_AGES[2];
+            issues.push({ code: 'above-34', message: 'Ступень выше 34: книга не даёт отдельной строки ранений и движения; используется древняя строка, требуется авторское уточнение' });
+        }
+
+        var size;
+        var greatFrom = null;
+        if (opts.sizeCategory) {
+            size = dragonSizeById(opts.sizeCategory);
+            if (!size) throw new Error('Неизвестная категория величины: ' + opts.sizeCategory);
+        } else if (opts.encounterResult === 'dragon-great') {
+            size = dragonSizeById('great');
+            greatFrom = 'table-result';
+            issues.push({ code: 'great-ambiguous', message: 'Результат «великий вирм» задаёт категорию «Великий» без броска величины; трактовка ожидает авторского подтверждения' });
+        } else {
+            var sizeSum = rng.d2d6('2к6 величины вирма');
+            size = dragonSizeByRoll(sizeSum);
+        }
+
+        var female = opts.sex ? opts.sex === 'female' : rng.d6('к6 пола вирма') <= 2;
+        var indicator = size.indicator * (female ? 1.2 : 1);
+        var actualSize = indicator * ageStep;
+        var int = opts.int !== undefined ? opts.int : dragonIntByRoll(rng.d2d6('2к6 Ума вирма'));
+        if (!isWholeNumber(int) || int < 1) throw new Error('Ум должен быть целым положительным');
+
+        var appearance;
+        if (opts.appearance) {
+            appearance = {
+                headRoll: opts.appearance.headRoll || null,
+                scalesRoll: opts.appearance.scalesRoll || null,
+                head: opts.appearance.head,
+                scales: opts.appearance.scales,
+                featuresRoll: opts.appearance.featuresRoll || null,
+                features: (opts.appearance.features || []).slice(),
+                wings: opts.appearance.wings !== undefined ? Boolean(opts.appearance.wings) : (opts.appearance.features || []).indexOf('Крылья') >= 0
+            };
+        } else {
+            var headRoll = rng.uniform1to10('1–10 головы вирма');
+            var scalesRoll = rng.uniform1to10('1–10 чешуи вирма');
+            var featuresRoll = rng.d2d6('2к6 признаков вирма');
+            appearance = {
+                headRoll: headRoll,
+                scalesRoll: scalesRoll,
+                head: DRAGON_HEADS[headRoll - 1],
+                scales: DRAGON_SCALES[scalesRoll - 1],
+                featuresRoll: featuresRoll,
+                features: DRAGON_FEATURE_SETS[featuresRoll].slice(),
+                wings: DRAGON_FEATURE_SETS[featuresRoll].indexOf('Крылья') >= 0
+            };
+        }
+
+        var ego = resolveEgoOrGreed(opts.egoism, DRAGON_EGO, rng, '2к6 эгоизма вирма');
+        var greed = resolveEgoOrGreed(opts.greed, DRAGON_GREED, rng, '2к6 алчности вирма');
+        var traits = resolveDragonTraits(opts, rng);
+        var affiliation = dragonAffiliation(ego, greed, traits);
+        var interests = opts.interests ? opts.interests.slice() : rollInterests(rng);
+        var hasMagicInterest = opts.hasMagicInterest !== undefined ? Boolean(opts.hasMagicInterest) : interests.indexOf('magic') >= 0;
+        var magic = dragonMagic(ageStep, int, affiliation.id, hasMagicInterest);
+        var breath = dragonBreath(ageStep, actualSize);
+        var wounds = DRAGON_WOUNDS[ageCategory.id][size.id];
+        var speed = dragonSpeed(ageCategory.id, size.id, appearance.wings);
+        var scaleArmor = appearance.scales.indexOf('пластины') >= 0 || appearance.scales.indexOf('щитк') >= 0 ? 5 : 4;
+
+        return {
+            type: 'dragon',
+            status: 'resolved',
+            ageCategory: ageCategory.id,
+            ageName: ageCategory.name,
+            ageStep: ageStep,
+            ageYears: ageStep * 30,
+            ageStepRange: [ageCategory.stepMin, ageCategory.stepMax],
+            sizeCategory: size.id,
+            sizeName: size.name,
+            sizeIndicator: indicator,
+            actualSize: actualSize,
+            female: female,
+            sex: female ? 'female' : 'male',
+            attacks: ageCategory.attacks,
+            wounds: wounds,
+            speed: speed,
+            int: int,
+            appearance: appearance,
+            scaleArmor: scaleArmor,
+            ancientOnlyMagic: ageCategory.id === 'ancient',
+            egoism: ego,
+            greed: greed,
+            traits: traits,
+            affiliation: affiliation.id,
+            affiliationName: affiliation.name,
+            affiliationSum: affiliation.sum,
+            interests: interests,
+            breath: breath,
+            magic: magic,
+            magicSaveBonus: dragonMagicDefense(ageCategory.id),
+            greatFrom: greatFrom,
+            beyondTable: ageStep > 34,
+            issues: issues,
+            rolls: rng.log(),
+            source: 'Приложение I. Дракон (Вирм)'
+        };
+    }
+
+    function createDragonForEncounter(id, opts, rng) {
+        var o = Object.assign({}, opts || {});
+        if (id === 'dragon-great') o.encounterResult = 'dragon-great';
+        return createDragon(o, rng);
+    }
+
+    function rollDragonLair(opts, rng) {
+        opts = opts || {};
+        var sum = rng.d2d6('2к6 логова вирма');
+        var row = DRAGON_LAIRS.filter(function (l) { return sum >= l.min && sum <= l.max; })[0];
+        return {
+            type: 'lair',
+            roll: sum,
+            kind: row.id,
+            name: row.name,
+            entrance: 'Не менее 15 м шириной и 6 м высотой; размеры увеличивают при необходимости',
+            mainHall: 'Зал, достаточно просторный для самого вирма',
+            hoardInMainHall: 'Не менее 4/5 клада',
+            restOfHoard: 'Там, куда вирм способен добраться за две минуты',
+            wingedExit: Boolean(opts.winged),
+            source: 'Дракон (Вирм). Логово'
+        };
+    }
+
+    function dragonLairState(opts, rng) {
+        opts = opts || {};
+        if (opts.knownState) {
+            var known = opts.knownState;
+            if (['absent', 'asleep', 'awake'].indexOf(known) < 0) throw new Error('Неизвестное состояние хозяина: ' + known);
+            return {
+                state: known,
+                source: 'known',
+                returnsInMinutes: known === 'absent' ? (opts.returnsInMinutes || null) : null,
+                note: 'Состояние известно; бросок не выполняется'
+            };
+        }
+        var sum = rng.d2d6('2к6 состояния хозяина логова');
+        if (sum <= 3) {
+            var minutes = rng.d6('к6 минут до возвращения');
+            return { state: 'absent', roll: sum, returnsInMinutes: minutes, note: 'Отсутствует; вернётся через к6 минут', source: 'Дракон (Вирм). Логово' };
+        }
+        if (sum <= 8) return { state: 'asleep', roll: sum, returnsInMinutes: null, source: 'Дракон (Вирм). Логово' };
+        return { state: 'awake', roll: sum, returnsInMinutes: null, source: 'Дракон (Вирм). Логово' };
+    }
+
+    function dragonPairingDuration(rng) {
+        var first;
+        do { first = rng.d6('к6 продолжительности пары'); } while (first === 6);
+        var add = rng.uniform1to10('1–10 добавки к продолжительности пары');
+        return (first - 1) * 10 + add;
+    }
+
+    function dragonPairing(opts, rng) {
+        opts = opts || {};
+        if (!opts.hasLoveInterest) {
+            return { status: 'not-interested', note: 'Только вирмы с интересом «Любовь» размножаются', rolls: [] };
+        }
+        var check = rng.d2d6('2к6 ежегодной проверки пары');
+        if (check > 3) {
+            return { status: 'no-pair', check: check, note: 'В этом году второй вирм не появляется', source: 'Дракон (Вирм). Потомство' };
+        }
+        var duration = dragonPairingDuration(rng);
+        var femaleFertile = Boolean(opts.female && opts.ageStep >= 10 && opts.ageStep <= 29);
+        return {
+            status: 'pair',
+            check: check,
+            durationDays: duration,
+            femaleFertile: femaleFertile,
+            note: 'В логове появляется второй дракон; продолжительность совместного пребывания 1–50 дней',
+            source: 'Дракон (Вирм). Потомство'
+        };
+    }
+
+    function dragonEggs(opts, rng) {
+        opts = opts || {};
+        if (!opts.female || opts.ageStep < 10 || opts.ageStep > 29) {
+            return { status: 'not-fertile', note: 'Самка спаривается и приносит потомство со ступеней 10–29 включительно', eggs: [] };
+        }
+        var count = rng.d6('к6 яиц');
+        var eggs = [];
+        for (var i = 0; i < count; i++) {
+            var fertRoll = rng.d6('к6 оплодотворения яйца');
+            var fertilized = fertRoll <= 3;
+            eggs.push({
+                number: i + 1,
+                fertilized: fertilized,
+                incubationYears: fertilized ? 30 : null,
+                crumbleYears: fertilized ? null : rng.d3('к3 лет до рассыпания')
+            });
+        }
+        return {
+            status: 'eggs',
+            count: count,
+            eggs: eggs,
+            incubationYears: 30,
+            note: 'Через шесть месяцев после спаривания; оплодотворённые созревают 30 лет, неоплодотворённые рассыпаются через к3 года',
+            source: 'Дракон (Вирм). Потомство'
+        };
+    }
+
+    function dragonHoardFor(dragon, opts, rng) {
+        if (!dragon || !dragon.ageStep) throw new Error('Для клада нужна возрастная ступень вирма');
+        return generateHoard({
+            profile: 'dragon',
+            ageStep: dragon.ageStep,
+            interests: dragon.interests || [],
+            maximum: Boolean(opts && opts.maximum),
+            state: opts && opts.state
+        }, rng);
+    }
+
+    // <<< II.3B DRAGONS <<<
+
     // ---------- exports ----------
 
     return {
@@ -5381,6 +5885,26 @@ var PSIU316 = (function () {
             rakshasa: rakshasaHoard,
             interests: rollInterests,
             interestInfo: INTEREST_INFO
+        },
+        dragons: {
+            ages: DRAGON_AGES,
+            sizes: DRAGON_SIZES,
+            wounds: DRAGON_WOUNDS,
+            speeds: DRAGON_SPEEDS,
+            heads: DRAGON_HEADS,
+            scales: DRAGON_SCALES,
+            features: DRAGON_FEATURE_SETS,
+            breathTable: DRAGON_BREATH,
+            lairs: DRAGON_LAIRS,
+            create: createDragon,
+            createForEncounter: createDragonForEncounter,
+            ageByStep: dragonAgeByStep,
+            lair: rollDragonLair,
+            lairState: dragonLairState,
+            pairing: dragonPairing,
+            pairingDuration: dragonPairingDuration,
+            eggs: dragonEggs,
+            hoard: dragonHoardFor
         },
         resolveCell: resolveCell,
         rollEncounter: rollEncounter,
