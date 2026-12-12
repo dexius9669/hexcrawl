@@ -3149,6 +3149,1024 @@ var PSIU316 = (function () {
         return result;
     }
 
+    // >>> II.2 HUMAN PROCEDURES >>>
+    // ---------- 85 human formulas (Appendix II) ----------
+    // id, exact name, group, modes [cost, preparation rounds, save].
+    var FORMULA_DATA = [
+        ["common-create-fruit", "Создание плодов", "common", [[1,1,"6+"]]],
+        ["common-create-water", "Создание воды", "common", [[1,1,"6+"]]],
+        ["common-gambling", "Азартная игра", "common", [[1,1,"6+"]]],
+        ["common-open-door", "Открытие двери", "common", [[1,1,"6+"]]],
+        ["common-mage-sight", "Зрение Мага", "common", [[1,1,"6+"]]],
+        ["common-create-music", "Создание музыки", "common", [[2,1,"6+"]]],
+        ["common-vigor", "Бодрость", "common", [[2,1,"6+"],[4,2,"7+"],[6,5,"8+"]]],
+        ["common-find-silver", "Поиск серебра", "common", [[2,1,"6+"]]],
+        ["common-levitation", "Левитация", "common", [[2,1,"6+"]]],
+        ["common-farming", "Земледелие", "common", [[3,1,"7+"]]],
+        ["common-charm-snake", "Очарование змеи", "common", [[3,1,"7+"]]],
+        ["common-dispel", "Снятие чар", "common", [[3,1,"7+"]]],
+        ["common-darkvision", "Зрение в темноте", "common", [[3,1,"7+"]]],
+        ["common-find-gems", "Поиск Самоцветов", "common", [[3,1,"7+"]]],
+        ["common-unlock", "Отпирание темницы и замка", "common", [[3,1,"7+"]]],
+        ["common-telepathy", "Телепатия / мысленные удары", "common", [[3,1,"7+"],[9,10,"9+"]]],
+        ["common-hide-treasure", "Сокрытие сокровища", "common", [[4,2,"7+"]]],
+        ["common-flight", "Полёт", "common", [[4,2,"7+"]]],
+        ["common-suggestion", "Внушение", "common", [[4,2,"7+"]]],
+        ["common-charm-person", "Очарование человека", "common", [[5,2,"7+"]]],
+        ["common-bewitch", "Заворожение", "common", [[5,2,"7+"]]],
+        ["common-deceptive-form", "Обманчивый облик", "common", [[5,2,"7+"]]],
+        ["common-wish", "Желание", "common", [[6,5,"8+"]]],
+        ["common-poison", "Яд", "common", [[6,5,"8+"]]],
+        ["common-blizzard", "Метель", "common", [[7,5,"8+"]]],
+        ["common-mind-control", "Подчинение разума", "common", [[8,10,"8+"]]],
+        ["common-pursuit", "Преследование", "common", [[8,10,"8+"]]],
+        ["common-longevity", "Долголетие", "common", [[10,10,"9+"]]],
+        ["special-carefree", "Беззаботность", "special", [[2,1,"6+"]]],
+        ["special-charisma", "Харизма", "special", [[2,1,"6+"]]],
+        ["special-dwarf-ward", "Защита дварфов", "special", [[2,1,"6+"]]],
+        ["special-eloquence", "Красноречие", "special", [[2,1,"6+"]]],
+        ["special-inspiration", "Вдохновение", "special", [[3,1,"7+"]]],
+        ["special-harvest-curse", "Проклятие урожая", "special", [[4,2,"7+"]]],
+        ["special-strength", "Сила", "special", [[4,2,"7+"]]],
+        ["special-horse-control", "Управление лошадьми", "special", [[5,2,"7+"]]],
+        ["special-rain", "Дождь", "special", [[5,2,"7+"]]],
+        ["special-theft", "Кража", "special", [[5,2,"7+"]]],
+        ["special-dispel-magic", "Рассеивание магии", "special", [[6,5,"8+"]]],
+        ["special-ecstasy", "Экстаз", "special", [[6,5,"8+"]]],
+        ["special-wind", "Ветер", "special", [[6,5,"8+"]]],
+        ["special-luck", "Удача", "special", [[7,5,"8+"]]],
+        ["special-charm-all", "Очарование всех", "special", [[8,10,"8+"]]],
+        ["special-fear", "Страх", "special", [[8,10,"8+"]]],
+        ["special-shapeshift", "Смена облика", "special", [[8,10,"8+"]]],
+        ["special-future-knowledge", "Знание будущего", "special", [[8,10,"8+"]]],
+        ["special-empathy", "Эмпатия", "special", [[9,10,"9+"]]],
+        ["special-trance", "Транс", "special", [[9,10,"9+"]]],
+        ["special-vitality", "Жизненная сила", "special", [[10,10,"9+"]]],
+        ["special-teleport", "Телепортация", "special", [[10,10,"9+"]]],
+        ["special-whirlwind", "Вихрь", "special", [[10,10,"9+"]]],
+        ["light-radiance", "Свет", "light", [[2,1,"6+"]]],
+        ["light-ward-dark", "Защита от Тьмы", "light", [[2,1,"6+"]]],
+        ["light-healing", "Исцеление", "light", [[3,1,"7+"]]],
+        ["light-obedience", "Повиновение", "light", [[4,2,"7+"]]],
+        ["light-warrior-ward", "Защита воинов", "light", [[4,2,"7+"]]],
+        ["light-truth", "Правда", "light", [[5,2,"7+"]]],
+        ["light-invisibility", "Невидимость", "light", [[6,5,"8+"]]],
+        ["light-loyalty", "Верность", "light", [[6,5,"8+"]]],
+        ["light-fire", "Огонь", "light", [[7,5,"8+"]]],
+        ["light-dragon-ward", "Защита от драконов", "light", [[7,5,"8+"]]],
+        ["light-lightning", "Молния", "light", [[7,5,"8+"]]],
+        ["light-confusion", "Смятение", "light", [[8,10,"8+"]]],
+        ["light-might", "Мощь", "light", [[8,10,"8+"]]],
+        ["light-cure-stupidity", "Исцеление глупости", "light", [[9,10,"9+"]]],
+        ["light-destruction", "Уничтожение", "light", [[10,10,"9+"]]],
+        ["light-searing-light", "Жгучий свет", "light", [[10,10,"9+"]]],
+        ["light-iron-mist", "Железный туман", "light", [[10,10,"9+"]]],
+        ["dark-audacity", "Дерзость", "dark", [[3,1,"7+"]]],
+        ["dark-cunning", "Коварство", "dark", [[3,1,"7+"]]],
+        ["dark-hatred", "Ненависть", "dark", [[3,1,"7+"]]],
+        ["dark-malice", "Злоба", "dark", [[3,1,"7+"]]],
+        ["dark-gloom", "Тьма", "dark", [[4,2,"7+"]]],
+        ["dark-bleeding-wounds", "Кровоточащие раны", "dark", [[6,5,"8+"]]],
+        ["dark-frenzy", "Безумная ярость", "dark", [[6,5,"8+"]]],
+        ["dark-agony", "Агония", "dark", [[7,5,"8+"]]],
+        ["dark-fire", "Огонь Тьмы", "dark", [[8,10,"8+"]]],
+        ["dark-plague", "Мор", "dark", [[8,10,"8+"]]],
+        ["dark-dread", "Ужас", "dark", [[8,10,"8+"]]],
+        ["dark-wrath", "Гнев и месть", "dark", [[9,10,"9+"]]],
+        ["dark-corruption", "Порча", "dark", [[9,10,"9+"]]],
+        ["dark-destruction", "Разрушение", "dark", [[9,10,"9+"]]],
+        ["dark-madness", "Безумие", "dark", [[10,10,"9+"]]],
+        ["dark-knowledge", "Знание", "dark", [[10,10,"9+"]]],
+        ["dark-necromancy", "Некромантия", "dark", [[10,10,"9+"]]]
+    ];
+
+    var FORMULA_GROUP_NAMES = { common: 'Общие', special: 'Особые', light: 'Света', dark: 'Тьмы' };
+    var FORMULAS = FORMULA_DATA.map(function (row) {
+        return {
+            id: row[0],
+            name: row[1],
+            group: row[2],
+            source: 'Приложение II. Чары ' + FORMULA_GROUP_NAMES[row[2]],
+            modes: row[3].map(function (m) { return { cost: m[0], prep: m[1], save: m[2] }; })
+        };
+    });
+    var FORMULA_BY_ID = {};
+    FORMULAS.forEach(function (f) {
+        if (FORMULA_BY_ID[f.id]) throw new Error('Повторная формула: ' + f.id);
+        FORMULA_BY_ID[f.id] = f;
+    });
+
+    function spellMultiplier(group, path, tradition) {
+        if (group === 'common') return 1;
+        if (path !== 'light' && path !== 'independent' && path !== 'dark') return null;
+        if (group === 'special') return path === 'independent' ? 1 : 2;
+        if (group === 'light') {
+            if (path === 'light') return 1;
+            if (path === 'independent' && tradition === 'light') return 2;
+            return null;
+        }
+        if (group === 'dark') {
+            if (path === 'dark') return 1;
+            if (path === 'independent' && tradition === 'dark') return 2;
+            return null;
+        }
+        return null;
+    }
+
+    function formulaModes(entry, path, tradition, pn) {
+        var mult = spellMultiplier(entry.group, path, tradition);
+        return entry.modes.map(function (m) {
+            var effective = mult === null ? null : m.cost * mult;
+            var available = mult !== null && (pn === undefined || effective <= pn);
+            return {
+                cost: m.cost,
+                prep: m.prep,
+                save: m.save,
+                multiplier: mult,
+                effectiveCost: effective,
+                available: available
+            };
+        });
+    }
+
+    function formulaCanLearn(entry, path, tradition, pn) {
+        return formulaModes(entry, path, tradition, pn).some(function (m) { return m.available; });
+    }
+
+    function formulasFilter(opts) {
+        opts = opts || {};
+        return FORMULAS.filter(function (entry) {
+            if (opts.group && entry.group !== opts.group) return false;
+            return formulaCanLearn(entry, opts.path || 'undefined', opts.tradition || null, opts.pn);
+        });
+    }
+
+    function initialCommonCandidates() {
+        return FORMULAS.filter(function (entry) {
+            return entry.group === 'common' && entry.modes.some(function (m) { return m.cost <= 3; });
+        });
+    }
+
+    function validateInitialCommon(ids, pn, path, tradition) {
+        var issues = [];
+        ids = ids || [];
+        if (ids.length !== 3) issues.push({ code: 'count', message: 'Нужно ровно три начальные Общие формулы' });
+        var seen = {};
+        ids.forEach(function (id) {
+            if (seen[id]) issues.push({ code: 'duplicate', id: id, message: 'Формула выбрана дважды' });
+            seen[id] = true;
+            var entry = FORMULA_BY_ID[id];
+            if (!entry) {
+                issues.push({ code: 'unknown', id: id, message: 'Неизвестная формула' });
+                return;
+            }
+            if (entry.group !== 'common') {
+                issues.push({ code: 'not-common', id: id, message: 'Начальная формула должна быть Общей' });
+                return;
+            }
+            if (!entry.modes.some(function (m) { return m.cost <= 3; })) {
+                issues.push({ code: 'cost-over-3', id: id, message: 'Нет доступного режима стоимостью не выше 3' });
+            }
+            if (!formulaCanLearn(entry, path || 'undefined', tradition || null, pn)) {
+                issues.push({ code: 'pn', id: id, message: 'Ни один режим не укладывается в Предел Напряжения' });
+            }
+        });
+        return { valid: issues.length === 0, issues: issues };
+    }
+
+    // ---------- human procedures (II.2) ----------
+
+    var HUMAN_TABLES = {
+        composition: {
+            open: { name: 'Открытая', cavalry: [[7, 12]], infantry: [[2, 5]], mixed: [[6, 6]], share: [5, 20] },
+            city: { name: 'Город', cavalry: [[12, 12]], infantry: [[2, 3]], mixed: [[4, 11]], share: [45, 95] },
+            mountains: { name: 'Горы', cavalry: [[11, 12]], infantry: [[2, 3]], mixed: [[4, 10]], share: [45, 75] },
+            forest: { name: 'Лес', cavalry: [[10, 12]], infantry: [[2, 3]], mixed: [[4, 9]], share: [10, 90] },
+            swamp: { name: 'Болото', cavalry: [[12, 12]], infantry: [[2, 2]], mixed: [[3, 11]], share: [65, 95] },
+            desert: { name: 'Пустыня', cavalry: [[4, 12]], infantry: [[2, 2]], mixed: [[3, 3]], share: [5, 10] },
+            other: { name: 'Прочая', cavalry: [[10, 12]], infantry: [[2, 4]], mixed: [[5, 9]], share: [10, 60] }
+        },
+        weapons: {
+            cavalry: [[2, 4, 'bow'], [5, 5, 'sword'], [6, 6, 'sword'], [7, 8, 'sword'], [9, 10, 'spear'], [11, 12, 'spear']],
+            cavalryPlain: [[2, 4, 'spear'], [5, 5, 'sword'], [6, 6, 'sword'], [7, 8, 'bow'], [9, 10, 'bow'], [11, 12, 'bow']],
+            infantry: [[2, 4, 'missile'], [5, 5, 'missile'], [6, 6, 'sword'], [7, 8, 'sword'], [9, 10, 'spear'], [11, 12, 'longSpear']]
+        },
+        missile: [[1, 2, 'shortBow'], [3, 5, 'crossbow'], [6, 6, 'longBow']],
+        armor: {
+            horseArchers: [[2, 12, 'light']],
+            cavalrySwords: [[2, 7, 'light'], [8, 9, 'medium'], [10, 12, 'superheavy']],
+            cavalrySpears: [[2, 2, 'light'], [3, 5, 'medium'], [6, 12, 'superheavy']],
+            footShooters: [[2, 12, 'light']],
+            footSwords: [[2, 6, 'light'], [7, 9, 'medium'], [10, 12, 'superheavy']],
+            footSpears: [[2, 6, 'light'], [7, 10, 'medium'], [11, 12, 'superheavy']],
+            footLongSpears: [[2, 5, 'light'], [6, 9, 'medium'], [10, 12, 'superheavy']]
+        },
+        shields: {
+            light: { infantry: 8, cavalry: 10 },
+            medium: { infantry: 7, cavalry: 8 },
+            superheavy: { infantry: 'always', cavalry: 6 }
+        },
+        civilians: [[2, 5, 'merchants'], [6, 7, 'caravan'], [8, 12, 'peasants']],
+        humanStatus: [
+            { id: 'poor', name: 'Бедное', range: [2, 5], monthlySilver: 6, magicThreshold: 12 },
+            { id: 'common', name: 'Простонародное', range: [6, 8], monthlySilver: 18, magicThreshold: 12 },
+            { id: 'wellOff', name: 'Состоятельное', range: [9, 11], monthlySilver: 60, magicThreshold: 11 },
+            { id: 'noble', name: 'Знатное', range: [12, 12], monthlySilver: 300, magicThreshold: 10 }
+        ]
+    };
+
+    var WEAPON_NAMES = {
+        bow: 'Лук', sword: 'Меч', spear: 'Копьё', missile: 'Метательное оружие',
+        shortBow: 'Короткий лук', crossbow: 'Арбалет', longBow: 'Длинный лук', longSpear: 'Длинное копьё'
+    };
+    var ARMOR_NAMES = { light: 'Лёгкий', medium: 'Средний', superheavy: 'Сверхтяжёлый' };
+
+    function isWholeNumber(n) {
+        return typeof n === 'number' && isFinite(n) && Math.floor(n) === n;
+    }
+
+    function bandOf(bands, value) {
+        for (var i = 0; i < bands.length; i++) {
+            if (value >= bands[i][0] && value <= bands[i][1]) return bands[i][2];
+        }
+        return null;
+    }
+
+    function inRanges(ranges, value) {
+        return ranges.some(function (r) { return value >= r[0] && value <= r[1]; });
+    }
+
+    var TERRAIN_ALIASES = {
+        forest: 'forest', woodedHills: 'forest', thickets: 'forest',
+        hills: 'other', jungle: 'other', mountains: 'mountains',
+        open: 'open', desert: 'desert', coast: 'other', rivers: 'other', swamp: 'swamp'
+    };
+
+    function terrainForColumn(column) {
+        return TERRAIN_ALIASES[column] || 'other';
+    }
+
+    function rollSoldierTotal(rng) {
+        var a = rng.d6('2к6 численности отряда');
+        var b = rng.d6('2к6 численности отряда');
+        var sum = a + b;
+        var countDie = rng.d6('к6 численности отряда');
+        var mult = sum <= 5 ? 1 : (sum <= 10 ? 10 : 100);
+        return {
+            total: countDie * mult,
+            sum: sum,
+            dice: [a, b],
+            countDie: countDie,
+            multiplier: mult,
+            source: 'Солдаты. Численность',
+            label: sum + ' → к6' + (mult > 1 ? '×' + mult : '')
+        };
+    }
+
+    function rollComposition(terrain, total, rng) {
+        var row = HUMAN_TABLES.composition[terrain];
+        if (!row) throw new Error('Неизвестная местность состава: ' + terrain);
+        if (!isWholeNumber(total) || total < 1) throw new Error('Численность должна быть целым положительным числом');
+        var a = rng.d6('2к6 состава отряда');
+        var b = rng.d6('2к6 состава отряда');
+        var sum = a + b;
+        var base = {
+            type: 'military',
+            terrain: terrain,
+            rowName: row.name,
+            total: total,
+            compositionSum: sum,
+            compositionDice: [a, b],
+            source: 'Солдаты. Состав отряда',
+            leadersIncluded: true
+        };
+        if (inRanges(row.cavalry, sum)) {
+            return Object.assign(base, { status: 'resolved', kind: 'cavalry', cavalry: total, infantry: 0 });
+        }
+        if (inRanges(row.infantry, sum)) {
+            return Object.assign(base, { status: 'resolved', kind: 'infantry', cavalry: 0, infantry: total });
+        }
+        if (inRanges(row.mixed, sum)) {
+            var minInf = Math.max(1, Math.ceil(total * row.share[0] / 100));
+            var maxInf = Math.min(total - 1, Math.floor(total * row.share[1] / 100));
+            var mixed = Object.assign(base, {
+                status: 'needs-composition-choice',
+                kind: 'mixed',
+                allowedPercent: [row.share[0], row.share[1]],
+                allowedInfantry: [minInf, maxInf],
+                note: 'Выберите целое число пехоты в допустимом промежутке; доли не разыгрываются случайно.'
+            });
+            if (minInf > maxInf) {
+                mixed.status = 'referee';
+                mixed.issue = 'Нет целочисленного смешанного состава: ' + minInf + ' > ' + maxInf;
+            }
+            return mixed;
+        }
+        throw new Error('Сумма 2к6 вне таблицы состава: ' + sum);
+    }
+
+    function setComposition(group, infantryCount) {
+        if (!group || group.kind !== 'mixed' || !group.allowedInfantry) {
+            throw new Error('Состав не является смешанным');
+        }
+        if (!isWholeNumber(infantryCount) || infantryCount < group.allowedInfantry[0] || infantryCount > group.allowedInfantry[1]) {
+            return Object.assign({}, group, {
+                status: 'invalid-choice',
+                issue: 'Пехота должна быть целым числом от ' + group.allowedInfantry[0] + ' до ' + group.allowedInfantry[1]
+            });
+        }
+        var out = Object.assign({}, group, {
+            status: 'resolved',
+            kind: 'mixed',
+            cavalry: group.total - infantryCount,
+            infantry: infantryCount,
+            choice: {
+                infantry: infantryCount,
+                cavalry: group.total - infantryCount,
+                allowedInfantry: group.allowedInfantry.slice(),
+                source: 'решение Рефери'
+            }
+        });
+        if (group.weapons || group.armor || group.shields) {
+            out.equipmentStale = true;
+            out.weapons = null;
+            out.armor = null;
+            out.shields = null;
+            out.transport = null;
+            out.stage = 'composition-changed';
+            out.rolls = (group.rolls || []).filter(function (r) {
+                return r.kind === 'soldier-total' || r.kind === 'composition';
+            });
+        }
+        return out;
+    }
+
+    function weaponFor(kind, terrain, sum) {
+        var bands;
+        if (kind === 'cavalry') {
+            bands = (terrain === 'open' || terrain === 'desert') ? HUMAN_TABLES.weapons.cavalryPlain : HUMAN_TABLES.weapons.cavalry;
+        } else if (kind === 'infantry') {
+            bands = HUMAN_TABLES.weapons.infantry;
+        } else {
+            throw new Error('Неизвестный род войск: ' + kind);
+        }
+        var weapon = bandOf(bands, sum);
+        if (!weapon) throw new Error('Сумма оружия вне таблицы: ' + sum);
+        return weapon;
+    }
+
+    function restrictedTerrain(terrain, context) {
+        return terrain === 'desert' || terrain === 'swamp' || Boolean(context && context.water);
+    }
+
+    function applyWeaponRestrictions(weapon, kind, terrain, context) {
+        if (!restrictedTerrain(terrain, context)) return { weapon: weapon, changed: false, reason: null };
+        if (kind === 'cavalry' && weapon === 'spear') {
+            return { weapon: 'sword', changed: true, reason: 'В пустыне, на болоте и на воде конница вместо копий вооружается мечами' };
+        }
+        if (kind === 'infantry' && weapon === 'longSpear') {
+            return { weapon: 'spear', changed: true, reason: 'В пустыне, на болоте и на воде длинные копья заменяются обычными' };
+        }
+        if (kind === 'infantry' && weapon === 'longBow') {
+            return { weapon: 'shortBow', changed: true, reason: 'В пустыне, на болоте и на воде длинные луки заменяются короткими' };
+        }
+        return { weapon: weapon, changed: false, reason: null };
+    }
+
+    function rollWeapons(group, terrain, context, rng) {
+        if (group.status !== 'resolved') throw new Error('Сначала согласуйте состав отряда');
+        var out = { cavalry: null, infantry: null, rolls: [] };
+
+        if (group.cavalry > 0) {
+            var a = rng.d6('2к6 вооружения конницы');
+            var b = rng.d6('2к6 вооружения конницы');
+            var sum = a + b;
+            var raw = weaponFor('cavalry', terrain, sum);
+            var applied = applyWeaponRestrictions(raw, 'cavalry', terrain, context);
+            out.cavalry = {
+                count: group.cavalry,
+                weapon: applied.weapon,
+                weaponName: WEAPON_NAMES[applied.weapon],
+                rawWeapon: raw,
+                roll: { dice: [a, b], sum: sum },
+                changed: applied.changed,
+                reason: applied.reason
+            };
+            out.rolls.push({ kind: '2d6', purpose: 'вооружение конницы', faces: [a, b], sum: sum });
+        }
+
+        if (group.infantry > 0) {
+            var c = rng.d6('2к6 вооружения пехоты');
+            var d = rng.d6('2к6 вооружения пехоты');
+            var sum2 = c + d;
+            var raw2 = weaponFor('infantry', terrain, sum2);
+            var missile = null;
+            if (raw2 === 'missile') {
+                var m = rng.d6('к6 вида метательного оружия');
+                missile = { die: m, weapon: bandOf(HUMAN_TABLES.missile, m) };
+                raw2 = missile.weapon;
+            }
+            var applied2 = applyWeaponRestrictions(raw2, 'infantry', terrain, context);
+            out.infantry = {
+                count: group.infantry,
+                weapon: applied2.weapon,
+                weaponName: WEAPON_NAMES[applied2.weapon],
+                rawWeapon: raw2,
+                roll: { dice: [c, d], sum: sum2 },
+                missile: missile,
+                changed: applied2.changed,
+                reason: applied2.reason
+            };
+            out.rolls.push({ kind: '2d6', purpose: 'вооружение пехоты', faces: [c, d], sum: sum2 });
+            if (missile) out.rolls.push({ kind: 'd6', purpose: 'вид метательного оружия', face: missile.die });
+        }
+        return out;
+    }
+
+    function armorRowFor(kind, weapon) {
+        if (kind === 'cavalry') {
+            if (weapon === 'bow') return 'horseArchers';
+            if (weapon === 'sword') return 'cavalrySwords';
+            if (weapon === 'spear') return 'cavalrySpears';
+        } else if (kind === 'infantry') {
+            if (weapon === 'shortBow' || weapon === 'crossbow' || weapon === 'longBow') return 'footShooters';
+            if (weapon === 'sword') return 'footSwords';
+            if (weapon === 'spear') return 'footSpears';
+            if (weapon === 'longSpear') return 'footLongSpears';
+        }
+        throw new Error('Нет строки доспеха для ' + kind + '/' + weapon);
+    }
+
+    function armorForRow(row, sum) {
+        var armor = bandOf(HUMAN_TABLES.armor[row], sum);
+        if (!armor) throw new Error('Сумма доспеха вне таблицы: ' + row + ' ' + sum);
+        return armor;
+    }
+
+    function rollArmor(weapons, rng) {
+        var out = { cavalry: null, infantry: null, rolls: [] };
+        ['cavalry', 'infantry'].forEach(function (kind) {
+            var troop = weapons[kind];
+            if (!troop) return;
+            var row = armorRowFor(kind, troop.weapon);
+            var a = rng.d6('2к6 доспеха ' + (kind === 'cavalry' ? 'конницы' : 'пехоты'));
+            var b = rng.d6('2к6 доспеха ' + (kind === 'cavalry' ? 'конницы' : 'пехоты'));
+            var sum = a + b;
+            var armor = armorForRow(row, sum);
+            out[kind] = {
+                count: troop.count,
+                row: row,
+                armor: armor,
+                armorName: ARMOR_NAMES[armor],
+                roll: { dice: [a, b], sum: sum }
+            };
+            out.rolls.push({ kind: '2d6', purpose: 'доспех ' + kind, faces: [a, b], sum: sum });
+        });
+        return out;
+    }
+
+    function isShooter(weapon) {
+        return weapon === 'bow' || weapon === 'shortBow' || weapon === 'crossbow' || weapon === 'longBow';
+    }
+
+    function isPikeman(weapon) {
+        return weapon === 'longSpear';
+    }
+
+    function rollShields(weapons, armor, rng) {
+        var out = { cavalry: null, infantry: null, rolls: [] };
+        ['cavalry', 'infantry'].forEach(function (kind) {
+            var troop = weapons[kind];
+            var armorRow = armor[kind];
+            if (!troop || !armorRow) return;
+            if (isShooter(troop.weapon)) {
+                out[kind] = { status: 'none', reason: 'Стрелки щитов не носят' };
+                return;
+            }
+            if (isPikeman(troop.weapon)) {
+                out[kind] = { status: 'none', reason: 'Пикинёры щитов не носят' };
+                return;
+            }
+            var threshold = HUMAN_TABLES.shields[armorRow.armor][kind];
+            if (threshold === 'always') {
+                out[kind] = { status: 'always', shields: true, threshold: 'always' };
+                return;
+            }
+            var a = rng.d6('2к6 щитов ' + (kind === 'cavalry' ? 'конницы' : 'пехоты'));
+            var b = rng.d6('2к6 щитов ' + (kind === 'cavalry' ? 'конницы' : 'пехоты'));
+            var sum = a + b;
+            out[kind] = {
+                status: 'rolled',
+                shields: sum >= threshold,
+                threshold: threshold,
+                roll: { dice: [a, b], sum: sum }
+            };
+            out.rolls.push({ kind: '2d6', purpose: 'щиты ' + kind, faces: [a, b], sum: sum });
+        });
+        return out;
+    }
+
+    function rollTransport(group, terrain, context, rng) {
+        if (context && context.water) {
+            return { mode: 'boats', appliesTo: 'all', note: 'На воде отряды передвигаются на судах.', rolls: [] };
+        }
+        if (terrain === 'swamp' && group.infantry > 0) {
+            if (context && context.boatsAllowed === false) {
+                return { mode: 'foot', appliesTo: 'infantry', note: 'Лодки недоступны по условиям местности', rolls: [] };
+            }
+            var face = rng.d6('к6 лодок на болоте');
+            return {
+                mode: face <= 2 ? 'boats' : 'foot',
+                appliesTo: 'infantry',
+                note: 'На болоте пехота на 1–2 (к6) передвигается на лодках',
+                roll: face,
+                rolls: [{ kind: 'd6', purpose: 'лодки на болоте', face: face }]
+            };
+        }
+        return { mode: 'foot', appliesTo: 'infantry', note: null, rolls: [] };
+    }
+
+    function createGroup(opts, rng) {
+        opts = opts || {};
+        var terrain = opts.terrain || 'other';
+        var total = opts.total;
+        var totalRoll = null;
+        if (total === undefined) {
+            totalRoll = rollSoldierTotal(rng);
+            total = totalRoll.total;
+        }
+        if (!isWholeNumber(total) || total < 1) throw new Error('Численность должна быть целым положительным числом');
+        var group = rollComposition(terrain, total, rng);
+        group.unitKind = opts.kind || 'soldiers';
+        group.context = opts.context || {};
+        group.totalRoll = totalRoll;
+        group.rolls = [];
+        if (totalRoll) {
+            group.rolls.push({ kind: 'soldier-total', dice: totalRoll.dice, countDie: totalRoll.countDie, sum: totalRoll.sum });
+        }
+        group.rolls.push({ kind: 'composition', dice: group.compositionDice, sum: group.compositionSum });
+        group.source = 'Приложение I. Люди. ' + (group.unitKind === 'bandits' ? 'Разбойники' : group.unitKind === 'guard' ? 'Солдаты (охрана)' : 'Солдаты');
+        return group;
+    }
+
+    function equipGroup(group, rng) {
+        if (!group || group.status !== 'resolved') throw new Error('Сначала согласуйте состав отряда');
+        if (group.cavalry + group.infantry !== group.total) throw new Error('Состав не сходится с численностью');
+        var weapons = rollWeapons(group, group.terrain, group.context, rng);
+        var armor = rollArmor(weapons, rng);
+        var shields = rollShields(weapons, armor, rng);
+        var transport = rollTransport(group, group.terrain, group.context, rng);
+        var out = Object.assign({}, group, {
+            weapons: weapons,
+            armor: armor,
+            shields: shields,
+            transport: transport,
+            stage: 'equipped',
+            equipmentStale: false
+        });
+        out.rolls = (group.rolls || []).concat(weapons.rolls, armor.rolls, shields.rolls, transport.rolls);
+        return out;
+    }
+
+    function generateGroup(opts, rng) {
+        var group = createGroup(opts, rng);
+        if (group.status !== 'resolved') return group;
+        return equipGroup(group, rng);
+    }
+
+    function rollCivilians(opts, rng) {
+        opts = opts || {};
+        var kind = opts.kind;
+        var tableRoll = null;
+        if (!kind) {
+            var a = rng.d6('2к6 мирных жителей');
+            var b = rng.d6('2к6 мирных жителей');
+            var sum = a + b;
+            kind = bandOf(HUMAN_TABLES.civilians, sum);
+            tableRoll = { dice: [a, b], sum: sum };
+        }
+        if (['merchants', 'caravan', 'peasants'].indexOf(kind) < 0) throw new Error('Неизвестный вид мирных жителей: ' + kind);
+
+        var base = {
+            type: 'civilians',
+            kind: kind,
+            tableRoll: tableRoll,
+            source: 'Приложение I. Люди. Мирные жители',
+            personalProperty: { status: 'use-human-property', note: 'Личное имущество определяется отдельной процедурой «Что при человеке»' },
+            money: { status: 'not-generated', note: 'Деньги входят в стоимость имущества; отдельная сумма не выдумывается' },
+            rolls: tableRoll ? [{ kind: '2d6', purpose: 'вид мирных жителей', faces: tableRoll.dice, sum: tableRoll.sum }] : []
+        };
+
+        if (kind === 'merchants') {
+            var merchants = rng.d6('к6 купцов');
+            var guards = rng.d6('к6 охраны');
+            var trade = [];
+            for (var i = 0; i < merchants; i++) {
+                var gold = rng.d6('к6 торгового имущества купца') * 10;
+                trade.push({ merchant: i + 1, gold: gold });
+            }
+            var guardGroup = createGroup({ total: guards, terrain: opts.terrain || 'other', context: opts.context, kind: 'guard' }, rng);
+            var out = Object.assign({}, base, {
+                merchants: merchants,
+                guards: guards,
+                tradePropertyGoldPerMerchant: trade,
+                tradePropertyGoldTotal: trade.reduce(function (s, x) { return s + x.gold; }, 0),
+                guardGroup: guardGroup,
+                status: guardGroup.status === 'resolved' ? 'resolved' : guardGroup.status
+            });
+            if (guardGroup.status === 'resolved') out.guardGroup = equipGroup(guardGroup, rng);
+            out.rolls = out.rolls.concat(guardGroup.rolls || []);
+            return out;
+        }
+
+        if (kind === 'caravan') {
+            var wagons = rng.d6('к6 повозок');
+            var guards2 = rng.d6('к6×10 охраны') * 10;
+            var cargoGold = rng.d6('к6×100 груза') * 100;
+            var guardGroup2 = createGroup({ total: guards2, terrain: opts.terrain || 'other', context: opts.context, kind: 'guard' }, rng);
+            var out2 = Object.assign({}, base, {
+                wagons: wagons,
+                guards: guards2,
+                cargo: { gold: cargoGold, status: 'trade-goods' },
+                tradePropertyGoldTotal: cargoGold,
+                guardGroup: guardGroup2,
+                status: guardGroup2.status === 'resolved' ? 'resolved' : guardGroup2.status
+            });
+            if (guardGroup2.status === 'resolved') out2.guardGroup = equipGroup(guardGroup2, rng);
+            out2.rolls = out2.rolls.concat(guardGroup2.rolls || []);
+            return out2;
+        }
+
+        var peasants = rng.d6('к6×10 крестьян') * 10;
+        return Object.assign({}, base, {
+            peasants: peasants,
+            guards: 0,
+            weapons: 'Ножи, кинжалы или рабочие орудия',
+            status: 'resolved'
+        });
+    }
+
+    function resolveCivilianGuards(civ, infantryCount, rng) {
+        if (!civ || !civ.guardGroup) throw new Error('В результате нет охраны');
+        var guard = civ.guardGroup;
+        if (guard.stage === 'equipped') return civ;
+        if (guard.status === 'needs-composition-choice') {
+            guard = setComposition(guard, infantryCount);
+            if (guard.status !== 'resolved') return Object.assign({}, civ, { status: guard.status, guardGroup: guard });
+        }
+        if (guard.status !== 'resolved') return Object.assign({}, civ, { status: guard.status, guardGroup: guard });
+        var equipped = equipGroup(guard, rng);
+        return Object.assign({}, civ, { status: 'resolved', guardGroup: equipped });
+    }
+
+    function rollHumanStatus(rng) {
+        var a = rng.d6('2к6 общественного положения');
+        var b = rng.d6('2к6 общественного положения');
+        var sum = a + b;
+        var status = HUMAN_TABLES.humanStatus.filter(function (s) { return sum >= s.range[0] && sum <= s.range[1]; })[0];
+        if (!status) throw new Error('Сумма положения вне таблицы: ' + sum);
+        return {
+            status: status.id,
+            name: status.name,
+            monthlySilver: status.monthlySilver,
+            magicThreshold: status.magicThreshold,
+            sum: sum,
+            dice: [a, b],
+            source: 'Приложение III. Что при человеке'
+        };
+    }
+
+    function humanProperty(opts, rng) {
+        opts = opts || {};
+        if (opts.known) {
+            if (!isWholeNumber(opts.known.valueBronze) || opts.known.valueBronze < 0) {
+                throw new Error('Известное имущество должно быть неотрицательным целым в бронзе');
+            }
+            return {
+                status: 'known',
+                source: 'known',
+                propertyValueBronze: opts.known.valueBronze,
+                propertyIncludesMoney: true,
+                magicItems: (opts.known.magicItems || []).slice(),
+                coins: { status: 'included-in-property' },
+                rolls: [],
+                note: 'Известное имущество имеет преимущество перед случайной генерацией'
+            };
+        }
+        if (['home', 'far', 'native'].indexOf(opts.circumstance) < 0) {
+            throw new Error('Обстоятельство должно быть home, far или native');
+        }
+        var status;
+        var statusRoll = null;
+        if (opts.status) {
+            status = HUMAN_TABLES.humanStatus.filter(function (s) { return s.id === opts.status; })[0];
+            if (!status) throw new Error('Неизвестное общественное положение: ' + opts.status);
+        } else {
+            statusRoll = rollHumanStatus(rng);
+            status = HUMAN_TABLES.humanStatus.filter(function (s) { return s.id === statusRoll.status; })[0];
+        }
+
+        var monthlyBronze = status.monthlySilver * 100;
+        var dailyBronze = Math.floor(monthlyBronze / 30);
+        var propertyRoll = null;
+        var propertyValue;
+        if (opts.circumstance === 'home') {
+            var h = rng.d6('к6 имущества дома');
+            propertyRoll = { dice: [h], sum: h };
+            propertyValue = monthlyBronze * h;
+        } else if (opts.circumstance === 'far') {
+            var f1 = rng.d6('2к6 имущества в дальнем путешествии');
+            var f2 = rng.d6('2к6 имущества в дальнем путешествии');
+            propertyRoll = { dice: [f1, f2], sum: f1 + f2 };
+            propertyValue = dailyBronze * (f1 + f2);
+        } else {
+            var n = rng.d6('к6 имущества в родных местах');
+            propertyRoll = { dice: [n], sum: n };
+            propertyValue = dailyBronze * n;
+        }
+
+        var magicItem;
+        if (opts.magicPlausible === true) {
+            var m1 = rng.d6('2к6 магического предмета при человеке');
+            var m2 = rng.d6('2к6 магического предмета при человеке');
+            var check = m1 + m2;
+            magicItem = check >= status.magicThreshold
+                ? { status: 'present', check: check, threshold: status.magicThreshold, category: 'pending', generator: 'II.3', properties: null }
+                : { status: 'none', check: check, threshold: status.magicThreshold };
+        } else if (opts.magicPlausible === false) {
+            magicItem = { status: 'none', reason: 'Владение магическим предметом неправдоподобно' };
+        } else {
+            magicItem = { status: 'needs-decision', reason: 'Правдоподобие владения магическим предметом определяет Рефери' };
+        }
+
+        var result = {
+            status: 'resolved',
+            source: 'Приложение III. Что при человеке',
+            socialStatus: status.id,
+            socialStatusName: status.name,
+            monthlyIncomeSilver: status.monthlySilver,
+            dailyIncomeBronze: dailyBronze,
+            circumstance: opts.circumstance,
+            propertyValueBronze: propertyValue,
+            propertyIncludesMoney: true,
+            coins: { status: 'included-in-property', note: 'Стоимость имущества не равна отдельной сумме наличных денег' },
+            magicItem: magicItem,
+            statusRoll: statusRoll,
+            propertyRoll: propertyRoll,
+            rolls: []
+        };
+        if (statusRoll) result.rolls.push({ kind: '2d6', purpose: 'общественное положение', faces: statusRoll.dice, sum: statusRoll.sum });
+        result.rolls.push({ kind: propertyRoll.dice.length === 2 ? '2d6' : 'd6', purpose: 'имущество', faces: propertyRoll.dice, sum: propertyRoll.sum });
+        if (magicItem && magicItem.check !== undefined) {
+            result.rolls.push({ kind: '2d6', purpose: 'магический предмет', sum: magicItem.check });
+        }
+        if (opts.foundCoinsBronze !== undefined) {
+            if (!isWholeNumber(opts.foundCoinsBronze) || opts.foundCoinsBronze < 0) throw new Error('Найденные деньги должны быть неотрицательным целым');
+            result.foundCoinsBronze = opts.foundCoinsBronze;
+            if (opts.circumstance === 'home') {
+                result.remainingPropertyBronze = Math.max(0, propertyValue - opts.foundCoinsBronze);
+                result.deductedFromProperty = Math.min(propertyValue, opts.foundCoinsBronze);
+            } else {
+                result.deductionNote = 'Вычитание найденных денег относится к домашнему имуществу';
+            }
+        }
+        return result;
+    }
+
+    function magicItemCategory(typeRoll) {
+        if (typeRoll <= 2) return 'amulet';
+        if (typeRoll <= 5) return 'talisman';
+        return 'artifact';
+    }
+
+    function rollMagicItem(owner, threshold, rng, withType) {
+        var a = rng.d6('2к6 магического предмета ' + owner);
+        var b = rng.d6('2к6 магического предмета ' + owner);
+        var check = a + b;
+        if (check < threshold) {
+            return { status: 'none', owner: owner, check: check, threshold: threshold };
+        }
+        var out = { status: 'present', owner: owner, check: check, threshold: threshold, generator: 'II.3', properties: null };
+        if (withType) {
+            var typeRoll = rng.d6('к6 вида магического предмета ' + owner);
+            out.typeRoll = typeRoll;
+            out.category = magicItemCategory(typeRoll);
+        } else {
+            out.category = 'pending';
+        }
+        return out;
+    }
+
+    function rollSpellcaster(opts, rng) {
+        opts = opts || {};
+        var intRoll = rng.d6('к6 Ума Заклинателя');
+        var int;
+        var initialPN;
+        if (intRoll <= 3) { int = 10; initialPN = 3; }
+        else if (intRoll <= 5) { int = 11; initialPN = 4; }
+        else { int = 12; initialPN = 5; }
+
+        var pnA = rng.d6('2к6 Предела Напряжения');
+        var pnB = rng.d6('2к6 Предела Напряжения');
+        var pnRoll = pnA + pnB;
+        var pn = initialPN + (pnRoll - 2) * 3;
+
+        var fA = rng.d6('2к6 дополнительных формул');
+        var fB = rng.d6('2к6 дополнительных формул');
+        var formulaRoll = fA + fB;
+        var extra = (formulaRoll - 2) * 2;
+
+        var pathRoll = null;
+        var traditionRoll = null;
+        var path = 'undefined';
+        var tradition = null;
+        if (extra > 0) {
+            pathRoll = rng.d6('к6 колдовского пути');
+            if (pathRoll <= 2) { path = 'light'; tradition = 'light'; }
+            else if (pathRoll <= 4) {
+                path = 'independent';
+                traditionRoll = rng.d6('к6 чужой традиции');
+                tradition = traditionRoll <= 3 ? 'light' : 'dark';
+            } else { path = 'dark'; tradition = 'dark'; }
+        }
+
+        var ridingRoll = rng.d2d6('2к6 верховой езды');
+        var riding = ridingRoll >= 8;
+        var companions = rng.d3('к3 Воина');
+        var armedCompanions = opts.armedCompanions === undefined ? companions : opts.armedCompanions;
+        if (!isWholeNumber(armedCompanions) || armedCompanions < 0 || armedCompanions > companions) {
+            throw new Error('Число вооружённых спутников должно быть от 0 до числа спутников');
+        }
+
+        var selfItem = rollMagicItem('spellcaster', 9, rng, true);
+        var companionItems = [];
+        for (var i = 0; i < armedCompanions; i++) {
+            companionItems.push(rollMagicItem('companion-' + (i + 1), 9, rng, true));
+        }
+
+        var ownGroup = null;
+        var foreignGroup = null;
+        if (path === 'light') { ownGroup = 'light'; foreignGroup = 'special'; }
+        else if (path === 'dark') { ownGroup = 'dark'; foreignGroup = 'special'; }
+        else if (path === 'independent') { ownGroup = 'special'; foreignGroup = tradition; }
+
+        var ownCount = extra > 0 ? extra / 2 : 0;
+        var commonCount = extra > 0 ? Math.ceil(extra / 4) : 0;
+        var foreignCount = extra > 0 ? extra - ownCount - commonCount : 0;
+
+        var ownCandidates = ownGroup ? formulasFilter({ group: ownGroup, path: path, tradition: tradition, pn: pn }) : [];
+        var commonCandidates = formulasFilter({ group: 'common', path: path, tradition: tradition, pn: pn });
+        var foreignCandidates = foreignGroup ? formulasFilter({ group: foreignGroup, path: path, tradition: tradition, pn: pn }) : [];
+
+        var issues = [];
+        if (ownCandidates.length < ownCount) issues.push({ code: 'own-shortage', group: ownGroup, required: ownCount, available: ownCandidates.length });
+        if (commonCandidates.length < commonCount) issues.push({ code: 'common-shortage', group: 'common', required: commonCount, available: commonCandidates.length });
+        if (foreignCandidates.length < foreignCount) issues.push({ code: 'foreign-shortage', group: foreignGroup, required: foreignCount, available: foreignCandidates.length });
+
+        var initial = {
+            required: 3,
+            limit: 3,
+            candidates: initialCommonCandidates(),
+            selected: opts.initialCommon || [],
+            requiresReferee: true
+        };
+        if (opts.initialCommon) {
+            initial.validation = validateInitialCommon(opts.initialCommon, pn, path, tradition);
+            if (!initial.validation.valid) {
+                issues.push({ code: 'initial-common', issues: initial.validation.issues });
+            }
+        }
+
+        var rolls = [
+            { kind: 'd6', purpose: 'Ум', face: intRoll },
+            { kind: '2d6', purpose: 'Предел Напряжения', faces: [pnA, pnB], sum: pnRoll },
+            { kind: '2d6', purpose: 'дополнительные формулы', faces: [fA, fB], sum: formulaRoll }
+        ];
+        if (pathRoll !== null) rolls.push({ kind: 'd6', purpose: 'колдовской путь', face: pathRoll });
+        if (traditionRoll !== null) rolls.push({ kind: 'd6', purpose: 'чужая традиция', face: traditionRoll });
+        rolls.push({ kind: '2d6', purpose: 'верховая езда', sum: ridingRoll });
+        rolls.push({ kind: 'd3', purpose: 'спутники', face: companions });
+
+        return {
+            type: 'spellcaster',
+            status: issues.length ? 'needs-referee' : 'needs-formula-selection',
+            requiresRefereeSelection: true,
+            source: 'Приложение I. Люди. Заклинатель',
+            int: int,
+            intRoll: intRoll,
+            initialPN: initialPN,
+            pn: pn,
+            pnRoll: pnRoll,
+            pnDice: [pnA, pnB],
+            formulaRoll: formulaRoll,
+            formulaDice: [fA, fB],
+            extraFormulas: extra,
+            path: path,
+            pathRoll: pathRoll,
+            tradition: tradition,
+            traditionRoll: traditionRoll,
+            pathDefined: extra > 0,
+            allocation: {
+                own: { group: ownGroup, count: ownCount },
+                common: { group: 'common', count: commonCount },
+                foreign: { group: foreignGroup, count: foreignCount }
+            },
+            candidates: {
+                own: ownCandidates,
+                common: commonCandidates,
+                foreign: foreignCandidates
+            },
+            initialCommon: initial,
+            issues: issues,
+            riding: riding,
+            ridingRoll: ridingRoll,
+            companions: companions,
+            armedCompanions: armedCompanions,
+            magicItems: { self: selfItem, companions: companionItems },
+            rolls: rolls
+        };
+    }
+
+    function humanCard(opts) {
+        opts = opts || {};
+        return {
+            type: 'human',
+            source: 'Приложение I. Люди. Человек',
+            wounds: 3,
+            attacks: { min: 1, max: 1, text: 'по оружию' },
+            morale: 0,
+            speed: { ground: { walk: 12, run: 24 } },
+            occupation: opts.occupation || 'решение Рефери',
+            training: opts.training || 'решение Рефери',
+            property: opts.property || { status: 'use-human-property' },
+            intentions: opts.intentions || 'решение Рефери',
+            reaction: (!opts.intentions || opts.intentions === 'неизвестны' || opts.intentions === 'unknown')
+                ? 'только при неизвестных намерениях'
+                : null
+        };
+    }
+
+    function groupCard(group) {
+        if (!group) return null;        if (group.type === 'spellcaster') {
+            return {
+                type: 'spellcaster',
+                int: group.int,
+                pn: group.pn,
+                path: group.path,
+                tradition: group.tradition,
+                companions: group.companions,
+                riding: group.riding,
+                magicItems: group.magicItems,
+                formulaSelection: {
+                    requiresReferee: true,
+                    initialCommonCandidates: group.initialCommon.candidates.length,
+                    own: group.allocation.own,
+                    common: group.allocation.common,
+                    foreign: group.allocation.foreign,
+                    issues: group.issues
+                }
+            };
+        }
+        if (group.type === 'civilians') {
+            return {
+                type: 'civilians',
+                kind: group.kind,
+                merchants: group.merchants || 0,
+                guards: group.guards || 0,
+                wagons: group.wagons || 0,
+                peasants: group.peasants || 0,
+                cargo: group.cargo || null,
+                tradePropertyGoldTotal: group.tradePropertyGoldTotal || 0,
+                personalProperty: group.personalProperty,
+                money: group.money,
+                guardCard: group.guardGroup ? groupCard(group.guardGroup) : null,
+                source: group.source
+            };
+        }
+        return {
+            type: 'military',
+            unitKind: group.unitKind,
+            total: group.total,
+            composition: {
+                kind: group.kind,
+                cavalry: group.cavalry,
+                infantry: group.infantry,
+                leadersIncluded: true,
+                choice: group.choice || null,
+                allowedInfantry: group.allowedInfantry || null
+            },
+            weapons: group.weapons || null,
+            armor: group.armor || null,
+            shields: group.shields || null,
+            transport: group.transport || null,
+            immediateParticipants: group.total,
+            decisions: group.issue ? [group.issue] : (group.allowedInfantry ? ['Выбор целочисленного состава'] : []),
+            source: group.source
+        };
+    }
+
+    // <<< II.2 HUMAN PROCEDURES <<<
+
     // ---------- exports ----------
 
     return {
@@ -3171,6 +4189,44 @@ var PSIU316 = (function () {
             complex: complex,
             describe: describePopulation,
             roll: rollPopulation
+        },
+        formulas: {
+            all: FORMULAS,
+            byId: FORMULA_BY_ID,
+            groupNames: FORMULA_GROUP_NAMES,
+            counts: FORMULAS.reduce(function (acc, f) { acc[f.group] = (acc[f.group] || 0) + 1; return acc; }, {}),
+            modesFor: formulaModes,
+            canLearn: formulaCanLearn,
+            filter: formulasFilter,
+            initialCommonCandidates: initialCommonCandidates,
+            validateInitialCommon: validateInitialCommon,
+            spellMultiplier: spellMultiplier
+        },
+        humans: {
+            tables: HUMAN_TABLES,
+            terrainForColumn: terrainForColumn,
+            rollSoldierTotal: rollSoldierTotal,
+            rollComposition: rollComposition,
+            setComposition: setComposition,
+            weaponFor: weaponFor,
+            applyWeaponRestrictions: applyWeaponRestrictions,
+            armorRowFor: armorRowFor,
+            armorForRow: armorForRow,
+            rollWeapons: rollWeapons,
+            rollArmor: rollArmor,
+            rollShields: rollShields,
+            rollTransport: rollTransport,
+            createGroup: createGroup,
+            equipGroup: equipGroup,
+            generateGroup: generateGroup,
+            rollCivilians: rollCivilians,
+            resolveCivilianGuards: resolveCivilianGuards,
+            rollHumanStatus: rollHumanStatus,
+            humanProperty: humanProperty,
+            rollMagicItem: rollMagicItem,
+            rollSpellcaster: rollSpellcaster,
+            humanCard: humanCard,
+            groupCard: groupCard
         },
         resolveCell: resolveCell,
         rollEncounter: rollEncounter,
