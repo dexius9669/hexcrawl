@@ -89,27 +89,36 @@ The generator shares the character sheet's design system
 ## Миграция 3.3.16 (в работе)
 
 - Ветка миграции — `migration/psiu-3.3.16`, создана от визуальной ветки
-  `refactor/iteration-01-visual-system` (`af1ebae`), потому что визуальный
-  реворк ещё не слит в `main`. `main` остаётся публичным и работает на 2.0.
+  `refactor/iteration-01-visual-system` (`af1ebae`). Визуальная итерация I
+  уже слита в `main` через merge `a60cdec`; сама миграция в `main` не слита,
+  публичный интерфейс продолжает работать на старом движке 2.0.
 - Новое нормативное ядро — отдельный блок
   `<script id="psiu316-rules">` перед основным скриптом. Он объявляет
   `var PSIU316` и **не подключён** к вкладкам. Не вызывайте его из публичных
-  обработчиков, пока II.2–II.5 не готовы; не удаляйте старый движок раньше
+  обработчиков, пока II.3–II.5 не готовы; не удаляйте старый движок раньше
   времени.
 - `PSIU316` содержит: `table`/`cell` (121 ячейка 3.3.16), `registry`
   (114 записей Приложения I), `resolveCell`/`rollEncounter` (контекст и
   равновероятный выбор), `population` (`fixed`/`dice`/`range`/`unknown`/
-  `complex`), `createRollSource` (к6, к3, 2к6, 1–10 по книге).
+  `complex`), `createRollSource` (к6, к3, 2к6, 1–10 по книге),
+  `formulas` (85 формул Приложения II с режимами и множителями),
+  `humans` (карточка человека, солдаты, разбойники, мирные жители,
+  Заклинатель, «Что при человеке», карточки групп).
 - Правила миграции: диапазон численности — ориентир Рефери, а не бросок;
   отсутствие числа — решение Рефери; `THREAT2`/`RANGE2_DICE` не входят в
   новую цепочку; известная местная встреча приоритетнее случайной; ночные
   варианты требуют явного `time:'night'`; недостающий контекст возвращает
-  `needs-context`, а не угадывается.
+  `needs-context`, а не угадывается. Смешанный состав отряда — целочисленный
+  выбор Рефери в допустимом промежутке, не случайное распределение.
+  Конкретные формулы Заклинателя не выбираются случайно: генератор отдаёт
+  отфильтрованные списки кандидатов.
 - Документы: `docs/RULES_MAPPING_3.3.16.md` (статус по областям),
   `docs/MIGRATION_REPORT.md`, `docs/RULES_QUESTIONS.md`,
-  `docs/TEST_REPORT.md` (раздел II.1). Нормативные тесты:
-  `node tests/rules316/run-rules316.js` (36 проверок, включая 121 ячейку
-  против независимой фикстуры).
+  `docs/FORMULAS_3.3.16.md` (каталог 85 формул),
+  `docs/TEST_REPORT.md` (разделы II.1–II.2). Нормативные тесты:
+  `node tests/rules316/run-all.js` — 36 регрессионных проверок II.1 и
+  45 проверок II.2 (каталог 85 формул, 7×11 составов, оружие/доспехи/щиты,
+  мирные жители, «Что при человеке», Заклинатель).
 - Реестр 3.3.16 пока статистический: поведение, логова и клады статей
   помечены `pending-special` и уточняются в II.3–II.4. Не выдавайте
   `stats-ready` за полную реализацию статьи.
@@ -290,15 +299,17 @@ separate from rendering so they can be tested with forced dice.
 
 ## No build / how to verify
 
-The 3.3.16 foundation has a committed normative test runner (no build step):
+The 3.3.16 foundation has committed normative test runners (no build step):
 
-`node tests/rules316/run-rules316.js`
+`node tests/rules316/run-all.js`
 
-It extracts `<script id="psiu316-rules">` from `DaD_Hexcrawl.html`, compares all
-121 encounter cells against `tests/rules316/encounter-matrix.js`, and checks
-context selection, population models, dice sources and the creature registry.
-The fixture is transcribed from the book; regenerate it only from the book, never
-from the application data.
+`run-rules316.js` extracts `<script id="psiu316-rules">` from
+`DaD_Hexcrawl.html`, compares all 121 encounter cells against
+`tests/rules316/encounter-matrix.js`, and checks context selection, population
+models, dice sources and the creature registry. `run-humans316.js` checks the
+85-formula catalog, soldier composition/weapons/armor/shields, civilians,
+«Что при человеке» and the spellcaster. The fixtures are transcribed from the
+book; regenerate them only from the book, never from the application data.
 
 No other test suite; the rest of the JS is inline in `DaD_Hexcrawl.html`.
 Sanity-check syntax by extracting each `<script>` body and running
