@@ -1,4 +1,4 @@
-# DaD Hexcrawl Adventure Generator
+#Hexcrawl Adventure Generator
 
 Одностраничный генератор гекскроула по «Dragons at Dawn: Supplement I — Twilight» (Daniel Hugh Boggs, 2011).
 
