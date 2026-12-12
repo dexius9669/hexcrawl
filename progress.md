@@ -53,7 +53,7 @@ Averia Serif Libre, Aladin и Noto Sans Runic встроены base64-`woff2`;
 `docs/TEST_REPORT.md`, `docs/FUTURE_RULES_MIGRATION.md`,
 скриншоты в `docs/screenshots/`.
 
-Файл: 563 211 → 671 771 байт. Игровые механики, таблицы, порядок бросков,
+Файл: 563 211 → 670 912 байт. Игровые механики, таблицы, порядок бросков,
 ключи `dadMapStateV4`/`dadHexHistory`/`dadHexCounter`, миграции v2/v3 и
 форматы экспорта не менялись. Расхождения с редакцией 3.3.16 вынесены
 списком в `docs/FUTURE_RULES_MIGRATION.md`; правка численности по-прежнему
