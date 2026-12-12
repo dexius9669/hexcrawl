@@ -72,27 +72,57 @@ The generator shares the character sheet's design system
   supplies the edge + d6-sixths procedure; the continuous 1/6-grid (≈1.7 km
   fine hexes) is a presentation aid. It does not
   add terrain or population rules.
-- **Travel, encounters and treasure** ("Генератор встреч"): the book
-  *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants and encounter tables,
-  pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
-  Местности" (pp. 35–36), threat table (p. 27). The source ODT lives **outside**
-  this repo, in the book working folder
-  `Документы/DnD_Materials/Рулбуки/seekingfamenfortune/Поиски Славы и Удачи_2.0.odt`;
-  do not commit the book or its exports here. The migration plan
-  «Гекскроул — анализ перехода на правила 2.0.md» (same folder) holds the
-  control examples and acceptance criteria.
+- **Travel, encounters and treasure** ("Генератор встреч"): normative for the
+  migration is *«Поиски Славы и Удачи» 3.3.16* (11.12.2026) — Appendix I
+  (inhabitants and encounter tables), Appendix III (treasure),
+  «Исследование Дикой Местности», «Встречи». The Markdown source lives
+  **outside** this repo at
+  `Документы/Roleplay/lordsinexile/Поиски_Славы_и_Удачи_3.3.16.md`; do not
+  commit the book or its exports here. The audit/migration prompts are
+  `~/Загрузки/ПсИУ_Гекскроул_Миграция_3.3.16_Промты.md` (also outside the repo).
+  The public UI still runs the legacy 2.0 engine until the migration is
+  integrated (II.1–II.5); do not describe mixed output as 3.3.16.
 - The encounter tab includes a compact travel block for random directions and getting lost.
 - Do not derive encounter rules from `DaD.md`, and do not derive map rules from
-  the 2.0 book. The old "all rules from DaD.md" instruction is obsolete.
+  either ПсИУ book. The old "all rules from DaD.md" instruction is obsolete.
+
+## Миграция 3.3.16 (в работе)
+
+- Ветка миграции — `migration/psiu-3.3.16`, создана от визуальной ветки
+  `refactor/iteration-01-visual-system` (`af1ebae`), потому что визуальный
+  реворк ещё не слит в `main`. `main` остаётся публичным и работает на 2.0.
+- Новое нормативное ядро — отдельный блок
+  `<script id="psiu316-rules">` перед основным скриптом. Он объявляет
+  `var PSIU316` и **не подключён** к вкладкам. Не вызывайте его из публичных
+  обработчиков, пока II.2–II.5 не готовы; не удаляйте старый движок раньше
+  времени.
+- `PSIU316` содержит: `table`/`cell` (121 ячейка 3.3.16), `registry`
+  (114 записей Приложения I), `resolveCell`/`rollEncounter` (контекст и
+  равновероятный выбор), `population` (`fixed`/`dice`/`range`/`unknown`/
+  `complex`), `createRollSource` (к6, к3, 2к6, 1–10 по книге).
+- Правила миграции: диапазон численности — ориентир Рефери, а не бросок;
+  отсутствие числа — решение Рефери; `THREAT2`/`RANGE2_DICE` не входят в
+  новую цепочку; известная местная встреча приоритетнее случайной; ночные
+  варианты требуют явного `time:'night'`; недостающий контекст возвращает
+  `needs-context`, а не угадывается.
+- Документы: `docs/RULES_MAPPING_3.3.16.md` (статус по областям),
+  `docs/MIGRATION_REPORT.md`, `docs/RULES_QUESTIONS.md`,
+  `docs/TEST_REPORT.md` (раздел II.1). Нормативные тесты:
+  `node tests/rules316/run-rules316.js` (35 проверок, включая 121 ячейку
+  против независимой фикстуры).
+- Реестр 3.3.16 пока статистический: поведение, логова и клады статей
+  помечены `pending-special` и уточняются в II.3–II.4. Не выдавайте
+  `stats-ready` за полную реализацию статьи.
 
 ## Where the encounter rules live in the HTML
 
-Hardcoded JS data tables (names Russian, matching the 2.0 book):
+Legacy 2.0 engine (public until integration):
 
 - `ENC2_COLS` / `ENC2_TABLES` — 11 terrain columns × sums 2–12 (121 cells,
   weights 1,2,3,4,5,6,5,4,3,2,1 of 36). Cell kinds: `one`, `pair` (d6 1–3/4–6),
   `d6` (stated ranges), `cond` (referee choice), `sub`
-  (conditional replacement on d6 4–6).
+  (conditional replacement on d6 4–6). The 3.3.16 replacement lives in
+  `PSIU316.table`; do not edit the legacy table to "fix" 3.3.16 values.
 - `BESTIARY2` — per-article cards: wounds, attacks, morale, threat tier
   (`wt`), number rules (`num`), lair text, treasure basis (`tr`). Rules prose
   is not stored: the card shows generated facts only.
@@ -260,16 +290,29 @@ separate from rendering so they can be tested with forced dice.
 
 ## No build / how to verify
 
-No test suite; the JS is inline in `DaD_Hexcrawl.html`. Sanity-check by extracting each
-`<script>` body and running `new Function(js)` under Node:
-`node -e 'const h=require("fs").readFileSync("DaD_Hexcrawl.html","utf8");[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach(x=>new Function(x[1]));console.log("JS OK")'`
+The 3.3.16 foundation has a committed normative test runner (no build step):
+
+`node tests/rules316/run-rules316.js`
+
+It extracts `<script id="psiu316-rules">` from `DaD_Hexcrawl.html`, compares all
+121 encounter cells against `tests/rules316/encounter-matrix.js`, and checks
+context selection, population models, dice sources and the creature registry.
+The fixture is transcribed from the book; regenerate it only from the book, never
+from the application data.
+
+No other test suite; the rest of the JS is inline in `DaD_Hexcrawl.html`.
+Sanity-check syntax by extracting each `<script>` body and running
+`new Function(js)` under Node:
+`node -e 'const h=require("fs").readFileSync("DaD_Hexcrawl.html","utf8");[...h.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].forEach(x=>new Function(x[1]));console.log("JS OK")'`
 
 For logic checks, run the extracted script in a Node `vm` context with a stub
 `document`/canvas, then override the global `roll(n)` with a queue of forced
 faces; the pure treasure/dragon/travel functions can also be enumerated
-exhaustively (the migration plan's averages: 104.514 bronze, 123.426 silver,
+exhaustively (the legacy 2.0 averages: 104.514 bronze, 123.426 silver,
 1.493 gold, 0.697 gems, 0.066 things, 0.033 magic per original cache roll with
-one level of additional caches). Keep such test scripts out of the repo.
+one level of additional caches). Keep ad-hoc test scripts out of the repo; the
+`tests/rules316/` fixture and runner are the exception, because they are the
+normative acceptance artifact.
 
 For the map, `bootMap()` can be called in the same stub context to exercise
 generation, fine-grid geometry, drag helpers, JSON round-trip and exports. Compare
