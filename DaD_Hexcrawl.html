@@ -2107,6 +2107,1067 @@ div.enc-cache {
     Поиски Славы и Удачи (FKR) · <a href="https://t.me/pcspeoplestoo">t.me/pcspeoplestoo</a>
 </footer>
 </div>
+<script id="psiu316-rules">
+// ПсИУ 3.3.16 — нормативное ядро встреч Дикой Местности.
+// Итерация II.1: таблицы, численность, контекст, базовый реестр статей.
+// Книга: «Поиски Славы и Удачи», редакция 3.3.16 от 11.12.2026.
+// Этот блок не подключён к публичному UI: он готовит фундамент миграции.
+var PSIU316 = (function () {
+    'use strict';
+
+    var VERSION = '3.3.16';
+    var REVISION = '11.12.2026';
+    var SOURCE = 'Поиски Славы и Удачи, редакция 3.3.16 (11.12.2026)';
+
+    var GROUPS = {
+        dragon: 'Драконы',
+        peoples: 'Народы, великаны и астральные существа',
+        spirits: 'Джинны, демоны и хранители вод',
+        groves: 'Обитатели рощ и гор',
+        monsters: 'Чудовища',
+        elementals: 'Духи',
+        beasts: 'Звери Мира',
+        humans: 'Люди'
+    };
+
+    // ---------- dice ----------
+
+    function RefereeDecision(message, detail) {
+        this.name = 'RefereeDecision';
+        this.message = message;
+        this.detail = detail || null;
+        if (Error.captureStackTrace) Error.captureStackTrace(this, RefereeDecision);
+    }
+    RefereeDecision.prototype = Object.create(Error.prototype);
+    RefereeDecision.prototype.constructor = RefereeDecision;
+
+    function assertFace(value, sides) {
+        if (typeof value !== 'number' || value !== Math.floor(value) || value < 1 || value > sides) {
+            throw new Error('Некорректная грань к' + sides + ': ' + value);
+        }
+    }
+
+    // Очередь граней — единственный источник случайности для нормативных расчётов.
+    // Без аргумента используется Math.random, но тесты всегда передают очередь.
+    function createRollSource(faces) {
+        var queue = Array.isArray(faces) ? faces.slice() : null;
+        var used = 0;
+        var log = [];
+
+        function next(sides, purpose) {
+            var face;
+            if (queue) {
+                if (!queue.length) throw new Error('Источник бросков исчерпан: нужен к' + sides + ' (' + (purpose || 'без назначения') + ')');
+                face = queue.shift();
+                assertFace(face, sides);
+            } else {
+                face = Math.floor(Math.random() * sides) + 1;
+            }
+            used++;
+            log.push({ sides: sides, face: face, purpose: purpose || null });
+            return face;
+        }
+
+        return {
+            d6: function (purpose) { return next(6, purpose); },
+            d3: function (purpose) { return Math.ceil(next(6, purpose) / 2); },
+            dN: function (sides, purpose) { return next(sides, purpose); },
+            // Книга, «Дракон (Вирм)», «Облик»: к6 с перебросом шестёрки,
+            // затем вторая к6: 1–3 — первый результат, 4–6 — плюс 5.
+            uniform1to10: function (purpose) {
+                var first;
+                do { first = next(6, purpose); } while (first === 6);
+                var second = next(6, purpose);
+                return second <= 3 ? first : first + 5;
+            },
+            d6n: function (count, purpose) {
+                var out = [];
+                for (var i = 0; i < count; i++) out.push(next(6, purpose));
+                return out;
+            },
+            d2d6: function (purpose) {
+                return next(6, purpose) + next(6, purpose);
+            },
+            used: function () { return used; },
+            remaining: function () { return queue ? queue.length : Infinity; },
+            log: function () { return log.slice(); },
+            assertExhausted: function () {
+                if (queue && queue.length) throw new Error('Остались неиспользованные грани: ' + queue.join(','));
+            }
+        };
+    }
+
+    // Равновероятный выбор допустимого варианта. Книга требует равную
+    // вероятность; способ броска — проектное решение (к6, 1–3 / 4–6 и т. п.).
+    function chooseUniform(options, rng, purpose) {
+        if (options.length === 1) return options[0];
+        if (options.length < 1) throw new Error('Нет вариантов для выбора');
+        if (options.length > 6) throw new Error('Более шести равновероятных вариантов: ' + options.length);
+        // Точное равновесие: грани сверх кратного числу вариантов перебрасываются.
+        var limit = options.length * Math.floor(6 / options.length);
+        var face;
+        do { face = rng.d6(purpose || 'равновероятный выбор'); } while (face > limit);
+        return options[(face - 1) % options.length];
+    }
+
+    // ---------- population ----------
+
+    function fixed(value) { return { kind: 'fixed', value: value }; }
+    function dice(count, die, mult, note) {
+        return { kind: 'dice', count: count, die: die, mult: mult || 1, note: note || null };
+    }
+    function approximate(min, max, note) { return { kind: 'range', min: min, max: max, note: note || null }; }
+    function unknown(note) { return { kind: 'unknown', note: note || null }; }
+    function complex(text, note) { return { kind: 'complex', text: text, note: note || null }; }
+
+    function describePopulation(model) {
+        if (!model) return 'не задана';
+        if (model.kind === 'fixed') return String(model.value);
+        if (model.kind === 'dice') {
+            var label = (model.count > 1 ? model.count : '') + 'к' + model.die;
+            if (model.mult > 1) label += '×' + model.mult;
+            return label;
+        }
+        if (model.kind === 'range') return model.min + '–' + model.max + ' (ориентир, решает Рефери)';
+        if (model.kind === 'unknown') return 'не задана (решает Рефери)';
+        if (model.kind === 'complex') return model.text;
+        return 'неизвестная модель';
+    }
+
+    // Бросает только явно предписанные кости. Диапазон/неизвестность/сложный
+    // состав — решение Рефери, а не повод для скрытого RNG.
+    function rollPopulation(model, opts, rng) {
+        opts = opts || {};
+        if (!model) throw new RefereeDecision('Численность не задана статьёй', null);
+        if (model.kind === 'fixed') return { total: model.value, rolls: [], referee: false };
+        if (model.kind === 'dice') {
+            if (model.die !== 3 && model.die !== 6) throw new Error('Поддерживаются только к6 и к3: ' + model.die);
+            var faces = [];
+            var sum = 0;
+            for (var i = 0; i < model.count; i++) {
+                var face = model.die === 3 ? rng.d3('численность') : rng.d6('численность');
+                faces.push(face);
+                sum += face;
+            }
+            var total = model.faceMap ? model.faceMap[sum - 1] : sum * (model.mult || 1);
+            if (opts.nest && model.nestMultiplier) total *= model.nestMultiplier;
+            return { total: total, rolls: faces, referee: false };
+        }
+        if (model.kind === 'range') throw new RefereeDecision('Численность задана ориентиром: ' + model.min + '–' + model.max, model);
+        if (model.kind === 'unknown') throw new RefereeDecision('Численность не задана — решение Рефери', model);
+        if (model.kind === 'complex') throw new RefereeDecision('Сложный состав — решение Рефери: ' + model.text, model);
+        throw new Error('Неизвестный вид численности: ' + model.kind);
+    }
+
+    // ---------- creature registry ----------
+
+    function normWounds(value) {
+        if (typeof value === 'number') return { kind: 'fixed', value: value };
+        if (Array.isArray(value)) return { kind: 'range', min: value[0], max: value[1] };
+        if (value && value.kind) return value;
+        return { kind: 'text', text: String(value) };
+    }
+
+    function normAttacks(value) {
+        if (typeof value === 'number') return { min: value, max: value, text: null };
+        if (Array.isArray(value)) return { min: value[0], max: value[1], text: value[2] || null };
+        return { min: null, max: null, text: String(value) };
+    }
+
+    function normMorale(value) {
+        if (value === 'none' || value === null) return { kind: 'none' };
+        return { kind: 'value', value: value };
+    }
+
+    function normSpeed(value) {
+        // Ключи: ground, fly, swim, climb, incorporeal, hover. Значение [шаг, бег].
+        var out = {};
+        if (!value) return out;
+        Object.keys(value).forEach(function (key) {
+            var pair = value[key];
+            out[key] = Array.isArray(pair)
+                ? { walk: pair[0], run: pair.length > 1 ? pair[1] : null }
+                : { walk: pair, run: null };
+        });
+        return out;
+    }
+
+    var REGISTRY = {};
+    var REGISTRY_LIST = [];
+
+    function defineCreature(id, name, group, wounds, attacks, morale, speed, extra) {
+        extra = extra || {};
+        if (REGISTRY[id]) throw new Error('Повторный идентификатор статьи: ' + id);
+        var entry = {
+            id: id,
+            name: name,
+            group: group,
+            source: 'Приложение I. ' + group + '. ' + (extra.articleName || name),
+            wounds: normWounds(wounds),
+            attacks: normAttacks(attacks),
+            morale: normMorale(morale),
+            speed: normSpeed(speed),
+            number: extra.number || unknown(),
+            lairNumber: extra.lairNumber || null,
+            lair: extra.lair || null,
+            treasure: extra.treasure || null,
+            features: extra.features || [],
+            behavior: extra.behavior || null,
+            parent: extra.parent || null,
+            status: extra.status || 'stats-ready'
+        };
+        REGISTRY[id] = entry;
+        REGISTRY_LIST.push(entry);
+        return entry;
+    }
+
+    var N = function (v) { return unknown(v); };
+
+    // --- Драконы ---
+    defineCreature('dragon', 'Дракон (вирм)', GROUPS.dragon, '8–14 (по возрасту и величине)', '1–3 (когти, укус)', 0, {}, {
+        status: 'pending-special',
+        number: fixed(1),
+        features: ['возраст', 'величина', 'облик', 'дыхание', 'магия', 'интересы', 'клад'],
+        behavior: 'Логово и состояние определяются по статье; II.3.',
+        lair: 'По таблице логова (II.3).',
+        treasure: 'По возрастной ступени и интересам (II.3).'
+    });
+    defineCreature('dragon-great', 'Дракон (великий вирм)', GROUPS.dragon, '8–14 (по возрасту и величине)', '1–3 (когти, укус)', 0, {}, {
+        status: 'pending-special',
+        number: fixed(1),
+        parent: 'dragon',
+        articleName: 'Дракон (Вирм)',
+        features: ['великий по таблицам; категория уточняется у автора'],
+        behavior: 'См. «Дракон (Вирм)»; результат «великий вирм» не является отдельным видом.'
+    });
+
+    // --- Народы, великаны и астральные существа ---
+    defineCreature('anakim', 'Анаким', GROUPS.peoples, 15, 3, 1, { ground: [21, 42] }, {
+        number: fixed(1),
+        features: ['удар отбрасывает', 'врождённая магия Тьмы при Уме 10+', 'ПН 18', 'железо наносит двойные ранения'],
+        behavior: 'Воинственен; при виде трау и троллей обычно нападает.',
+        lair: 'Замок; 2к6 грифонов, к6 постоянных чар Тьмы.',
+        treasure: 'Клад вирма 20-й ступени с интересом «Любовь» (II.3).',
+        lairNumber: dice(2, 6, 1, 'грифоны в замке')
+    });
+    defineCreature('astral-corpse', 'Астральный труп', GROUPS.peoples, 3, '1 (прикосновение)', 'none', { incorporeal: [12, 24] }, {
+        number: N('призыв; число определяет Рефери'),
+        features: ['бесплотный', 'невосприимчив к Ослаблению', 'ранит только магия или зачарованное оружие'],
+        behavior: 'Стремится овладеть живым человеком.'
+    });
+    defineCreature('alv', 'Альв', GROUPS.peoples, 5, 4, 2, { ground: [15, 30] }, {
+        number: N('призыв: один или трое'),
+        features: ['+2 к спасброскам против Чар', 'физическое тело только ночью, 6 раундов'],
+        behavior: 'Дух-воин Иномирья; нейтрален.'
+    });
+    defineCreature('bugbear', 'Багбир', GROUPS.peoples, 4, 2, -1, { ground: [15, 30] }, {
+        number: dice(2, 6),
+        features: ['железо наносит двойные ранения', '−1 к спасброску против Жгучего света'],
+        behavior: 'Охотится на людей; при их превосходстве следит за отрядом.',
+        lair: 'В гоблинском логове не менее 15 багбиров.'
+    });
+    defineCreature('will-o-wisp', 'Блуждающий огонёк', GROUPS.peoples, [3, 4], '—', -2, { hover: [12, 24] }, {
+        number: fixed(1)
+    });
+    defineCreature('goblin', 'Гоблин', GROUPS.peoples, [1, 2], 1, -1, { ground: [9, 18] }, {
+        number: dice(5, 6),
+        features: ['железо наносит двойные ранения', 'избегает дневного света', 'видит в темноте', 'боится железа'],
+        behavior: 'Нападает при превосходстве не менее 3:2; иначе слежка на 1–3 (к6), сбор к3 дня.',
+        lair: 'В логове к6×30 гоблинов, 1/5 в кожаных доспехах, один король, не менее 15 багбиров.',
+        lairNumber: dice(1, 6, 30),
+        treasure: 'К6 бронзовых; в доспехе 10–100 бронзовых; король 10–100 золотых и к3 украшения; в логове удвоение.'
+    });
+    defineCreature('dwarf', 'Дварф', GROUPS.peoples, 3, '1 (по оружию)', 0, { ground: [9, 18] }, {
+        number: complex('Состав и численность по статье «Дварф» (II.4)'),
+        features: ['железо не наносит двойных ранений', 'видит в темноте как человек в сумерках'],
+        behavior: 'Нападает на гоблинов и всякого, кто препятствует.'
+    });
+    defineCreature('ogre', 'Огр', GROUPS.peoples, 9, '2 (кулаки) или 1 (бревно)', -1, { ground: [15, 30] }, {
+        number: complex('Вне логова по статье; в логове 11–20 огров'),
+        lair: 'В логове 11–20 огров.'
+    });
+    defineCreature('changeling', 'Подменыш', GROUPS.peoples, 5, 1, 0, { ground: [12, 24] }, {
+        number: N()
+    });
+    defineCreature('trau', 'Трау', GROUPS.peoples, 12, 2, 1, { ground: [18, 36] }, {
+        number: complex('Поодиночке или парами; трое — два взрослых и детёныш (7 ранений)'),
+        lair: 'Пещеры в горах и на морском берегу.'
+    });
+
+    defineCreature('troll', 'Тролль', GROUPS.peoples, 6, 1, 1, { ground: [15, 30] }, {
+        number: complex('Тип отряда по статье «Тролль» (II.4)'),
+        features: ['рядовой: дубина или каменный топор, без доспеха', 'без предводителя Мораль не проверяет'],
+        behavior: 'Охотится, совершает набеги; состав зависит от типа отряда.',
+        lair: 'На 1 (к6) — пещерный комплекс; в логове к6 огров и 2 трау.',
+        treasure: '1–10 бронзовых у рядового; остальное по ролям.'
+    });
+    defineCreature('troll-lord', 'Тролль-владыка', GROUPS.peoples, 4, 2, 1, { ground: [15, 30] }, {
+        number: complex('Входит в отряды по статье «Тролль»'),
+        features: ['оружие и доспех из цветного металла'],
+        parent: 'troll'
+    });
+    defineCreature('troll-king', 'Король троллей', GROUPS.peoples, 6, 3, 2, { ground: [15, 30] }, {
+        number: complex('Один на отряд; по усмотрению Рефери'),
+        features: ['зачарованные оружие и доспех'],
+        parent: 'troll'
+    });
+    defineCreature('troll-horse', 'Конь троллей', GROUPS.peoples, 13, '2 (копыта)', 0, { ground: [18, 36] }, {
+        number: N('по усмотрению Рефери'),
+        features: ['избегает дневного света']
+    });
+    defineCreature('tengu', 'Тэнгу', GROUPS.peoples, 3, [1, 2, 'копьё или короткий лук'], 1, { ground: [12, 24], fly: [36, 72] }, {
+        number: complex('Дозор 1–10; подкрепление 11–20, всего к6 отрядов'),
+        features: ['ястребиное зрение', 'кожаный доспех', '+1 к БА с копьём и коротким луком'],
+        behavior: 'Дозор; подкрепления каждые три минуты.',
+        lair: 'Город на деревьях, 40–400 воинов.'
+    });
+    defineCreature('fairy', 'Фея', GROUPS.peoples, 1, '1 (маленький лук)', 0, { ground: [9, 18], fly: [18, 36] }, {
+        number: N(),
+        features: ['невидимость по желанию', 'первое ранение в ближнем бою от крупного существа убивает'],
+        behavior: 'Редко нападает без причины; похищает детей.'
+    });
+    defineCreature('dark-elf', 'Чёрный эльф (свартальв)', GROUPS.peoples, 3, '1 (по оружию)', 0, { ground: [12, 24] }, {
+        number: approximate(3, 30, 'вне логова'),
+        lairNumber: approximate(30, 180, 'в логове'),
+        features: ['железо наносит двойные ранения', 'солнечный свет превращает в камень'],
+        behavior: 'Ложный проводник; засада по статье.',
+        lair: 'По образцу гоблинского пещерного комплекса; 1/10 в кольчугах.'
+    });
+    defineCreature('elf', 'Эльф', GROUPS.peoples, 3, '1 (лук или клинок)', 0, { ground: [15, 30] }, {
+        number: complex('Состав и численность по статье «Эльф» (II.4)'),
+        features: ['вооружены луками и мечами'],
+        behavior: 'Обычно враждебны к людям; в пределах 10 гексов от замка возможен конный отряд.'
+    });
+    defineCreature('elf-horse', 'Эльфийский конь', GROUPS.peoples, 5, '1 (копыта)', -1, { ground: [48, 96] }, {
+        number: N()
+    });
+
+    // --- Джинны, демоны и хранители вод ---
+    defineCreature('al', 'Ал', GROUPS.spirits, 3, 1, 0, { ground: [12, 24] }, {
+        number: N(),
+        treasure: 'Нет'
+    });
+    defineCreature('ghoul', 'Гуль', GROUPS.spirits, 3, '4 (когти)', -1, { ground: [12, 24] }, {
+        number: fixed(1),
+        lairNumber: approximate(20, 120, 'в пустынном логове'),
+        features: ['пять раз в сутки принимает облик человека'],
+        behavior: 'В пустыне заманивает путников.',
+        lair: 'В пустыне на 4–5 (2к6) — пещера или нора с 20–120 гулями.',
+        treasure: 'У каждого к6 бронзовых; в логове клад джинна 1-й ступени.'
+    });
+    defineCreature('djinn', 'Джинн', GROUPS.spirits, 5, '2 (оружие или вихрь)', 'none', { ground: [15, 30], fly: [48, 96] }, {
+        number: fixed(1),
+        lair: 'Жилище в лесу, пустыне или на болоте; в городе обычно один.',
+        treasure: 'Клад джинна (основа 1-й ступени).'
+    });
+    defineCreature('ifrit', 'Ифрит', GROUPS.spirits, 9, 6, 'none', { ground: [21, 42], fly: [72, 144] }, {
+        number: fixed(1),
+        lair: 'Пещера только в пустыне; вход защищают 5–10 постоянных чар.',
+        treasure: 'Клад джинна с множителем заточения (II.4).'
+    });
+    defineCreature('naga', 'Нага', GROUPS.spirits, 5, '4 (укусы)', 'none', { ground: [9, 18], swim: [12, 24] }, {
+        number: fixed(1),
+        lairNumber: dice(1, 6),
+        features: ['яд: доза на каждые два ранения', 'самоцвет во лбу'],
+        behavior: 'Обычно миролюбива; разгневанная мстительна.',
+        lair: 'На берегу тихого озера или бухты на 11–12 (2к6) — подводный дворец с к6 нагами.',
+        treasure: 'Самоцвет 1000 серебряных за ранение; по кладу джинна на нагу во дворце.'
+    });
+    defineCreature('rakshasa', 'Ракшас', GROUPS.spirits, 3, '2 (ядовитые ногти)', -1, { ground: [12, 24] }, {
+        number: dice(1, 6),
+        features: ['смена облика до четырёх раз в сутки'],
+        behavior: 'Всегда враждебен людям.',
+        lair: 'На 11–12 (2к6) в логове втрое больше; хозяин вдвое крупнее (6 ранений).'
+    });
+    defineCreature('tigbanua', 'Тигбануа', GROUPS.spirits, 3, '2 (когти)', 1, { ground: [15, 30] }, {
+        number: dice(2, 6),
+        features: ['засада 1–3 (к6); кошачьи предупреждают о засаде'],
+        treasure: 'Нет'
+    });
+
+    // --- Обитатели рощ и гор ---
+    defineCreature('hamadryad', 'Гамадриада', GROUPS.groves, '— (жизнь заключена в дубе)', '—', 'none', { ground: [12, 24] }, {
+        number: dice(1, 6, 1, 'дубы в роще'),
+        features: ['невосприимчива к Ослаблению', 'гибель дуба или разлука более часа убивает'],
+        lair: 'Роща: в пределах 30 м к6 дубов.'
+    });
+    defineCreature('dryad', 'Дриада', GROUPS.groves, 3, '—', 0, { ground: [12, 24] }, {
+        number: dice(1, 6),
+        features: ['в родном лесу +2 к уклонению', 'очарование мужчин'],
+        lair: 'Роща; возможны спутники: воин (4–5) или к6 сатиров (2–7).',
+        treasure: 'На 8+ (2к6) два броска по таблице сокровищ.'
+    });
+    defineCreature('unicorn', 'Единорог', GROUPS.groves, '2–6 (по виду)', '1–3 (по виду)', 0, {}, {
+        number: fixed(1),
+        articleName: 'Единорог',
+        features: ['по умолчанию конеподобный', 'рог-аликорн'],
+        status: 'pending-special',
+        note: 'Формы: козлоподобный, конеподобный, Ктесия, орикс.'
+    });
+    defineCreature('unicorn-goat', 'Единорог (козлоподобный)', GROUPS.groves, 2, '1 (рог)', 0, { ground: [30, 60] }, { number: fixed(1), parent: 'unicorn' });
+    defineCreature('unicorn-horse', 'Единорог (конеподобный)', GROUPS.groves, 5, '3 (рог, два копыта)', 0, { ground: [60, 120] }, { number: fixed(1), parent: 'unicorn' });
+    defineCreature('unicorn-ktesias', 'Единорог Ктесия', GROUPS.groves, 6, '2 (рог, топтание)', 0, { ground: [30, 60] }, { number: fixed(1), parent: 'unicorn' });
+    defineCreature('unicorn-oryx', 'Единорог (орикс)', GROUPS.groves, 3, '1 (рог)', 0, { ground: [45, 90] }, { number: fixed(1), parent: 'unicorn' });
+    defineCreature('centaur', 'Кентавр', GROUPS.groves, 6, '1 (оружие или копыта)', 0, { ground: [21, 42] }, {
+        number: complex('Стойбище: мужчины, женщины и дети; по статье'),
+        lair: 'Стойбище.'
+    });
+    defineCreature('leshy', 'Леший', GROUPS.groves, [9, 11], [2, 12], 'none', { ground: [15, 30] }, {
+        number: N(),
+        features: ['скорость по текущему облику']
+    });
+    defineCreature('minotaur', 'Минотавр', GROUPS.groves, 8, '2 (рога и кулаки)', -1, { ground: [15, 30] }, {
+        number: N(),
+        lair: 'Лес, горы или рукотворный лабиринт.'
+    });
+    defineCreature('nymph', 'Нимфа (нереида, ореада или наяда)', GROUPS.groves, 3, '—', 'none', { ground: [12, 24] }, {
+        number: dice(1, 3),
+        features: ['невосприимчива к Ослаблению', 'смена облика до десяти раз в сутки'],
+        behavior: 'Никогда не нападает первой; зовёт смертных.',
+        lair: 'Свои владения; нереиды — подводные замки.',
+        treasure: 'На 7–8 (2к6) три броска по таблице сокровищ (один раз за встречу).'
+    });
+    defineCreature('nymph-nereid', 'Нимфа (нереида)', GROUPS.groves, 3, '—', 'none', { ground: [12, 24], swim: [12, 24] }, {
+        number: fixed(1),
+        parent: 'nymph',
+        lair: 'Подводный замок; вне замка одна, без спутников.'
+    });
+    defineCreature('nymph-oread', 'Нимфа (ореада)', GROUPS.groves, 3, '—', 'none', { ground: [12, 24] }, { number: dice(1, 3), parent: 'nymph' });
+    defineCreature('nymph-naiad', 'Нимфа (наяда)', GROUPS.groves, 3, '—', 'none', { ground: [12, 24], swim: [12, 24] }, { number: dice(1, 3), parent: 'nymph' });
+    defineCreature('satyr', 'Сатир', GROUPS.groves, 2, '1 (рога)', 0, { ground: [18, 36] }, {
+        number: fixed(1),
+        features: ['свирель: спасбросок против Чар стоимостью 2'],
+        behavior: 'Сторонится людей; если не удалось уклониться — играет на свирели.'
+    });
+    defineCreature('cyclops', 'Циклоп', GROUPS.groves, 18, '2 (дубина) или 1 (валун)', 'none', { ground: [21, 42] }, {
+        number: fixed(1),
+        features: ['дубина отбрасывает', 'валун 6–36 м'],
+        lair: 'Пещера; стадо 10–100 овец.',
+        treasure: 'Два броска по таблице сокровищ; овцы по 3 серебряных.'
+    });
+
+    // --- Чудовища ---
+    defineCreature('aspidochelone', 'Аспидохелон', GROUPS.monsters, [12, 14], '4 (укус, удары лапами)', 'none', { ground: [3, 6], swim: [6, 12] }, { number: fixed(1) });
+    defineCreature('vampire', 'Вампир', GROUPS.monsters, [5, 6], '1 (укус или удар)', 'none', { ground: [12, 24] }, {
+        number: N(),
+        features: ['в человеческом облике скорость 12/24; в остальных — по таблице']
+    });
+    defineCreature('basilisk', 'Василиск', GROUPS.monsters, 3, '1 (прикосновение)', 'none', { ground: [12, 24] }, { number: fixed(1) });
+    defineCreature('hydra', 'Гидра', GROUPS.monsters, '1 за голову, 2 за центральную', 'по числу голов, один БА на цель', 'none', { ground: [12, 24] }, {
+        number: fixed(1),
+        features: ['только логово', 'девять голов', 'центральная голова бессмертна', 'невосприимчива к Ослаблению'],
+        behavior: 'Нападает на всякого, кто приблизится к логову на 30 м.',
+        lair: 'Логово в пустынях, горах и лесах.',
+        status: 'pending-special'
+    });
+    defineCreature('hippogriff', 'Гиппогриф', GROUPS.monsters, 5, '2 (клюв и копыта)', 0, { ground: [18, 36], fly: [27, 54] }, {
+        number: dice(1, 6),
+        treasure: 'Нет'
+    });
+    defineCreature('griffin', 'Грифон', GROUPS.monsters, 6, '3 (клюв и два когтя)', 0, { ground: [18, 36], fly: [36, 72] }, {
+        number: Object.assign(dice(1, 3), { nestMultiplier: 2 }),
+        features: ['в лесах и горах на 7–8 (2к6) гнездо, число удваивается'],
+        behavior: 'Всегда нападает на конные отряды; иначе на 7+ (2к6).',
+        lair: 'Гнездо в горах у входа в рудник; добыча на к6 бросков по таблице сокровищ.',
+        treasure: 'Гнездо: к6 бросков по таблице сокровищ.'
+    });
+    defineCreature('hydra-spawn', 'Дети гидры', GROUPS.monsters, '2 (обездвиживание)', '1 (меч)', 'none', { ground: [15, 30] }, {
+        number: complex('Число посеянных зубов'),
+        features: ['неуничтожимы обычным оружием', 'гибнут по условиям статьи'],
+        treasure: 'Нет'
+    });
+    defineCreature('ceryneian-hind', 'Керинейская лань', GROUPS.monsters, 5, '1 (рога)', -1, { ground: [36, 72] }, { number: fixed(1) });
+    defineCreature('lycanthrope', 'Ликантроп', GROUPS.monsters, 'по облику', 'по облику', 'none', { ground: [12, 24] }, {
+        number: approximate(1, 20, 'поодиночке или стаями до двадцати взрослых'),
+        features: ['обычное оружие наносит половину ранений', 'полные ранения — серебро и особые наконечники'],
+        behavior: 'Оборотень; облик сохраняет ранения.',
+        lair: 'На 11–12 (2к6) в логове, по 10–100 бронзовых на каждого.',
+        treasure: 'Логово: 10–100 бронзовых на каждого.'
+    });
+    defineCreature('lycanthrope-human', 'Ликантроп (человек)', GROUPS.monsters, 'по Чертам', 'по оружию и подготовке', 'none', { ground: [12, 24] }, { number: N('по облику и статье'), parent: 'lycanthrope' });
+    defineCreature('lycanthrope-wolf', 'Ликантроп (волк)', GROUPS.monsters, [1, 2], '1 (укус)', 'none', { ground: [18, 36] }, { number: N('по статье'), parent: 'lycanthrope' });
+    defineCreature('lycanthrope-bear', 'Ликантроп (медведь)', GROUPS.monsters, 6, '2 (лапа и укус)', 'none', { ground: [18, 36] }, { number: N('по статье'), parent: 'lycanthrope' });
+    defineCreature('lycanthrope-lion', 'Ликантроп (лев)', GROUPS.monsters, 4, '3 (укус и два когтя)', 'none', { ground: [18, 36] }, { number: N('по статье'), parent: 'lycanthrope' });
+    defineCreature('sea-serpent', 'Морской змей', GROUPS.monsters, '5–6 малый / 9–11 обычный / 12–14 исполинский', '1 (укус)', 0, { swim: [30, 60] }, {
+        number: fixed(1),
+        features: ['встречается поодиночке', 'величина по к6 в море'],
+        status: 'pending-special'
+    });
+    defineCreature('sea-serpent-small', 'Морской змей (малый)', GROUPS.monsters, [5, 6], '1 (укус)', 0, { swim: [30, 60] }, { number: fixed(1), parent: 'sea-serpent' });
+    defineCreature('sea-serpent-common', 'Морской змей (обычный)', GROUPS.monsters, [9, 11], '1 (укус)', 0, { swim: [30, 60] }, { number: fixed(1), parent: 'sea-serpent' });
+    defineCreature('sea-serpent-giant', 'Морской змей (исполинский)', GROUPS.monsters, [12, 14], '1 (укус)', 0, { swim: [30, 60] }, { number: fixed(1), parent: 'sea-serpent' });
+    defineCreature('nemean-lion', 'Немейский лев', GROUPS.monsters, 6, '3 (укус и два когтя)', 'none', { ground: [21, 42] }, {
+        number: fixed(1),
+        features: ['ранит только зачарованное оружие или магия', '+1 к БЗ против зачарованного оружия', '+3 к спасброскам против Чар']
+    });
+    defineCreature('roc', 'Рух', GROUPS.monsters, '15 (самка), 18 (самец)', '3 (клюв и два когтя)', 0, { ground: [6, 12], fly: [120, 240] }, {
+        number: N(),
+        lair: 'Гнездо в горах или на высоком плато пустыни.'
+    });
+    defineCreature('roc-female', 'Рух (самка)', GROUPS.monsters, 15, '3 (клюв и два когтя)', 0, { ground: [6, 12], fly: [120, 240] }, { number: N(), parent: 'roc' });
+    defineCreature('roc-male', 'Рух (самец)', GROUPS.monsters, 18, '3 (клюв и два когтя)', 0, { ground: [6, 12], fly: [120, 240] }, { number: N(), parent: 'roc' });
+    defineCreature('stymphalian-bird', 'Стимфалийская птица', GROUPS.monsters, 2, '1 (перо-дротик)', -1, { ground: [6, 12], swim: [6, 12], fly: [42, 84] }, { number: N() });
+    defineCreature('sphinx', 'Сфинкс', GROUPS.monsters, 3, '3 (укус и два когтя)', 0, { ground: [18, 36] }, {
+        number: fixed(1),
+        features: ['с человеческой головой; загадка'],
+        lair: 'Проход в пустыне или горах.',
+        treasure: 'На 4–5 (2к6) один бросок по таблице сокровищ.'
+    });
+    defineCreature('sphinx-beast', 'Сфинкс со звериной головой', GROUPS.monsters, 4, '3 (укус и два когтя)', 0, { ground: [18, 36] }, {
+        number: dice(1, 6),
+        parent: 'sphinx',
+        features: ['голова барана (1–3 к6) или ястреба (4–6 к6)', 'всегда нападает на нейтральные отряды и Свет']
+    });
+    defineCreature('chimera', 'Химера', GROUPS.monsters, 8, 'до 3 (по одной на голову)', 0, { ground: [18, 36], fly: [36, 72] }, {
+        number: fixed(1),
+        features: ['три головы', 'козлиная голова выдыхает пламя 15 м / 45°']
+    });
+
+    // --- Духи ---
+    defineCreature('aitvaras', 'Айтварас', GROUPS.elementals, 3, '1 (клюв)', -2, { ground: [6, 12], fly: [60, 120] }, {
+        number: fixed(1),
+        lair: 'Дом хозяина.'
+    });
+    defineCreature('salamander', 'Саламандра (малый дух огня)', GROUPS.elementals, 3, '2 (прикосновения)', 'none', { ground: [18, 36] }, {
+        number: N('призыв'), features: ['невосприимчива к Ослаблению', 'поджигает даже сырые дрова'],
+        status: 'pending-special'
+    });
+    defineCreature('magma-lizard', 'Магмовый ящер (большой дух огня)', GROUPS.elementals, 6, 'жаром', 'none', { ground: [18, 36] }, { number: N('призыв'), status: 'pending-special' });
+    defineCreature('sylph', 'Сильф (малый дух воздуха)', GROUPS.elementals, 3, '2 (удары воздухом)', 'none', { fly: [36, 72] }, { number: N('призыв'), status: 'pending-special' });
+    defineCreature('thunderbird', 'Громовая птица (большой дух воздуха)', GROUPS.elementals, 6, 'бурей', 'none', { fly: [36, 72] }, { number: N('призыв'), status: 'pending-special' });
+    defineCreature('undine', 'Ундина (малый дух воды)', GROUPS.elementals, 3, '2 (удары)', 'none', { ground: [12, 24], swim: [12, 24] }, { number: N('призыв'), status: 'pending-special' });
+    defineCreature('kin-mymidon', 'Кин-мирмид (большой дух воды)', GROUPS.elementals, 6, 'водой в радиусе 6 м', 'none', { ground: [12, 24], swim: [12, 24] }, { number: N('призыв'), status: 'pending-special' });
+    defineCreature('gnome', 'Гном (малый дух земли)', GROUPS.elementals, '3 (9 в облике огра)', '2', 'none', { ground: [9, 18] }, { number: N('призыв'), status: 'pending-special' });
+    defineCreature('son-of-gaia', 'Сын Геи (большой дух земли)', GROUPS.elementals, 12, 'сотрясением земли в радиусе 3 м', 'none', { ground: [9, 18] }, { number: N('призыв'), status: 'pending-special' });
+    defineCreature('etetraum', 'Этетраум (малый дух Астрала)', GROUPS.elementals, [3, 4], 'искажением эфира', 'none', { ground: [15, 30] }, { number: N('призыв'), status: 'pending-special' });
+    defineCreature('astral-well', 'Астральный колодец (большой дух Астрала)', GROUPS.elementals, 'бестелесен', 'переносом в Астрал', 'none', { ground: [6, 12] }, { number: N('призыв'), status: 'pending-special' });
+
+    // --- Звери Мира ---
+    defineCreature('wolf', 'Волк', GROUPS.beasts, [1, 2], '1 (укус)', -1, { ground: [18, 36] }, {
+        number: approximate(2, 20, 'стая'),
+        behavior: 'Сытая стая уходит, если оставить путь к отступлению.'
+    });
+    defineCreature('viper', 'Гадюка', GROUPS.beasts, 1, '1 (укус)', 'none', { ground: [3, 6], swim: [3, 6] }, {
+        number: dice(2, 6),
+        features: ['яд', 'застигнутая врасплох попадает автоматически'],
+        behavior: 'Уползает при возможности.'
+    });
+    defineCreature('hippocamp', 'Гиппокамп', GROUPS.beasts, 6, '2 (передние копыта)', 0, { ground: [1.5, 3], swim: [36, 72] }, {
+        number: approximate(2, 20, 'табун'),
+        treasure: 'Нет'
+    });
+    defineCreature('boar', 'Кабан', GROUPS.beasts, 3, '2 (клыки)', -1, { ground: [15, 30] }, {
+        number: approximate(2, 20, 'группа'),
+        features: ['невосприимчив к Ослаблению'],
+        behavior: 'В группе до пяти взрослых самцов; в больших стадах 1 секач, 3 свиньи, 1 поросёнок на пять голов.'
+    });
+    defineCreature('goat-sheep', 'Коза или овца', GROUPS.beasts, [1, 2], '1 (бодание)', -1, { ground: [15, 30] }, {
+        number: N('число не задано'),
+        lair: 'В горах и на побережье стада иногда принадлежат циклопам.'
+    });
+    defineCreature('goat', 'Коза', GROUPS.beasts, [1, 2], '1 (бодание)', -1, { ground: [15, 30] }, { number: N(), parent: 'goat-sheep' });
+    defineCreature('sheep', 'Овца', GROUPS.beasts, [1, 2], '1 (бодание)', -1, { ground: [15, 30] }, { number: N(), parent: 'goat-sheep' });
+    defineCreature('lion', 'Лев', GROUPS.beasts, 4, '3 (укус и два когтя)', -1, { ground: [18, 36] }, {
+        number: dice(2, 6),
+        features: ['засада 1–3 (к6)'],
+        behavior: 'Кормящихся можно обойти.'
+    });
+    defineCreature('horse', 'Лошадь', GROUPS.beasts, 6, '1 (копыта)', -1, { ground: [24, 48] }, {
+        number: approximate(3, 30, 'табун')
+    });
+    defineCreature('bear', 'Медведь', GROUPS.beasts, 6, '2 (лапа и укус)', -1, { ground: [18, 36] }, {
+        number: { kind: 'dice', count: 1, die: 6, mult: 1, note: '1–3 один, 4 два, 5 три, 6 четыре', faceMap: [1, 1, 1, 2, 3, 4] },
+        features: ['медведица с медвежатами Мораль не проверяет']
+    });
+    defineCreature('mule', 'Мул', GROUPS.beasts, 5, '1 (копыта)', -1, { ground: [18, 36] }, {
+        number: approximate(2, 20, 'одичавшие')
+    });
+    defineCreature('mule-packed', 'Мул с поклажей', GROUPS.beasts, 5, '1 (копыта)', -1, { ground: [18, 36] }, { number: N('по обстановке'), parent: 'mule' });
+    defineCreature('monkey', 'Обезьяна', GROUPS.beasts, '6 (самец), 4 (самка)', '2 (хватка и укус)', -1, { ground: [12, 24], climb: [6, 12] }, {
+        number: approximate(1, 10, 'группа'),
+        features: ['30% самцов, 40% самок, 30% детёнышей', 'детёныши не участвуют в бою']
+    });
+    defineCreature('monkey-male', 'Обезьяна (самец)', GROUPS.beasts, 6, '2 (хватка и укус)', -1, { ground: [12, 24], climb: [6, 12] }, { number: N(), parent: 'monkey' });
+    defineCreature('monkey-female', 'Обезьяна (самка)', GROUPS.beasts, 4, '2 (хватка и укус)', -1, { ground: [12, 24], climb: [6, 12] }, { number: N(), parent: 'monkey' });
+    defineCreature('pegasus', 'Пегас', GROUPS.beasts, 9, '2 (копыта)', -1, { ground: [30, 60], fly: [48, 96] }, { number: fixed(1) });
+    defineCreature('python', 'Питон', GROUPS.beasts, 5, '1 (укус или захват)', -1, { ground: [1.5, 3], swim: [3, 6] }, {
+        number: dice(1, 3),
+        behavior: 'Бросок 2к6: 2–4 уползает, 5–6 нападает при приближении, 7+ нападает сразу.'
+    });
+    defineCreature('tiger', 'Тигр', GROUPS.beasts, 5, '3 (укус и два когтя)', -1, { ground: [21, 42] }, {
+        number: dice(1, 6),
+        features: ['засада 1–3 (к6)']
+    });
+    defineCreature('aurochs', 'Тур', GROUPS.beasts, '12 (бык), 9 (корова)', '2 (рога и топтание)', -1, { ground: [24, 48] }, {
+        number: complex('На 8+ (2к6) одиночный бык; иначе бык, к6 коров и 2к6 телят'),
+        lair: null
+    });
+    defineCreature('aurochs-bull', 'Тур (бык)', GROUPS.beasts, 12, '2 (рога и топтание)', -1, { ground: [24, 48] }, { number: N(), parent: 'aurochs' });
+    defineCreature('aurochs-cow', 'Тур (корова)', GROUPS.beasts, 9, '2 (рога и топтание)', -1, { ground: [24, 48] }, { number: N(), parent: 'aurochs' });
+
+    // --- Люди ---
+    defineCreature('human', 'Человек', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, {
+        number: fixed(1),
+        features: ['занятие, подготовка, снаряжение и намерения — решение Рефери'],
+        behavior: 'Реакция только при неизвестных намерениях.'
+    });
+    defineCreature('human-soldiers', 'Солдаты', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, {
+        number: complex('2к6: 2–5 к6; 6–10 к6×10; 11–12 к6×100 (II.2)'),
+        features: ['предводители входят в численность'],
+        status: 'pending-special'
+    });
+    defineCreature('human-bandits', 'Разбойники', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, {
+        number: complex('Как у солдат; подготовка по прошлым занятиям (II.2)'),
+        status: 'pending-special'
+    });
+    defineCreature('human-peasants', 'Мирные жители', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, {
+        number: complex('2к6: 2–5 купцы, 6–7 обоз, 8–12 крестьяне (II.2)'),
+        status: 'pending-special'
+    });
+    defineCreature('human-spellcaster', 'Заклинатель', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, {
+        number: complex('Сопровождают к3 Воина (II.2)'),
+        status: 'pending-special'
+    });
+    // Занятия из ячеек таблиц: это варианты статьи «Человек», а не старые
+    // отряды 2.0. Численность каждого занятия решает Рефери.
+    defineCreature('human-hunter', 'Охотник', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, { number: N('по обстановке'), parent: 'human', articleName: 'Человек' });
+    defineCreature('human-woodcutter', 'Лесоруб', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, { number: N('по обстановке'), parent: 'human', articleName: 'Человек' });
+    defineCreature('human-shepherd', 'Пастух', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, { number: N('по обстановке'), parent: 'human', articleName: 'Человек' });
+    defineCreature('human-drover', 'Погонщик', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, { number: N('по обстановке'), parent: 'human', articleName: 'Человек' });
+    defineCreature('human-guide', 'Проводник', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, { number: N('по обстановке'), parent: 'human', articleName: 'Человек' });
+    defineCreature('human-caravan', 'Обоз', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, { number: complex('к6 повозок и к6×10 охраны (II.2)'), parent: 'human', articleName: 'Мирные жители', status: 'pending-special' });
+    defineCreature('human-fishermen', 'Рыбаки', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, { number: N('по обстановке'), parent: 'human', articleName: 'Человек' });
+    defineCreature('human-ferryman', 'Перевозчик', GROUPS.humans, 3, '1 (по оружию)', 0, { ground: [12, 24] }, { number: N('по обстановке'), parent: 'human', articleName: 'Человек' });
+
+    // ---------- encounter table ----------
+
+    var COLUMNS = [
+        { id: 'forest', name: 'Лес' },
+        { id: 'woodedHills', name: 'Лесистые холмы' },
+        { id: 'thickets', name: 'Чащоба' },
+        { id: 'jungle', name: 'Джунгли' },
+        { id: 'hills', name: 'Холмы' },
+        { id: 'mountains', name: 'Горы' },
+        { id: 'open', name: 'Открытая местность' },
+        { id: 'desert', name: 'Пустыня' },
+        { id: 'coast', name: 'Побережье' },
+        { id: 'rivers', name: 'Реки и озёра' },
+        { id: 'swamp', name: 'Болото' }
+    ];
+
+    function opt(id, cond, label) {
+        if (!REGISTRY[id]) throw new Error('Ячейка ссылается на неизвестную статью: ' + id);
+        var option = { id: id, name: label || REGISTRY[id].name };
+        if (cond) option.when = cond;
+        return option;
+    }
+    function options() { return { kind: 'options', options: Array.prototype.slice.call(arguments) }; }
+    function d6bands(bands) {
+        return {
+            kind: 'd6',
+            bands: bands.map(function (b) {
+                return { min: b[0], max: b[1], options: b[2].map(function (id) { return opt(id); }) };
+            })
+        };
+    }
+    function replaceBase(baseId, on, min, max, ids) {
+        return {
+            kind: 'options',
+            options: [opt(baseId)],
+            replacement: { on: on, min: min, max: max, options: ids.map(function (id) { return opt(id); }) }
+        };
+    }
+    function waterCell(riverId, lakeId) {
+        return { kind: 'water', river: [opt(riverId)], lake: [opt(lakeId)] };
+    }
+
+    var TABLES = {
+        forest: {
+            2: options(opt('unicorn-horse', null, 'Единорог'), opt('pegasus')),
+            3: options(opt('hamadryad'), opt('dryad')),
+            4: options(opt('troll'), opt('minotaur')),
+            5: d6bands([[1, 3, ['human-hunter', 'human-woodcutter']], [4, 5, ['human-bandits']], [6, 6, ['human-spellcaster']]]),
+            6: options(opt('boar')),
+            7: options(opt('wolf'), opt('aurochs')),
+            8: options(opt('bear')),
+            9: options(opt('fairy'), opt('elf')),
+            10: options(opt('centaur'), opt('bugbear')),
+            11: options(opt('ceryneian-hind'), opt('leshy')),
+            12: options(opt('dragon-great'))
+        },
+        woodedHills: {
+            2: options(opt('anakim')),
+            3: options(opt('trau'), opt('troll')),
+            4: options(opt('chimera'), opt('minotaur')),
+            5: options(opt('griffin'), opt('hippogriff')),
+            6: d6bands([[1, 3, ['human-soldiers']], [4, 5, ['human-bandits']], [6, 6, ['human-spellcaster']]]),
+            7: options(opt('boar'), opt('goat-sheep')),
+            8: options(opt('bear'), opt('wolf')),
+            9: options(opt('ogre'), opt('bugbear')),
+            10: options(opt('tengu'), opt('goblin', { night: true })),
+            11: options(opt('dragon')),
+            12: options(opt('dragon-great'))
+        },
+        thickets: {
+            2: options(opt('dragon-great')),
+            3: options(opt('hamadryad'), opt('leshy')),
+            4: options(opt('dryad'), opt('ceryneian-hind')),
+            5: options(opt('satyr'), opt('centaur')),
+            6: options(opt('bugbear'), opt('elf')),
+            7: options(opt('boar'), opt('aurochs')),
+            8: options(opt('bear'), opt('wolf')),
+            9: options(opt('tengu'), opt('fairy')),
+            10: options(opt('troll'), opt('minotaur')),
+            11: replaceBase('lycanthrope-bear', 'trail', 4, 6, ['human-bandits']),
+            12: options(opt('hydra'))
+        },
+        jungle: {
+            2: options(opt('hydra')),
+            3: options(opt('djinn'), opt('ifrit')),
+            4: options(opt('naga')),
+            5: options(opt('tiger'), opt('lycanthrope-lion')),
+            6: options(opt('python'), opt('viper', { water: 'any' })),
+            7: options(opt('monkey')),
+            8: d6bands([[1, 3, ['boar']], [4, 5, ['human-hunter']], [6, 6, ['human-bandits']]]),
+            9: options(opt('tigbanua'), opt('bugbear')),
+            10: options(opt('rakshasa')),
+            11: options(opt('tengu')),
+            12: options(opt('dragon-great'))
+        },
+        hills: {
+            2: options(opt('anakim')),
+            3: options(opt('nemean-lion')),
+            4: options(opt('chimera'), opt('roc')),
+            5: options(opt('ogre'), opt('bugbear')),
+            6: options(opt('hippogriff')),
+            7: options(opt('horse'), opt('sheep')),
+            8: d6bands([[1, 3, ['wolf']], [4, 5, ['human-shepherd']], [6, 6, ['human-bandits']]]),
+            9: options(opt('boar'), opt('aurochs')),
+            10: options(opt('griffin')),
+            11: options(opt('dragon')),
+            12: options(opt('dragon-great'))
+        },
+        mountains: {
+            2: options(opt('dragon-great')),
+            3: options(opt('trau')),
+            4: options(opt('roc'), opt('chimera')),
+            5: options(opt('troll'), opt('minotaur')),
+            6: options(opt('griffin'), opt('hippogriff')),
+            7: d6bands([[1, 3, ['dwarf']], [4, 5, ['human-drover']], [6, 6, ['human-soldiers']]]),
+            8: options(opt('goat'), opt('bear')),
+            9: options(opt('ogre'), opt('nymph-oread')),
+            10: options(opt('cyclops'), opt('sphinx')),
+            11: options(opt('dragon')),
+            12: options(opt('anakim'))
+        },
+        open: {
+            2: options(opt('pegasus'), opt('unicorn-horse', null, 'Единорог')),
+            3: options(opt('dragon')),
+            4: options(opt('nemean-lion'), opt('chimera')),
+            5: options(opt('lion'), opt('wolf')),
+            6: options(opt('boar'), opt('aurochs')),
+            7: d6bands([[1, 3, ['human-peasants']], [4, 4, ['human-soldiers']], [5, 5, ['human-bandits']], [6, 6, ['human-spellcaster']]]),
+            8: options(opt('aurochs'), opt('sheep')),
+            9: options(opt('horse')),
+            10: options(opt('griffin'), opt('elf')),
+            11: options(opt('hippogriff'), opt('roc')),
+            12: options(opt('dragon-great'))
+        },
+        desert: {
+            2: options(opt('unicorn-oryx')),
+            3: options(opt('ifrit')),
+            4: options(opt('basilisk')),
+            5: options(opt('sphinx')),
+            6: d6bands([[1, 3, ['human-guide']], [4, 5, ['human-caravan']], [6, 6, ['human-bandits']]]),
+            7: options(opt('viper'), opt('wolf')),
+            8: options(opt('mule-packed')),
+            9: options(opt('djinn', { oasis: true }), opt('ifrit')),
+            10: options(opt('roc'), opt('sphinx-beast')),
+            11: options(opt('ghoul')),
+            12: options(opt('hydra'))
+        },
+        coast: {
+            2: options(opt('sea-serpent', null, 'Морской змей'), opt('aspidochelone')),
+            3: options(opt('trau')),
+            4: options(opt('cyclops')),
+            5: options(opt('nymph-nereid'), opt('undine', null, 'Ундина')),
+            6: options(opt('hippocamp'), opt('sea-serpent-small')),
+            7: d6bands([[1, 3, ['human-fishermen']], [4, 5, ['human-ferryman']], [6, 6, ['human-bandits']]]),
+            8: options(opt('griffin')),
+            9: options(opt('wolf'), opt('sheep')),
+            10: options(opt('roc')),
+            11: options(opt('dragon')),
+            12: options(opt('sea-serpent-giant'))
+        },
+        rivers: {
+            2: options(opt('hydra', { lair: true }), opt('dragon')),
+            3: waterCell('nymph-naiad', 'stymphalian-bird'),
+            4: options(opt('naga'), opt('fairy', { night: true })),
+            5: options(opt('bear'), opt('aurochs')),
+            6: options(opt('boar'), opt('wolf')),
+            7: d6bands([[1, 3, ['human-fishermen']], [4, 5, ['human-ferryman']], [6, 6, ['human-bandits']]]),
+            8: options(opt('viper')),
+            9: options(opt('goat-sheep'), opt('goblin', { night: true })),
+            10: options(opt('python'), opt('al')),
+            11: options(opt('sea-serpent-small', { water: 'lake-big' }), opt('lycanthrope-bear')),
+            12: options(opt('dragon-great'))
+        },
+        swamp: {
+            2: options(opt('hydra', { lair: true }), opt('dragon')),
+            3: options(opt('djinn'), opt('ifrit')),
+            4: options(opt('al'), opt('naga')),
+            5: options(opt('stymphalian-bird')),
+            6: options(opt('goblin')),
+            7: options(opt('viper'), opt('boar')),
+            8: options(opt('python'), opt('fairy', { night: true })),
+            9: replaceBase('will-o-wisp', 'ford', 4, 6, ['human-bandits']),
+            10: options(opt('naga'), opt('bugbear')),
+            11: options(opt('lycanthrope-wolf')),
+            12: options(opt('dragon-great'))
+        }
+    };
+
+    // ---------- context ----------
+
+    function normalizeContext(ctx) {
+        ctx = ctx || {};
+        var out = {};
+        if (ctx.time === 'night' || ctx.time === 'day' || ctx.time === 'evening') out.time = ctx.time;
+        if (ctx.water === 'river' || ctx.water === 'lake' || ctx.water === 'lake-big' || ctx.water === 'none') out.water = ctx.water;
+        if (typeof ctx.oasis === 'boolean') out.oasis = ctx.oasis;
+        if (typeof ctx.lair === 'boolean') out.lair = ctx.lair;
+        if (typeof ctx.trail === 'boolean') out.trail = ctx.trail;
+        if (typeof ctx.ford === 'boolean') out.ford = ctx.ford;
+        return out;
+    }
+
+    function waterMatches(required, actual) {
+        if (required === 'any') return actual === 'river' || actual === 'lake' || actual === 'lake-big';
+        if (required === 'lake') return actual === 'lake' || actual === 'lake-big';
+        return required === actual;
+    }
+
+    function conditionState(cond, ctx) {
+        // 'ok' | 'no' | 'unknown'; unknown означает, что Рефери должен уточнить.
+        var unknown = [];
+        if (!cond) return { state: 'ok', missing: [] };
+        if (cond.night) {
+            if (ctx.time === undefined) unknown.push('time');
+            else if (ctx.time !== 'night') return { state: 'no', missing: [] };
+        }
+        if (cond.water) {
+            if (ctx.water === undefined) unknown.push('water');
+            else if (!waterMatches(cond.water, ctx.water)) return { state: 'no', missing: [] };
+        }
+        if (cond.oasis) {
+            if (ctx.oasis === undefined) unknown.push('oasis');
+            else if (!ctx.oasis) return { state: 'no', missing: [] };
+        }
+        if (cond.lair) {
+            if (ctx.lair === undefined) unknown.push('lair');
+            else if (!ctx.lair) return { state: 'no', missing: [] };
+        }
+        if (cond.trail) {
+            if (ctx.trail === undefined) unknown.push('trail');
+            else if (!ctx.trail) return { state: 'no', missing: [] };
+        }
+        if (cond.ford) {
+            if (ctx.ford === undefined) unknown.push('ford');
+            else if (!ctx.ford) return { state: 'no', missing: [] };
+        }
+        return { state: unknown.length ? 'unknown' : 'ok', missing: unknown };
+    }
+
+    function filterOptions(list, ctx) {
+        var valid = [];
+        var excluded = [];
+        var needs = [];
+        list.forEach(function (option) {
+            var check = conditionState(option.when, ctx);
+            if (check.state === 'ok') valid.push(option);
+            else if (check.state === 'no') excluded.push({ id: option.id, reason: 'несовместимое обстоятельство' });
+            else {
+                excluded.push({ id: option.id, reason: 'контекст не уточнён: ' + check.missing.join(', ') });
+                check.missing.forEach(function (m) { if (needs.indexOf(m) < 0) needs.push(m); });
+            }
+        });
+        return { valid: valid, excluded: excluded, needs: needs };
+    }
+
+    function findBand(cell, face) {
+        for (var i = 0; i < cell.bands.length; i++) {
+            if (face >= cell.bands[i].min && face <= cell.bands[i].max) return cell.bands[i];
+        }
+        return null;
+    }
+
+    function resolveCell(column, sum, context, rng, known) {
+        if (!TABLES[column]) throw new Error('Неизвестный столбец: ' + column);
+        if (sum < 2 || sum > 12) throw new Error('Сумма 2к6 вне диапазона: ' + sum);
+        var cell = TABLES[column][sum];
+        var ctx = normalizeContext(context);
+        var result = {
+            status: 'resolved',
+            version: VERSION,
+            column: column,
+            sum: sum,
+            cellKind: cell.kind,
+            candidates: [],
+            excluded: [],
+            needs: [],
+            selected: null,
+            replacement: null,
+            rolls: []
+        };
+
+        if (known) {
+            if (!REGISTRY[known.id]) throw new Error('Неизвестная известная встреча: ' + known.id);
+            result.status = 'known';
+            result.selected = known.id;
+            result.candidates = [known.id];
+            return result;
+        }
+
+        if (cell.kind === 'water') {
+            var waterCheck = conditionState({ water: 'river' }, ctx);
+            var lakeCheck = conditionState({ water: 'lake' }, ctx);
+            if (ctx.water === undefined) {
+                result.status = 'needs-context';
+                result.needs = ['water'];
+                result.excluded = [
+                    { id: cell.river[0].id, reason: 'контекст не уточнён: water' },
+                    { id: cell.lake[0].id, reason: 'контекст не уточнён: water' }
+                ];
+                return result;
+            }
+            var waterOptions = ctx.water === 'river' ? cell.river : (lakeCheck.state === 'ok' ? cell.lake : null);
+            if (!waterOptions) {
+                result.status = 'no-valid';
+                return result;
+            }
+            result.candidates = waterOptions.map(function (o) { return o.id; });
+            result.selected = waterOptions[0].id;
+            return result;
+        }
+
+        var options;
+        if (cell.kind === 'd6') {
+            var face = rng.d6('к6 по ячейке ' + column + ' ' + sum);
+            result.rolls.push({ kind: 'd6', face: face, purpose: 'ячейка' });
+            var band = findBand(cell, face);
+            if (!band) throw new Error('Нет полосы к6 для грани ' + face);
+            options = band.options;
+        } else {
+            options = cell.options;
+        }
+
+        var filtered = filterOptions(options, ctx);
+        result.excluded = filtered.excluded;
+        result.needs = filtered.needs;
+
+        if (filtered.valid.length === 0) {
+            if (filtered.needs.length) {
+                result.status = 'needs-context';
+            } else {
+                result.status = 'no-valid';
+            }
+            return result;
+        }
+        if (filtered.needs.length) {
+            // Есть допустимые варианты, но судьба исключённых зависит от контекста.
+            result.status = 'needs-context';
+            result.candidates = filtered.valid.map(function (o) { return o.id; });
+            return result;
+        }
+
+        if (cell.replacement) {
+            var onKey = cell.replacement.on;
+            var onUnknown = ctx[onKey] === undefined;
+            if (onUnknown) {
+                result.status = 'needs-context';
+                result.needs = [onKey];
+                result.candidates = filtered.valid.map(function (o) { return o.id; });
+                return result;
+            }
+            if (ctx[onKey]) {
+                var replayFace = rng.d6('к6 замены');
+                result.rolls.push({ kind: 'd6', face: replayFace, purpose: 'замена' });
+                if (replayFace >= cell.replacement.min && replayFace <= cell.replacement.max) {
+                    var replFiltered = filterOptions(cell.replacement.options, ctx);
+                    result.candidates = replFiltered.valid.map(function (o) { return o.id; });
+                    result.selected = chooseUniform(replFiltered.valid, rng, 'выбор замены').id;
+                    result.replacement = { on: onKey, face: replayFace };
+                    return result;
+                }
+            }
+        }
+
+        result.candidates = filtered.valid.map(function (o) { return o.id; });
+        if (filtered.valid.length === 1) {
+            result.selected = filtered.valid[0].id;
+            return result;
+        }
+        var chosen = chooseUniform(filtered.valid, rng, 'выбор варианта встречи');
+        result.selected = chosen.id;
+        return result;
+    }
+
+    function rollEncounter(column, context, rng) {
+        if (context && context.known) {
+            if (!REGISTRY[context.known.id]) throw new Error('Неизвестная известная встреча: ' + context.known.id);
+            return {
+                status: 'known',
+                version: VERSION,
+                column: column || null,
+                sum: null,
+                cellKind: null,
+                candidates: [context.known.id],
+                excluded: [],
+                needs: [],
+                selected: context.known.id,
+                replacement: null,
+                rolls: []
+            };
+        }
+        var first = rng.d6('2к6 таблицы');
+        var second = rng.d6('2к6 таблицы');
+        var sum = first + second;
+        var result = resolveCell(column, sum, context, rng);
+        result.dice = [first, second];
+        return result;
+    }
+
+    // ---------- exports ----------
+
+    return {
+        VERSION: VERSION,
+        REVISION: REVISION,
+        SOURCE: SOURCE,
+        columns: COLUMNS,
+        registry: REGISTRY,
+        registryList: REGISTRY_LIST,
+        table: TABLES,
+        cell: function (column, sum) { return TABLES[column] ? TABLES[column][sum] : null; },
+        creature: function (id) { return REGISTRY[id] || null; },
+        createRollSource: createRollSource,
+        chooseUniform: chooseUniform,
+        population: {
+            fixed: fixed,
+            dice: dice,
+            approximate: approximate,
+            unknown: unknown,
+            complex: complex,
+            describe: describePopulation,
+            roll: rollPopulation
+        },
+        resolveCell: resolveCell,
+        rollEncounter: rollEncounter,
+        RefereeDecision: RefereeDecision
+    };
+})();
+
+</script>
+
 <script>
 /* ================= MAP GENERATOR ================= */
 
