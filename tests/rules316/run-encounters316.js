@@ -1228,6 +1228,34 @@ test('сценарий: необязательное логово и добыч�
   assert.strictEqual(state.treasure.status, 'prepared');
 });
 
+test('процесс: обычная статья с бросаемой численностью не теряет namespace населения', () => {
+  const state = P.encounters.run({
+    mode: 'manual', articleId: 'bear', activity: 'marching'
+  }, rng([1]));
+  assert.strictEqual(state.status, 'completed');
+  assert.strictEqual(state.generation.kind, 'ordinary');
+  assert.strictEqual(state.generation.total, 1);
+  assert.strictEqual(state.generation.parts[0].count, 1);
+});
+
+test('таблица: ночной вариант не выбирается днём и доступен ночью', () => {
+  const day = P.resolveCell('woodedHills', 10, { time: 'day' }, rng([]));
+  assert.strictEqual(day.status, 'resolved');
+  assert.deepStrictEqual(day.candidates, ['tengu']);
+  assert.strictEqual(day.selected, 'tengu');
+  const night = P.resolveCell('woodedHills', 10, { time: 'night' }, rng([1]));
+  assert.deepStrictEqual(night.candidates, ['tengu', 'goblin']);
+  assert.ok(night.selected === 'tengu' || night.selected === 'goblin');
+});
+
+test('таблица: resume с null-полями не считается уже выпавшей гранью', () => {
+  const result = P.resolveCell('thickets', 11, { trail: true }, rng([1]), null, {
+    dice: [5, 6], cellRoll: null, replacementRoll: null
+  });
+  assert.strictEqual(result.status, 'resolved');
+  assert.ok(result.selected);
+});
+
 // ---------- ИТОГ ----------
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

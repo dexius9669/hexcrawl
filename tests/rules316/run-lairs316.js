@@ -848,6 +848,17 @@ test('состояние: повторная сборка не перебрас�
   assert.strictEqual(JSON.stringify(first.treasure), JSON.stringify(second.treasure));
 });
 
+test('состояние: уровень бокового входа задаётся Рефери без броска', () => {
+  const state = L.create('dwarf', { decisions: { chambersPerLevel: 21 } }, rng(repeat(1000, 3)));
+  assert.strictEqual(state.status, 'ready');
+  const side = state.structure.sideEntranceLevels[0];
+  assert.ok(side);
+  L.setSideEntranceLevel(state, side.sideId, 1);
+  assert.strictEqual(state.structure.sideEntranceLevels[0].level, 1);
+  L.setSideEntranceLevel(state, side.sideId, null);
+  assert.strictEqual(state.structure.sideEntranceLevels[0].level.status, 'referee');
+});
+
 // ---------- сводка ----------
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

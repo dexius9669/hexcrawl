@@ -611,6 +611,53 @@ test('клад: неизвестная стоимость магического
   assert.ok(/не является наличными/.test(totals.note));
 });
 
+// ---------- наследство и статуя (II.6a) ----------
+
+test('наследство: 8+ даёт право, 7 зависит от удвоенного возраста', () => {
+  const yes = T.magic.inheritance.check({ age: 24 }, rng([4, 4]));
+  assert.strictEqual(yes.status, 'inherits');
+  assert.strictEqual(yes.doubledAge, 48);
+  const no = T.magic.inheritance.check({ age: 22 }, rng([3, 4, 2]));
+  assert.strictEqual(no.sum, 7);
+  assert.strictEqual(no.doubledAge, 44);
+  assert.strictEqual(no.threshold, 1);
+  assert.strictEqual(no.inherits, false);
+});
+
+test('наследство: семейный меч признаёт наследника без отдельного броска', () => {
+  const loot = T.magic.inheritance.loot({}, rng(Array(20).fill(1)));
+  assert.strictEqual(loot.sum, 2);
+  assert.strictEqual(loot.items.length, 1);
+  assert.strictEqual(loot.items[0].kind, 'sword');
+  assert.strictEqual(loot.items[0].relation.status, 'known');
+});
+
+test('статуя: к6 даёт оглушение, ранение, паралич, смерть или смену принадлежности', () => {
+  const stun = T.magic.statueEffect({ roll: 1 }, rng([4]));
+  assert.strictEqual(stun.stunRounds, 2);
+  assert.strictEqual(stun.wound, false);
+  const four = T.magic.statueEffect({ roll: 4 }, rng([1, 6]));
+  assert.strictEqual(four.wound, true);
+  assert.strictEqual(four.paralysisRounds, 3);
+  const six = T.magic.statueEffect({ roll: 6 }, rng([]));
+  assert.strictEqual(six.affiliationChange, true);
+});
+
+test('артефакт помечает вид и уважает недоступность', () => {
+  const present = T.magic.artifact({ id: '02', state: {} }, rng([]));
+  assert.strictEqual(present.kind, 'artifact');
+  assert.strictEqual(present.status, 'present');
+  const unavailable = T.magic.artifact({ id: '02', state: { '02': { status: 'owned', copies: 1 } } }, rng([]));
+  assert.strictEqual(unavailable.kind, 'artifact');
+  assert.strictEqual(unavailable.status, 'unavailable');
+});
+
+test('деньги: разбор и обратный пересчёт остаются в движке', () => {
+  assert.deepStrictEqual(T.coins.breakdown(202000), { gold: 20, silver: 20, bronze: 0 });
+  assert.strictEqual(T.coins.value({ bronze: 30, silver: 2, gold: 1 }), 10230);
+  assert.strictEqual(T.coins.fromSilver(2.5), 250);
+});
+
 // ---------- итог ----------
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
