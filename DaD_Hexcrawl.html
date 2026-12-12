@@ -4486,6 +4486,30 @@ var PSIU316 = (function () {
 
     // ---------- magic items ----------
 
+    var MAGIC_RULES = {
+        force: [
+            { id: 'ordinary', name: 'Обычные', cost: 6, save: '8+', protectionMod: 0 },
+            { id: 'strong', name: 'Сильные', cost: 9, save: '9+', protectionMod: -1 },
+            { id: 'great', name: 'Великие', cost: 13, save: '10+', protectionMod: -2 }
+        ],
+        protection: [
+            { max: 2, result: 'Полное действие Чар и осложнение' },
+            { min: 3, max: 5, result: 'Полное действие Чар' },
+            { min: 6, max: 8, result: 'Частичная защита' },
+            { min: 9, max: 11, result: 'Полная защита' },
+            { min: 12, result: 'Полная защита с преимуществом' }
+        ],
+        storedMagic: [
+            'Одно применение помогающего предмета поглощает до 3 единиц вновь возникающего Напряжения, если не указано иначе',
+            'Предмет не увеличивает личный Предел Напряжения, не снимает накопленного Напряжения и не даёт отсутствующих знаний',
+            'Для одного сотворения используют только один помогающий предмет',
+            'Расход учитывается в начале подготовки и не возвращается при срыве или неудаче',
+            'При достигнутом Пределе Напряжения можно сотворить формулу, если предмет поглощает всю её фактическую стоимость'
+        ],
+        specialPenetration: 'Зачарованный доспех или щит позволяет сделать БЗ: 2к6 + М на 9+; М=0 также даёт это право',
+        source: 'Приложение III. Как читать свойства'
+    };
+
     var MAGIC_FIND_TABLE = [
         { min: 1, max: 2, category: 'sword' },
         { min: 3, max: 3, category: 'armor' },
@@ -5866,6 +5890,7 @@ var PSIU316 = (function () {
                 artifactForm: rollArtifactForm,
                 artifactList: rollArtifactList,
                 fromHuman: generateMagicItemFromHuman,
+                rules: MAGIC_RULES,
                 gifts: SWORD_GIFTS,
                 amulets: AMULET_INFO,
                 talismans: TALISMAN_INFO,

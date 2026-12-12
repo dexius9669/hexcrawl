@@ -401,6 +401,13 @@ test('артефакты: недоступная уникальная релик
   assert.ok(present.effects.length > 0);
 });
 
+test('магические предметы: общие таблицы силы и защиты', () => {
+  assert.strictEqual(T.magic.rules.force.length, 3);
+  assert.deepStrictEqual(T.magic.rules.force.map(f => [f.cost, f.save, f.protectionMod]), [[6, '8+', 0], [9, '9+', -1], [13, '10+', -2]]);
+  assert.strictEqual(T.magic.rules.protection.length, 5);
+  assert.ok(/М=0/.test(T.magic.rules.specialPenetration));
+});
+
 test('магическая находка: категории «П» и pending', () => {
   const category = { 1: 'sword', 2: 'sword', 3: 'armor', 4: 'amulet', 5: 'talisman', 6: 'artifact' };
   for (let roll = 1; roll <= 6; roll++) {
