@@ -39,6 +39,14 @@ const H = P.hoards;
 const rng = (faces) => P.createRollSource(faces);
 const many = (n) => Array(n).fill(1);
 
+function bareHoard(bronze, silver, gold) {
+  return {
+    coins: { bronze, silver, gold },
+    slots: { magic: 0, gems: 0, jewelry: 0, books: 0, other: 0 },
+    items: { magic: [], gems: [], jewelry: [], books: [], other: [] }
+  };
+}
+
 function parseCell(text) {
   return T.cache.parse(text);
 }
@@ -127,6 +135,16 @@ test('монеты: Нагрузка 0/199/200/201 и общий счёт мет
   assert.strictEqual(T.coins.load(201), 2);
   assert.strictEqual(T.coins.load(199 + 1), 1);
   assert.strictEqual(T.coins.load(100 + 100 + 1), 2);
+});
+
+test('монеты: Нагрузка 199/200/201 по общему числу разных металлов', () => {
+  assert.strictEqual(H.totals(bareHoard(99, 100, 0)).coinLoad, 1);
+  assert.strictEqual(H.totals(bareHoard(100, 99, 0)).coinLoad, 1);
+  assert.strictEqual(H.totals(bareHoard(100, 100, 0)).coinLoad, 1);
+  assert.strictEqual(H.totals(bareHoard(101, 100, 0)).coinLoad, 2);
+  assert.strictEqual(H.totals(bareHoard(0, 199, 0)).coinLoad, 1);
+  assert.strictEqual(H.totals(bareHoard(0, 0, 201)).coinLoad, 2);
+  assert.strictEqual(H.totals(bareHoard(100, 100, 200)).coinLoad, 2);
 });
 
 test('самоцветы: Нагрузка 11/12/13 и изъян', () => {
@@ -313,10 +331,15 @@ test('мечи: отношение к носителю — отдельный б
 });
 
 test('доспехи: все виды, М и М=0', () => {
+  const names = {
+    1: 'Щит', 2: 'Щит', 3: 'Кольчужный хауберк', 4: 'Кольчужный хауберк',
+    5: 'Полный кольчужный доспех', 6: 'Усиленный кольчужный доспех'
+  };
   for (let itemRoll = 1; itemRoll <= 6; itemRoll++) {
     for (let sum = 7; sum <= 12; sum++) {
       const [a, b] = facesForSum(sum);
       const armor = T.magic.armor(rng([itemRoll, a, b]));
+      assert.strictEqual(armor.name, names[itemRoll], itemRoll);
       assert.strictEqual(armor.enchanted, true);
       assert.ok(armor.m >= 0 && armor.m <= 3);
       assert.ok(armor.load.value >= 1);
@@ -399,6 +422,42 @@ test('артефакты: недоступная уникальная релик
   const present = T.magic.artifact({ id: '01', state: {}, form: 'Доспех' }, rng([]));
   assert.strictEqual(present.status, 'present');
   assert.ok(present.effects.length > 0);
+});
+
+test('артефакты: форма готовой реликвии берётся из перечня, без броска', () => {
+  const forms = {
+    '01': 'Доспех', '02': 'Меч', '03': 'Лук', '04': 'Топор', '05': 'Кинжал', '06': 'Трезубец',
+    '07': 'Стрела', '08': 'Плащ', '09': 'Лук', '10': 'Вода', '11': 'Рог', '12': 'Рог',
+    '13': 'Молот', '14': 'Молот', '15': 'Топор', '16': 'Топор', '17': 'Ковёр', '18': 'Котёл',
+    '19': 'Кубок', '20': 'Вино', '21': 'Шлем', '22': 'Жезл', '23': 'Скипетр', '24': 'Камень-сердце'
+  };
+  for (const id of Object.keys(forms)) {
+    const artifact = T.magic.artifact({ id, state: {} }, rng([]));
+    assert.strictEqual(artifact.status, 'present', id);
+    assert.strictEqual(artifact.form, forms[id], id);
+    assert.strictEqual(artifact.formRoll, null, id);
+  }
+  const random = rng([1, 1]);
+  const rolled = T.magic.artifact({}, random);
+  assert.strictEqual(rolled.id, '01');
+  assert.strictEqual(rolled.form, 'Доспех');
+  assert.strictEqual(random.remaining(), 0);
+});
+
+test('артефакты: состояние «занят» закрывает реликвию даже при copies: 0', () => {
+  const state = { '02': { status: 'owned', copies: 0, trace: 'Меч Крови у короля Тьмы' } };
+  const out = T.magic.artifact({ id: '02', state }, rng([]));
+  assert.strictEqual(out.status, 'unavailable');
+  assert.strictEqual(out.trace, 'Меч Крови у короля Тьмы');
+});
+
+test('артефакты: у каждой готовой реликвии есть форма и описание', () => {
+  for (const id of Object.keys(T.magic.artifacts)) {
+    const info = T.magic.artifacts[id];
+    assert.ok(info.name, id);
+    assert.ok(info.form, id);
+    assert.ok(Array.isArray(info.effects) && info.effects.length > 0, id);
+  }
 });
 
 test('магические предметы: общие таблицы силы и защиты', () => {
