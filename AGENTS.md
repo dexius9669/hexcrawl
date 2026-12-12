@@ -8,12 +8,60 @@ No build, test, lint, typecheck, or git hooks. Files:
   (Daniel Hugh Boggs, 2011), ~7,555 lines. Source of truth **for map and
   settlement generation only** (see "Rule sources" below).
 - `DaD_Hexcrawl.html` — a single-file, dependency-free generator (open directly
-  in a browser). Five tabs: "Броски по таблице" (single-hex roll log),
-  "Генератор карты" (map), "Генератор встреч" (wilderness encounters and a
-  compact travel block for direction / getting lost), "Логова", "Сокровища".
+  in a browser). The tab bar is: «Гекс» (single-hex generation and history),
+  «Карта» (map), «Встречи» (wilderness encounters plus collapsed travel
+  tools), «Логова», «Сокровища». Internal tab ids remain `roll`, `map`,
+  `encounter`, `lair`, `treasure`.
 - `index.html` — redirect to `DaD_Hexcrawl.html`. The book references both the
   redirect and the HTML file name directly; keep both paths working.
 - `progress.md` — status log; record durable state there.
+- `README.md` — short public description of the app and the visual system.
+- `docs/` — `VISUAL_AUDIT.md`, `DESIGN_SYSTEM.md`,
+  `VISUAL_REDESIGN_REPORT.md`, `TEST_REPORT.md`,
+  `FUTURE_RULES_MIGRATION.md`, `screenshots/` (before/after, Chromium 1440).
+
+## Visual system (iteration I, 2026-12-12)
+
+The generator shares the character sheet's design system
+(`fame-fortune_charsheet/src/ui/style.css`, `origin/main` =
+`4d9b5ca55c03ef9c7ba1be75235afd7ba98534bf`). The authority is
+`docs/DESIGN_SYSTEM.md`; do not introduce a second palette or scale.
+
+- **Tokens.** `--bg`, `--surface-1..3`, `--border(-strong)`, `--text`,
+  `--text-2`, `--accent`, `--accent-ink`, `--positive`, `--negative`,
+  `--negative-text`, `--info`, `--warning`; `--s1..--s6` = 4/8/12/16/24/32 px;
+  controls 40 px, large 44 px, fields 42 px, radius 3 px, border 1 px.
+  Body text is 18 px (`--text-base`); do not shrink it for compactness and do
+  not uppercase field labels.
+- **Themes.** `:root[data-theme="light"]`; default is `dark` (attribute set in
+  `<html>`). The inline `<head>` script reads
+  `localStorage['psiu:fame-fortune:theme']` before the stylesheet so there is
+  no flash. `#themeToggle` toggles and persists; `meta[theme-color]` follows.
+- **Fonts.** Gentium Book Plus (400/700, cyrillic + latin), Averia Serif
+  Libre, Aladin, Noto Sans Runic, all embedded as base64 `woff2` with the OFL
+  notices in the file header. Averia/Aladin have no Cyrillic: Russian
+  headings fall back to Gentium by design.
+- **Shell.** `.app-shell[data-screen="…"]` sets the working width: `roll` =
+  1132 px, `encounter`/`lair`/`treasure` = 832 px, `map` = full width.
+  Do not wrap everything in one card. `showTab()` owns tab state: it toggles
+  `.tab-btn.active`, `aria-selected`, `tabindex`, the `hidden` attribute of
+  `.tab` sections and `data-screen`; it also schedules the map resize.
+- **Components.** Primary `button.action`; secondary `button`/`.tool-btn`;
+  text `button.text-button`; danger `button.btn-clear`/`.danger`; menu
+  `details.map-more`; fields `.controls`/`.fields`; facts `.facts`;
+  result rows `.enc-step`; nested treasure `details.enc-cache`; empty
+  `.empty`/`.hint`.
+- **Map palette exception.** The canvas keeps `--map-paper` `#f4efe3`, pastel
+  fills and vector glyphs in both themes; the theme changes the interface
+  around the map only. PNG export uses `MAP_PALETTE`, not CSS variables.
+- **Map canvas.** `.canvas-container` has an explicit height;
+  `onMapShown()` waits for `requestAnimationFrame` before `resizeCanvas()`,
+  because the shell width changes between tabs. Do not add a width transition
+  to `.app-shell`: it made the canvas keep an intermediate width.
+- **Line tools.** `mapFeatures[].points` are `[x, y]` pairs (drawing,
+  `distToSeg`, hit-testing all read pairs). `eraseFeatureAt` takes the same
+  pair form. This was broken before iteration I; do not reintroduce objects
+  in `points`.
 
 ## Rule sources — two, by purpose
 
@@ -212,10 +260,9 @@ separate from rendering so they can be tested with forced dice.
 
 ## No build / how to verify
 
-No test suite; the JS is inline in `DaD_Hexcrawl.html`. Sanity-check by extracting the
-`<script>` body and running `new Function(js)` under Node (optionally with a
-stub DOM), e.g.:
-`node -e 'const h=require("fs").readFileSync("DaD_Hexcrawl.html","utf8");new Function(h.match(/<script>([\s\S]*?)<\/script>/)[1]);'`
+No test suite; the JS is inline in `DaD_Hexcrawl.html`. Sanity-check by extracting each
+`<script>` body and running `new Function(js)` under Node:
+`node -e 'const h=require("fs").readFileSync("DaD_Hexcrawl.html","utf8");[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach(x=>new Function(x[1]));console.log("JS OK")'`
 
 For logic checks, run the extracted script in a Node `vm` context with a stub
 `document`/canvas, then override the global `roll(n)` with a queue of forced
@@ -230,6 +277,19 @@ generation, fine-grid geometry, drag helpers, JSON round-trip and exports. Compa
 forced `roll` queue to prove the generation rules did not change; use
 Playwright/Firefox screenshots for the canvas itself (5×5, detail grid, zoom,
 drag, book placement, ocean/arctic, mobile).
+
+Browser verification (used in iteration I, results in `docs/TEST_REPORT.md`):
+
+- Chromium from `~/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`
+  with Playwright installed in `fame-fortune_charsheet/node_modules`.
+- Open `file:///…/DaD_Hexcrawl.html`, collect `pageerror`/`console.error`.
+- Seeded parity: set an LCG over `Math.random`, call the pure functions in the
+  old (`git show main:DaD_Hexcrawl.html`) and new file, compare JSON.
+- Screenshots for `docs/screenshots/` are 1440×1000; the matrix checks
+  320/390/768/1024/1440/1920 px in both themes, comparing
+  `scrollWidth` with `innerWidth`.
+- A system Firefox headless screenshot is a rendering smoke test only; it does
+  not collect console errors.
 
 ## OCR gotchas — grep/parse carefully
 
