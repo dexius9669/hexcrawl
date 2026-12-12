@@ -286,7 +286,7 @@ Chromium 1248, `file://`, 1440×1000 и 390×844:
 
 ## 1. Нормативные тесты
 
-`node tests/rules316/run-treasures316.js` — **39 passed, 0 failed**.
+`node tests/rules316/run-treasures316.js` — **40 passed, 0 failed**.
 
 Покрыто:
 
