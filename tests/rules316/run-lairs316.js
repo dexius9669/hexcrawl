@@ -306,12 +306,18 @@ test('охрана: главный вход — каждый десятый в �
 });
 
 test('охрана: недостаток гоблинов не создаёт новых', () => {
+  // Книжный максимум главной стражи — 100. Прежние 200 обходили
+  // валидацию prefills (II7-010-R01). Нехватка остаётся при допустимых 100:
+  // требуется 90 без доспехов и 10 в доспехах, доступны 72 и 18.
   const { lair } = finishWith('goblin', {
-    populationNumber: 90, sideEntrances: [], mainGuard: 200
+    populationNumber: 90, sideEntrances: [], mainGuard: 100
   }, repeat(20));
-  assert.strictEqual(lair.population.conservation.assigned, 90);
-  assert.strictEqual(lair.structure.guardShortages[0].shortfall, 110);
+  assert.strictEqual(lair.population.conservation.assigned, 82);
+  assert.strictEqual(lair.structure.guardShortages[0].shortfall, 18);
+  assert.strictEqual(lair.structure.guards.find(g => g.id === 'goblin-main-guard').count, 72);
+  assert.strictEqual(lair.structure.guards.find(g => g.id === 'goblin-main-armored').count, 10);
   assert.strictEqual(lair.population.total, 105);
+  assert.strictEqual(lair.population.conservation.ok, true);
 });
 
 // ---------- комплекс дварфов ----------
