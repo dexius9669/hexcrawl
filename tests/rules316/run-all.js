@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Все нормативные тесты 3.3.16: II.1–II.5.
+// Все нормативные тесты 3.3.16: II.1–II.6c.
 'use strict';
 const { execFileSync } = require('child_process');
 const path = require('path');
