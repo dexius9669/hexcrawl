@@ -22951,20 +22951,24 @@ function renderCache(cache, owner) {
 function profileText(profile) {
     if (!profile) return [];
     var parts = [];
+    function quantityText(value) {
+        if (typeof value === 'number') return fmt(value);
+        if (!value) return '';
+        if (value.count !== undefined) return quantityText(value.count);
+        if (value.dice) return { d6: 'к6', d3: 'к3' }[value.dice] || '';
+        return value.min !== undefined ? value.min + '–' + value.max : '';
+    }
     (profile.coins || []).forEach(function (coin) {
         var metal = coin.metal === 'gold' ? 'золотых' : (coin.metal === 'silver' ? 'серебряных' : 'бронзовых');
-        var amount = coin.dice ? coin.dice + ' (' + metal + ')' : (coin.min !== undefined ? coin.min + '–' + coin.max + ' ' + metal : metal);
+        var amount = quantityText(coin) + ' ' + metal;
         parts.push(amount);
     });
-    ['gems', 'jewelry', 'books', 'other', 'magic'].forEach(function (key) {
+    ['gems', 'jewelry', 'books', 'things', 'other', 'magic'].forEach(function (key) {
         var value = profile[key];
         if (!value) return;
-        var name = { gems: 'самоцветы', jewelry: 'украшения', books: 'книги', other: 'прочие', magic: 'магия' }[key];
-        if (typeof value === 'object') {
-            parts.push((value.dice ? value.dice + ' ' : (value.min !== undefined ? value.min + '–' + value.max + ' ' : '')) + name);
-        } else {
-            parts.push(fmt(value) + ' ' + name);
-        }
+        var name = { gems: 'самоцветы', jewelry: 'украшения', books: 'книги', things: 'прочие сокровища', other: 'прочие сокровища', magic: 'магические предметы' }[key];
+        parts.push(quantityText(value) + ' ' + name + (value.valueMultiplier ? ' (стоимость ×' + value.valueMultiplier + ')' : '') +
+            (value.onD6 ? ' на ' + value.onD6.min + (value.onD6.min === value.onD6.max ? '' : '–' + value.onD6.max) + ' при к6' : ''));
     });
     return parts;
 }
@@ -22979,42 +22983,44 @@ var TREASURE_OWNER_LABELS = {
 };
 
 function renderAggregateEntry(entry, owner) {
+    var ownerLabel = TREASURE_OWNER_LABELS[entry.owner] || entry.owner || (entry.ranges ? 'Общий клад троллей' : 'Добыча');
     if (entry.hoard) return ((entry.profileResolution && !entry.profileResolution.complete) || (entry.unexpanded && entry.unexpanded.length)
-        ? '<p class="hint">Показана известная часть сокровищ. Остальные количества ещё не определены.</p>' : '') + renderHoard(entry.hoard, owner) + profileControl(entry, owner);
+        ? '<p class="hint">Показана известная часть сокровищ. Остальные количества ещё не определены.</p>' : '') + renderHoard(entry.hoard, owner, entry.owner || entry.ranges ? ownerLabel : null) + profileControl(entry, owner);
     if (entry.cache) return renderCache(entry.cache, owner);
     if (entry.count === 0) return '';
     if (entry.gems) return renderItem({ kind: 'gems', count: entry.gems.length, items: entry.gems, valueBronze: entry.gems.reduce(function (s, g) { return s + (g.valueBronze || 0); }, 0) }, owner);
     var html = '<div class="psiu-treasure">';
-    var ownerLabel = TREASURE_OWNER_LABELS[entry.owner] || entry.owner || (entry.ranges ? 'Общий клад троллей' : 'Добыча');
     html += '<div class="psiu-treasure-title">' + esc(ownerLabel) + '</div>';
     var items = [];
     if (entry.count !== undefined) items.push(['Численность', fmt(entry.count)]);
     if (entry.category) items.push(['Вид', esc({ individual: 'при себе', additional: 'дополнительно в логове', stored: 'тайник', communal: 'общий клад', separate: 'отдельно' }[entry.category] || entry.category)]);
     if (entry.storage) items.push(['Хранение', esc(entry.storage)]);
     if (entry.valueSilverEach !== undefined) items.push(['Цена каждого', bronzeText(P.treasures.coins.fromSilver(entry.valueSilverEach))]);
-    var profile = profileText(entry.profile || entry.lairExtraProfile || entry.outsideProfile);
-    if (profile.length) items.push(['Профиль', esc(profile.join('; '))]);
+    profileSources(entry).forEach(function (source, index) {
+        var profile = profileText(source);
+        if (profile.length) items.push([entry.outsideProfile ? (index ? 'Дополнительно в логове' : 'При себе') : 'Профиль', esc(profile.join('; '))]);
+    });
     if (entry.multiplier) items.push(['Множитель', '×' + fmt(entry.multiplier)]);
     if (entry.note) items.push(['Примечание', esc(entry.note)]);
     html += factList(items);
     return html + profileControl(entry,owner) + '</div>';
 }
 
-function renderHoard(hoard, owner) {
+function renderHoard(hoard, owner, title) {
     if (!hoard) return '';
     var totals = C.treasureTotals(hoard);
     var html = '<div class="psiu-treasure">';
-    html += '<div class="psiu-treasure-title">Клад' + (hoard.profile ? ' · ' + esc(HOARD_PROFILE_LABELS[hoard.profile] || hoard.profile) : '') + '</div>';
+    html += '<div class="psiu-treasure-title">' + (title ? esc(title) : 'Клад' + (hoard.profile ? ' · ' + esc(HOARD_PROFILE_LABELS[hoard.profile] || hoard.profile) : '')) + '</div>';
     html += '<div class="psiu-coinline"><span>' + renderCoins(hoard.coins) + '</span>' +
-        tag('раскрыто ' + fmt(totals.expandedSlots) + ' из ' + fmt(totals.totalSlots)) + '</div>';
+        (totals.totalSlots ? tag('раскрыто ' + fmt(totals.expandedSlots) + ' из ' + fmt(totals.totalSlots)) : '') + '</div>';
     html += factList([
         ['Известная стоимость', bronzeText(totals.ordinaryValueBronze)],
-        ['Неизвестных предметов', totals.unknownValueItems ? fmt(totals.unknownValueItems) : 'нет'],
+        ['Предметов без оценки', totals.unknownValueItems ? fmt(totals.unknownValueItems) : null],
         ['Нагрузка', fmt(totals.load) + (totals.unknownLoadItems ? ' + ' + fmt(totals.unknownLoadItems) + ' неизв.' : '')]
     ]);
     html += '<p class="psiu-result-note">Оценочная стоимость имущества не является наличными деньгами.</p>';
     var buyer = state.treasureBuyers[buyerKey(owner)] || '';
-    html += '<div class="psiu-actions"><label class="field"><span>Покупатель</span><select data-sale-owner="' + esc(owner) + '"><option value="">не выбран</option>' +
+    if (totals.totalSlots) html += '<div class="psiu-actions"><label class="field"><span>Покупатель</span><select data-sale-owner="' + esc(owner) + '"><option value="">не выбран</option>' +
         Object.keys(P.treasures.coins.buyers).map(function (id) {
             var b = P.treasures.coins.buyers[id];
             return '<option value="' + esc(id) + '"' + (buyer === id ? ' selected' : '') + '>' + esc(b.name) + ' (' + b.factor[0] + '/' + b.factor[1] + ')</option>';
