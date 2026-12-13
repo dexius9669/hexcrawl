@@ -454,7 +454,7 @@ CoZ text is embedded in the HTML.
 
 ## II.6b verification checkpoint
 
-`run-campaign316.js`: 27 checks; `run-campaign-ui316.js`: 27 browser workflows.
+`run-campaign316.js`: 28 checks; `run-campaign-ui316.js`: 27 browser workflows.
 Existing baselines stay 525 normative / 33 browser checks. Recovery must be
 seeded before page scripts in reload tests: pagehide legitimately flushes the
 old active campaign. Do not mistake a pagehide overwrite of a test fixture for

@@ -346,5 +346,19 @@ test('remaining treasure totals exclude collected items without changing lazy sl
   assert.strictEqual(h.slots.gems, 2);
   assert.strictEqual(h.items.gems.length, 2);
 });
+test('malformed current preferences and record metadata are rejected before restore', () => {
+  for (const patch of [
+    { treasureBuyers: 'broken' },
+    { lairView: 'broken' },
+    { treasureBuyers: { owner: {} } },
+  ]) {
+    const c = C.create(map());
+    c.current = patch;
+    assert.throws(() => C.decode(C.encode(c)));
+  }
+  const c = C.create(map());
+  C.entity(c, 'treasure', { kind: 'book' }, { notes: {} });
+  assert.throws(() => C.decode(C.encode(c)));
+});
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

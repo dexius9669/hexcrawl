@@ -16059,6 +16059,16 @@ var PSIUCampaign = (function (P) {
                 typeof c.current === 'object',
             'Кампания неполна.'
         );
+        requireThat(!Array.isArray(c.current), 'Неверный формат текущего процесса.');
+        if (c.current.treasureBuyers != null) {
+            requireThat(typeof c.current.treasureBuyers === 'object' && !Array.isArray(c.current.treasureBuyers), 'Неверный формат выбора покупателей.');
+            Object.keys(c.current.treasureBuyers).forEach(function (key) {
+                requireThat(typeof c.current.treasureBuyers[key] === 'string', 'Неверный покупатель.');
+            });
+        }
+        ['lairView', 'travel', 'navigation', 'pursuit', 'dragon'].forEach(function (key) {
+            if (c.current[key] != null) requireThat(typeof c.current[key] === 'object' && !Array.isArray(c.current[key]), 'Неверный формат текущего результата.');
+        });
         var ids = new Set([c.id, c.map.id]),
             entities = new Map();
         function unique(value) {
@@ -16070,6 +16080,9 @@ var PSIUCampaign = (function (P) {
         }
         c.entities.forEach(function (e) {
             unique(e.id);
+            requireThat(typeof e.saved === 'boolean' && typeof e.notes === 'string' && typeof e.status === 'string', 'Повреждены сведения записи.');
+            requireThat(e.name == null || typeof e.name === 'string', 'Неверное название записи.');
+            requireThat(e.history == null || (typeof e.history === 'object' && !Array.isArray(e.history)), 'Повреждена история встречи.');
             requireThat(
                 ['encounter', 'lair', 'group', 'treasure'].includes(e.kind) &&
                     e.data &&

@@ -683,7 +683,7 @@ RNG-инварианты, скрытые поля, отсутствие гори
 |---|---|
 | `node tests/rules316/run-all.js` | 525 passed, 0 failed |
 | `node tests/rules316/run-ui316.js` | 33 passed, 0 failed; реальные браузерные проверки |
-| `node tests/rules316/run-campaign316.js` | 27 passed, 0 failed |
+| `node tests/rules316/run-campaign316.js` | 28 passed, 0 failed |
 | `node tests/rules316/run-campaign-ui316.js` | 27 passed, 0 failed |
 | Все 5 `<script>` через `new Function` | OK |
 | `git diff --check` | OK |
