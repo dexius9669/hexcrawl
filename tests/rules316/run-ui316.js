@@ -148,18 +148,9 @@ async function selectedLabels(page, selector) {
       assert.strictEqual(await page.locator('#tabEncounterBtn').getAttribute('aria-selected'), 'true');
     });
 
-    await test('публичные действия не вызывают старый движок 2.0', async page => {
-      await page.evaluate(() => {
-        window.__legacyCalls = 0;
-        ['enc2Run', 'enc2Continue', 'enc2DragonManual', 'enc2Visit', 'lostHandler', 'dirHandler', 'lairPlaceHandler', 'initLairs2', 'initTreasure2', 'rollLairCard2', 'rollLairComplex2', 'rollLairLoot2'].forEach(name => {
-          const original = window[name];
-          if (typeof original !== 'function') return;
-          window[name] = function () {
-            window.__legacyCalls++;
-            return original.apply(this, arguments);
-          };
-        });
-      });
+    await test('движок 2.0 удалён; публичные процедуры работают без него', async page => {
+      const legacy = await page.evaluate(() => ['enc2Run', 'enc2Continue', 'enc2DragonManual', 'enc2Visit', 'lostHandler', 'dirHandler', 'lairPlaceHandler', 'initLairs2', 'initTreasure2', 'rollLairCard2', 'rollLairComplex2', 'rollLairLoot2'].filter(name => typeof window[name] !== 'undefined'));
+      assert.deepStrictEqual(legacy, []);
       await lcg(page, 12345);
       await manualEncounter(page, 'Волк', 4);
       await page.click('#encOutput button[data-act="treasure-prepare"]');
@@ -173,7 +164,7 @@ async function selectedLabels(page, selector) {
       await page.selectOption('#treasureKind', 'cache');
       await page.click('#treasureButton');
       await page.waitForTimeout(80);
-      assert.strictEqual(await page.evaluate(() => window.__legacyCalls), 0);
+      assert.strictEqual(await page.locator('[onclick*="enc2"], [onchange*="enc2"]').count(), 0);
     });
 
     await test('дневная встреча: промах даёт компактный результат без отряда', async page => {
