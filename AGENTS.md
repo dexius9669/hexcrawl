@@ -96,7 +96,7 @@ The generator shares the character sheet's design system
   conflicts. Author acceptance and merge are separate from RC validation.
 - Exactly five script blocks: early theme, `psiu316-rules`,
   `psiu316-campaign`, DaD map/history, `psiu316-ui`. Edition 2.0 tables,
-  generators, handlers and dynamic markup were removed in commit `9159a87`.
+  generators, handlers and dynamic markup were removed in commit `7762f43`.
   Never restore their probability distributions or use DaD for PSIU encounters.
 - `PSIU316` is the pure normative engine. Public handlers call encounters,
   travel, navigation, detection, reinforcements, lairs, treasures/hoards and
