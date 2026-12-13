@@ -1943,8 +1943,8 @@ div.enc-cache {
             <label id="encArticleWrap" hidden>Встреченный
                 <input type="text" id="encArticle" list="encCreatureList" placeholder="начните вводить название" autocomplete="off">
             </label>
-            <label id="encTotalWrap" hidden>Численность
-                <input type="number" id="encTotal" min="1" max="100000" inputmode="numeric" placeholder="по статье">
+            <label id="encTotalWrap" hidden>Новая численность
+                <input type="number" id="encTotal" min="1" inputmode="numeric" placeholder="по статье">
             </label>
             <button class="action" id="encGenerate" type="submit">Определить встречу</button>
         </div>
@@ -6865,6 +6865,8 @@ var PSIU316 = (function () {
         };
     }
 
+    var TENGU_POPULATIONS = { patrol: { min: 1, max: 10 }, city: { min: 40, max: 400 } };
+
     function bestiaryTengu(opts, rng) {
         opts = opts || {};
         var affiliation = opts.affiliation;
@@ -6872,7 +6874,7 @@ var PSIU316 = (function () {
             var a = rng.d6('к6 принадлежности тэнгу');
             affiliation = a === 1 ? 'light' : (a <= 5 ? 'neutral' : 'dark');
         }
-        var patrol = opts.patrol === undefined ? { status: 'referee', min: 1, max: 10 } : opts.patrol;
+        var patrol = opts.patrol === undefined ? Object.assign({ status: 'referee' }, TENGU_POPULATIONS.patrol) : opts.patrol;
         return {
             id: 'tengu',
             affiliation: affiliation,
@@ -6888,7 +6890,7 @@ var PSIU316 = (function () {
         var roll = opts.roll !== undefined ? opts.roll : rng.d2d6('2к6 города тэнгу');
         var inCity = roll >= 4 && roll <= 5;
         var population = opts.population;
-        if (inCity && population === undefined) population = { status: 'referee', min: 40, max: 400 };
+        if (inCity && population === undefined) population = Object.assign({ status: 'referee' }, TENGU_POPULATIONS.city);
         return {
             roll: roll,
             inCity: inCity,
@@ -7072,12 +7074,14 @@ var PSIU316 = (function () {
         };
     }
 
+    var OGRE_POPULATIONS = { outside: { min: 1, max: 4 }, lair: { min: 11, max: 20 } };
+
     function bestiaryOgre(opts, rng) {
         opts = opts || {};
-        var location = opts.location || 'wild';
+        var location = opts.location || (encounterPopulationInLair(opts) ? 'lair' : 'wild');
         var number = opts.number;
         if (number === undefined) {
-            number = location === 'lair' ? { status: 'referee', min: 11, max: 20 } : { status: 'referee', min: 1, max: 4 };
+            number = Object.assign({ status: 'referee' }, OGRE_POPULATIONS[location === 'lair' ? 'lair' : 'outside']);
         }
         var females = opts.females !== undefined ? opts.females : (location === 'lair' ? { status: 'referee', min: 1, max: 10 } : 0);
         var treasureRoll = opts.treasureRoll !== undefined ? opts.treasureRoll : rng.d2d6('2к6 добычи огра');
@@ -10403,7 +10407,7 @@ var PSIU316 = (function () {
         if (base === 'ogre') {
             var ogres = knownNumber(opts.populationNumber, 'Огры');
             var females = knownNumber(opts.females, 'Самки огров');
-            if (ogres === null) decision('ogres', 'Численность огров в логове', 11, 20);
+            if (ogres === null) decision('ogres', 'Численность огров в логове', OGRE_POPULATIONS.lair.min, OGRE_POPULATIONS.lair.max);
             if (females === null) decision('ogreFemales', 'Самки огров', 1, 10);
             out.population = ogres === null ? null : lairPopulation([
                 { key: 'ogres', label: 'Огры', count: ogres, creatureId: 'ogre', category: 'rankAndFile' },
@@ -10413,7 +10417,7 @@ var PSIU316 = (function () {
         }
         if (base === 'tengu') {
             var warriors = knownNumber(opts.populationNumber, 'Воины тэнгу');
-            if (warriors === null) decision('tenguWarriors', 'Воины в городе тэнгу', 40, 400);
+            if (warriors === null) decision('tenguWarriors', 'Воины в городе тэнгу', TENGU_POPULATIONS.city.min, TENGU_POPULATIONS.city.max);
             out.population = warriors === null ? null : lairPopulation([{ key: 'tengu', label: 'Воины тэнгу', count: warriors, creatureId: 'tengu', category: 'rankAndFile' }], { source: 'tengu-city' });
             return out;
         }
@@ -10883,20 +10887,58 @@ var PSIU316 = (function () {
     }
 
     function lairMergeDecisions(state, decisions) {
-        var values = Object.assign({}, state.values || {});
-        if (decisions) {
+        var values = Object.assign(Object.create(null), state.values || {});
+        if (decisions && typeof decisions === 'object' && !Array.isArray(decisions)) {
             Object.keys(decisions).forEach(function (key) {
-                if (key === 'state') return;
                 values[key] = decisions[key];
             });
         }
         return values;
     }
 
-    function lairValidateDecisions(state, values) {
+    function lairValidateDecisions(state, values, submitted) {
         var missing = [];
         var errors = [];
-        state.decisions.forEach(function (spec) {
+        var allowed = Object.create(null);
+        var specs = (state.decisions || []).slice();
+        specs.forEach(function (spec) { allowed[spec.id] = true; });
+        Object.keys(state.values || {}).forEach(function (key) { allowed[key] = true; });
+        // Existing optional treasure inputs remain valid only in their own context.
+        // This validates input; it does not resume a completed treasury (II7-009).
+        var treasureKind = lairClass(state.articleId).treasure;
+        var optional = [];
+        if (treasureKind === 'elf-castle' || treasureKind === 'fairy-castle') {
+            optional.push(lairDecision('treasuryRolls', 'Броски казны', 0, null));
+        }
+        if (['dryad', 'nymph', 'minotaur', 'sphinx'].indexOf(state.baseId) >= 0) {
+            optional.push(lairDecision(state.baseId + 'TreasureRoll', 'Проверка сокровищ', 2, 12));
+        }
+        optional.forEach(function (spec) {
+            allowed[spec.id] = true;
+            if (values[spec.id] !== undefined) specs.push(spec);
+        });
+        if (treasureKind === 'troll') allowed.communalTreasure = true;
+        if (treasureKind === 'troll' && values.communalTreasure !== undefined) {
+            var communal = values.communalTreasure;
+            if (!communal || typeof communal !== 'object' || Array.isArray(communal)) {
+                errors.push({ code: 'invalid-decisions', id: 'communalTreasure', message: 'Общий клад должен содержать количества' });
+            } else {
+                var amounts = { gold: communal.gold !== undefined ? communal.gold : communal.coins && communal.coins.gold, gems: communal.gems, other: communal.other !== undefined ? communal.other : communal.things };
+                Object.keys(amounts).forEach(function (key) {
+                    if (amounts[key] !== undefined && (!isWholeNumber(amounts[key]) || amounts[key] < 0)) {
+                        errors.push({ code: 'decision-out-of-range', id: 'communalTreasure.' + key, message: 'Количество в общем кладе должно быть неотрицательным целым' });
+                    }
+                });
+            }
+        }
+        if (submitted !== undefined && (!submitted || typeof submitted !== 'object' || Array.isArray(submitted))) {
+            errors.push({ code: 'invalid-decisions', message: 'Решения должны быть объектом' });
+        } else {
+            Object.keys(submitted || {}).forEach(function (key) {
+                if (!allowed[key]) errors.push({ code: 'unknown-decision', id: key, message: 'Неизвестное решение: ' + key });
+            });
+        }
+        specs.forEach(function (spec) {
             if (values[spec.id] === undefined) {
                 missing.push(spec);
                 return;
@@ -11915,6 +11957,8 @@ var PSIU316 = (function () {
         if (!state || state.version !== VERSION) throw new Error('Нужно состояние логова версии ' + VERSION);
         var previousValues = state.values || {};
         var values = lairMergeDecisions(state, decisions);
+        var check = lairValidateDecisions(state, values, decisions);
+        if (check.errors.length) return Object.assign(lairPending(state, check.missing, { issues: check.errors }), { status: 'invalid' });
         var declared = {};
         (state.decisions || []).forEach(function (d) { declared[d.id] = true; });
         var changed = Object.keys(values).filter(function (k) {
@@ -11929,10 +11973,10 @@ var PSIU316 = (function () {
                 note: 'Готовое логово не пересобирается; для изменения численности используйте correctPopulation'
             };
         }
-        state.values = values;
-        var check = lairValidateDecisions(state, values);
-        if (check.missing.length) return lairPending(state, check.missing, { issues: check.errors });
-        if (check.errors.length) return Object.assign(lairPending(state, [], { issues: check.errors }), { status: 'invalid' });
+        if (check.missing.length) {
+            state.values = values;
+            return lairPending(state, check.missing, { issues: [] });
+        }
         var popRes = lairResolvePopulation(state, values, rng || createRollSource([]));
         if (popRes.status !== 'ready') {
             return lairPending(state, popRes.missing || check.missing, { issues: (popRes.issues || []).concat(check.errors) });
@@ -14123,6 +14167,45 @@ var PSIU316 = (function () {
         };
     }
 
+    function encounterPopulationInLair(opts) {
+        opts = opts || {};
+        if (opts.location !== undefined) return opts.location === 'lair';
+        return opts.inLair === true || Boolean(opts.context && opts.context.lair === true);
+    }
+
+    // One source of bounds for generation, pending decisions, resumption and UI.
+    // Actual known inhabitants and explicit corrections are not new populations.
+    function encounterPopulationDecision(articleId, opts) {
+        opts = opts || {};
+        var record = encounterRecord(articleId);
+        var known = opts.knownPopulation === true;
+        var inLair = encounterPopulationInLair(opts);
+        // An outside encounter's size is not a fallback for an unknown lair.
+        var model = inLair ? record.lairNumber : record.number;
+        if (articleId === 'ogre') model = OGRE_POPULATIONS[inLair ? 'lair' : 'outside'];
+        if (articleId === 'tengu') model = TENGU_POPULATIONS[inLair ? 'city' : 'patrol'];
+        var min = known ? 0 : (model && model.min !== undefined ? model.min : 1);
+        var max = known ? null : (model && model.max !== undefined ? model.max : null);
+        if (!known && model && model.kind === 'fixed') min = max = model.value;
+        return {
+            id: 'total', label: known ? 'Известная численность' : 'Новая численность',
+            kind: 'count', min: min, max: max,
+            note: known ? 'Фактические силы с учётом изменений в игре' : ('По статье: ' + record.name + (inLair ? ', в логове' : ', встреча')),
+            source: record.source
+        };
+    }
+
+    function encounterReadPopulation(value, spec) {
+        if (!isWholeNumber(value) || value < spec.min || (spec.max !== null && value > spec.max)) {
+            var message = spec.label + ': нужно целое ' + spec.min + '–' + (spec.max === null ? '…' : spec.max);
+            var error = new Error(message);
+            error.code = 'population-out-of-range';
+            error.issues = [{ code: error.code, id: spec.id, min: spec.min, max: spec.max, value: value, message: message }];
+            throw error;
+        }
+        return value;
+    }
+
     function encounterHumanParts(group) {
         var parts = [];
         if (group.type === 'civilians') {
@@ -14351,7 +14434,7 @@ var PSIU316 = (function () {
 
     function encounterSpecialTotal(articleId, result, opts) {
         var record = encounterRecord(articleId);
-        if (opts.total !== undefined) return ii5Whole(opts.total, 'Численность');
+        if (opts.total !== undefined) return encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
         if (result && result.count !== undefined) return ii5Whole(result.count, 'Численность');
         if (result && result.total !== undefined && isWholeNumber(result.total)) return result.total;
         if (result && result.parts) return encounterPartTotal(result.parts, true);
@@ -14362,7 +14445,9 @@ var PSIU316 = (function () {
     function encounterSpecialGenerate(articleId, opts, rng) {
         var handler = BESTIARY_SPECIAL[articleId];
         if (!handler) throw new Error('Нет особой процедуры для статьи: ' + articleId);
+        var before = rng.log ? rng.log().length : 0;
         var result = bestiarySpecial(articleId, opts, rng);
+        var rolls = rng.log ? rng.log().slice(before) : [];
         if (result.status === 'needs-decision' || result.status === 'needs-context' || result.status === 'needs-form' || result.status === 'needs-age-step') {
             return {
                 status: 'needs-decision',
@@ -14370,9 +14455,9 @@ var PSIU316 = (function () {
                 articleId: articleId,
                 result: result,
                 needs: result.forms || result.needs || [],
-                partial: { kind: 'special', articleId: articleId, result: result, options: opts },
-                rolls: [],
-                rng: false,
+                partial: { kind: 'special', articleId: articleId, result: result, options: opts, rolls: rolls },
+                rolls: rolls,
+                rng: rolls.length > 0,
                 source: result.source
             };
         }
@@ -14386,10 +14471,10 @@ var PSIU316 = (function () {
                 kind: 'special',
                 articleId: articleId,
                 result: result,
-                needs: [{ id: 'total', kind: 'count', min: 1, max: null, note: 'Численность задаёт Рефери по статье' }],
-                partial: { kind: 'special-total', articleId: articleId, result: result, options: opts },
-                rolls: [],
-                rng: false,
+                needs: [encounterPopulationDecision(articleId, opts)],
+                partial: { kind: 'special-total', articleId: articleId, result: result, options: opts, rolls: rolls },
+                rolls: rolls,
+                rng: rolls.length > 0,
                 source: result.source
             };
         }
@@ -14402,8 +14487,8 @@ var PSIU316 = (function () {
             total: total,
             allTotal: encounterPartTotal(parts, false),
             parts: parts,
-            rolls: [],
-            rng: false,
+            rolls: rolls,
+            rng: rolls.length > 0,
             source: result.source
         };
     }
@@ -14411,7 +14496,7 @@ var PSIU316 = (function () {
     function encounterOrdinaryGenerate(articleId, opts, rng) {
         var record = encounterRecord(articleId);
         if (opts.total !== undefined) {
-            var knownTotal = ii5Whole(opts.total, 'Численность');
+            var knownTotal = encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
             return {
                 status: 'resolved', kind: 'ordinary', articleId: articleId, record: record,
                 total: knownTotal, allTotal: knownTotal,
@@ -14431,7 +14516,7 @@ var PSIU316 = (function () {
             if (err && err.name === 'RefereeDecision') {
                 return {
                     status: 'needs-decision', kind: 'ordinary', articleId: articleId, record: record,
-                    total: null, parts: [], needs: [{ id: 'total', kind: 'count', min: 1, max: null, note: err.message }],
+                    total: null, parts: [], needs: [encounterPopulationDecision(articleId, opts)],
                     partial: { kind: 'ordinary', articleId: articleId, options: opts },
                     message: err.message, detail: err.detail || null, rolls: [], rng: false, source: record.source
                 };
@@ -14446,6 +14531,8 @@ var PSIU316 = (function () {
         if (!articleId) throw new Error('Не указана статья встречи');
         var record = encounterRecord(articleId);
         if (opts.knownParty || opts.parts || opts.roles) return encounterKnownPartyResult(articleId, opts);
+        // Validate before a species handler can consume any random numbers.
+        if (opts.total !== undefined) encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
         if (articleId === 'troll-lord' || articleId === 'troll-king') {
             return {
                 status: 'part-of-party', kind: 'special', articleId: articleId, total: null, parts: [],
@@ -14456,16 +14543,18 @@ var PSIU316 = (function () {
         if (FAE_PEOPLE[articleId]) return encounterFaeGenerate(articleId, opts, rng);
         if (articleId === 'dragon' || articleId === 'dragon-great') return encounterDragonGenerate(articleId, opts, rng);
         if (articleId.indexOf('human') === 0) return encounterHumanGenerate(articleId, opts, rng);
+        var beforeVariant = rng.log ? rng.log().length : 0;
         var variant = encounterVariantSpecial(articleId, opts, rng);
         if (variant) {
-            var total = opts.total !== undefined ? ii5Whole(opts.total, 'Численность') : null;
+            var variantRolls = rng.log ? rng.log().slice(beforeVariant) : [];
+            var total = opts.total !== undefined ? encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts)) : null;
             if (total === null && record.number.kind === 'fixed') total = record.number.value;
             if (total === null) {
                 return {
                     status: 'needs-decision', kind: 'variant', articleId: articleId, result: variant,
-                    total: null, parts: [], needs: [{ id: 'total', kind: 'count', min: 1, max: null, note: 'Численность задаёт Рефери по статье' }],
-                    partial: { kind: 'variant-total', articleId: articleId, result: variant, options: opts },
-                    rolls: [], rng: true, source: record.source
+                    total: null, parts: [], needs: [encounterPopulationDecision(articleId, opts)],
+                    partial: { kind: 'variant-total', articleId: articleId, result: variant, options: opts, rolls: variantRolls },
+                    rolls: variantRolls, rng: variantRolls.length > 0, source: record.source
                 };
             }
             return {
@@ -14535,20 +14624,22 @@ var PSIU316 = (function () {
             return encounterDragonResolved(partial.articleId, dragon);
         }
         if (partial.kind === 'ordinary' || partial.kind === 'special-total' || partial.kind === 'variant-total' || partial.kind === 'total') {
+            var spec = encounterPopulationDecision(partial.articleId, partial.options || {});
             if (decisions.total === undefined) {
                 return {
-                    status: 'needs-decision', kind: partial.kind, articleId: partial.articleId,
-                    needs: [{ id: 'total', kind: 'count', min: 1, max: null }],
-                    partial: partial, rng: false, source: 'Решение Рефери'
+                    status: 'needs-decision', kind: partial.kind, articleId: partial.articleId, result: partial.result,
+                    needs: [spec],
+                    partial: partial, rolls: partial.rolls || [], rng: false, source: spec.source
                 };
             }
-            var total = ii5Whole(decisions.total, 'Численность');
+            var total = encounterReadPopulation(decisions.total, spec);
             var record = encounterRecord(partial.articleId);
+            var kind = partial.kind === 'special-total' ? 'special' : (partial.kind === 'variant-total' ? 'variant' : partial.kind);
             return {
-                status: 'resolved', kind: partial.kind, articleId: partial.articleId, record: record,
+                status: 'resolved', kind: kind, articleId: partial.articleId, record: record, result: partial.result,
                 total: total, allTotal: total,
                 parts: [encounterPart(partial.articleId, record.name, total, partial.articleId, 'rankAndFile')],
-                rolls: [], rng: false, source: record.source
+                rolls: partial.rolls || [], rng: false, source: (partial.result && partial.result.source) || record.source
             };
         }
         if (partial.kind === 'special') {
@@ -14559,8 +14650,8 @@ var PSIU316 = (function () {
                 if (specialTotal === null) {
                     return {
                         status: 'needs-decision', kind: 'special', articleId: partial.articleId, result: result,
-                        needs: [{ id: 'total', kind: 'count', min: 1, max: null }],
-                        partial: { kind: 'special-total', articleId: partial.articleId, result: result, options: opts },
+                        needs: [encounterPopulationDecision(partial.articleId, opts)],
+                        partial: { kind: 'special-total', articleId: partial.articleId, result: result, options: opts, rolls: partial.rolls || [] },
                         rng: false, source: result.source
                     };
                 }
@@ -14579,17 +14670,17 @@ var PSIU316 = (function () {
                 };
             }
             if (decisions.total !== undefined) {
-                var knownSpecialTotal = ii5Whole(decisions.total, 'Численность');
+                var knownSpecialTotal = encounterReadPopulation(decisions.total, encounterPopulationDecision(partial.articleId, partial.options || {}));
                 return {
                     status: 'resolved', kind: 'special', articleId: partial.articleId, result: partial.result,
                     total: knownSpecialTotal, allTotal: knownSpecialTotal,
                     parts: [encounterPart(partial.articleId, encounterRecord(partial.articleId).name, knownSpecialTotal, partial.articleId, 'rankAndFile')],
-                    rolls: [], rng: false, source: partial.result && partial.result.source
+                    rolls: partial.rolls || [], rng: false, source: partial.result && partial.result.source
                 };
             }
             return {
                 status: 'needs-decision', kind: 'special', articleId: partial.articleId, result: partial.result,
-                needs: [{ id: 'total', kind: 'count', min: 1, max: null }],
+                needs: [encounterPopulationDecision(partial.articleId, partial.options || {})],
                 partial: partial, rng: false, source: partial.result && partial.result.source
             };
         }
@@ -15397,7 +15488,10 @@ var PSIU316 = (function () {
             out.input.articleId = articleId;
             invalidateFrom('generation');
         } else if (patch.total !== undefined || patch.parts !== undefined || patch.knownParty !== undefined) {
-            if (patch.total !== undefined) out.input.total = ii5Whole(patch.total, 'Численность');
+            if (patch.total !== undefined) {
+                out.input.total = ii5Whole(patch.total, 'Численность', true);
+                out.input.knownPopulation = true;
+            }
             if (patch.parts !== undefined) out.input.parts = ii5Clone(patch.parts);
             if (patch.knownParty !== undefined) out.input.knownParty = ii5Clone(patch.knownParty);
             invalidateFrom('generation');
@@ -15555,6 +15649,7 @@ var PSIU316 = (function () {
         resolveTerrain: encounterResolveTerrain,
         selectArticle: encounterSelectArticle,
         generate: encounterGenerate,
+        populationDecision: encounterPopulationDecision,
         resumeGeneration: encounterResumeGeneration,
         activity: encounterActivity,
         surprise: encounterSurprise,
@@ -21619,7 +21714,7 @@ function renderPending(st) {
             '<option value="concentrated">Сосредоточено</option><option value="distributed">По известным позициям</option>' +
             '</select></label>';
     } else {
-        var specs = normalizeNeeds(pending.needs || [], pending);
+        var specs = encounterDecisionSpecs(st);
         if (specs.length) {
             html += '<div class="psiu-fields">' + specs.map(renderDecisionField).join('') + '</div>';
         } else {
@@ -21687,6 +21782,19 @@ function normalizeNeeds(needs, pending) {
         specs.push({ id: 'total', label: 'Численность', min: 1, max: null, note: null, kind: 'count' });
     }
     return specs;
+}
+
+function encounterDecisionSpecs(st) {
+    var pending = st.pending;
+    var needs = pending.needs || [];
+    var partial = st.generation && st.generation.partial;
+    // Older V1 pending results may have lost the display bounds. Read them
+    // from the same pure rule helper used for validation, without rolling.
+    if (pending.kind === 'decisions' && partial && ['ordinary', 'special-total', 'variant-total', 'total', 'special'].indexOf(partial.kind) >= 0) {
+        var spec = P.encounters.populationDecision(partial.articleId, Object.assign({}, st.input || {}, partial.options || {}));
+        needs = needs.map(function (need) { return (need === 'total' || (need && need.id === 'total')) ? spec : need; });
+    }
+    return normalizeNeeds(needs, pending);
 }
 
 function renderDecisionField(spec) {
@@ -21939,6 +22047,17 @@ function syncEncMode() {
         $('encArticle').required = false;
     }
     syncEncTravelHint();
+    syncEncPopulationBounds();
+}
+
+function syncEncPopulationBounds() {
+    var article = resolveArticleInput($('encArticle').value);
+    var input = $('encTotal');
+    var spec = article ? P.encounters.populationDecision(article, { context: { lair: $('encLairContext').checked } }) : { min: 1, max: null };
+    input.min = spec.min;
+    if (spec.max === null) input.removeAttribute('max');
+    else input.max = spec.max;
+    input.placeholder = spec.min + '–' + (spec.max === null ? '…' : spec.max);
 }
 
 function buildDetectionInput() {
@@ -21966,7 +22085,8 @@ function onEncGenerate(event) {
             article = resolveArticleInput($('encArticle').value);
             if (!article) throw new Error('Выберите встреченную статью.');
             opts.articleId = article;
-            var total = readNumber($('encTotal'), 'Численность', 1, 100000, true);
+            var populationSpec = P.encounters.populationDecision(article, { context: { lair: $('encLairContext').checked } });
+            var total = readNumber($('encTotal'), populationSpec.label, populationSpec.min, populationSpec.max === null ? undefined : populationSpec.max, true);
             if (total !== null) opts.total = total;
             if (mode === 'prepared') opts.prepared = { articleId: article };
         } else {
@@ -22171,7 +22291,7 @@ function applyPending() {
         }
         throw new Error('Укажите доступные силы подкрепления.');
     }
-    var specs = normalizeNeeds(pending.needs || [], pending);
+    var specs = encounterDecisionSpecs(st);
     var decisions = {};
     specs.forEach(function (spec) {
         var el = document.querySelector('[data-decision-id="' + cssEscape(spec.id) + '"]');
@@ -22180,7 +22300,7 @@ function applyPending() {
             decisions[spec.id] = el.value;
             return;
         }
-        var value = readNumber(el, spec.label, spec.min === undefined ? 1 : spec.min, spec.max === null || spec.max === undefined ? 100000 : spec.max, false);
+        var value = readNumber(el, spec.label, spec.min === undefined ? 1 : spec.min, spec.max === null ? undefined : spec.max, false);
         decisions[spec.id] = value;
     });
     if (!Object.keys(decisions).length) throw new Error('Укажите решение Рефери.');
@@ -22302,7 +22422,7 @@ function readDecisionValues(container, specs) {
             values[spec.id] = el.value;
             return;
         }
-        values[spec.id] = readNumber(el, spec.label || 'Решение', spec.min === undefined ? 1 : spec.min, spec.max === null || spec.max === undefined ? 100000 : spec.max, false);
+        values[spec.id] = readNumber(el, spec.label || 'Решение', spec.min === undefined ? 1 : spec.min, spec.max === null ? undefined : spec.max, false);
     });
     return values;
 }
@@ -23742,6 +23862,9 @@ function initUi() {
 
     $('encForm').addEventListener('submit', campaignAction(onEncGenerate, 'encounter'));
     $('encMode').addEventListener('change', syncEncMode);
+    $('encArticle').addEventListener('input', syncEncPopulationBounds);
+    $('encArticle').addEventListener('change', syncEncPopulationBounds);
+    $('encLairContext').addEventListener('change', syncEncPopulationBounds);
     ['encMethod', 'encActivity', 'encTerrain', 'encRoad'].forEach(function (id) {
         $(id).addEventListener('change', syncEncTravelHint);
     });
