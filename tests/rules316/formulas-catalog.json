@@ -1,0 +1,1037 @@
+[
+  {
+    "id": "common-create-fruit",
+    "name": "Создание плодов",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 1,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "common-create-water",
+    "name": "Создание воды",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 1,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "common-gambling",
+    "name": "Азартная игра",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 1,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "common-open-door",
+    "name": "Открытие двери",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 1,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "common-mage-sight",
+    "name": "Зрение Мага",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 1,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "common-create-music",
+    "name": "Создание музыки",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "common-vigor",
+    "name": "Бодрость",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      },
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      },
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "common-find-silver",
+    "name": "Поиск серебра",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "common-levitation",
+    "name": "Левитация",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "common-farming",
+    "name": "Земледелие",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-charm-snake",
+    "name": "Очарование змеи",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-dispel",
+    "name": "Снятие чар",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-darkvision",
+    "name": "Зрение в темноте",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-find-gems",
+    "name": "Поиск Самоцветов",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-unlock",
+    "name": "Отпирание темницы и замка",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-telepathy",
+    "name": "Телепатия / мысленные удары",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      },
+      {
+        "cost": 9,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "common-hide-treasure",
+    "name": "Сокрытие сокровища",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-flight",
+    "name": "Полёт",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-suggestion",
+    "name": "Внушение",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-charm-person",
+    "name": "Очарование человека",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 5,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-bewitch",
+    "name": "Заворожение",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 5,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-deceptive-form",
+    "name": "Обманчивый облик",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 5,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "common-wish",
+    "name": "Желание",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "common-poison",
+    "name": "Яд",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "common-blizzard",
+    "name": "Метель",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 7,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "common-mind-control",
+    "name": "Подчинение разума",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "common-pursuit",
+    "name": "Преследование",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "common-longevity",
+    "name": "Долголетие",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "special-carefree",
+    "name": "Беззаботность",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "special-charisma",
+    "name": "Харизма",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "special-dwarf-ward",
+    "name": "Защита дварфов",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "special-eloquence",
+    "name": "Красноречие",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "special-inspiration",
+    "name": "Вдохновение",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "special-harvest-curse",
+    "name": "Проклятие урожая",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "special-strength",
+    "name": "Сила",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "special-horse-control",
+    "name": "Управление лошадьми",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 5,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "special-rain",
+    "name": "Дождь",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 5,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "special-theft",
+    "name": "Кража",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 5,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "special-dispel-magic",
+    "name": "Рассеивание магии",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "special-ecstasy",
+    "name": "Экстаз",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "special-wind",
+    "name": "Ветер",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "special-luck",
+    "name": "Удача",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 7,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "special-charm-all",
+    "name": "Очарование всех",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "special-fear",
+    "name": "Страх",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "special-shapeshift",
+    "name": "Смена облика",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "special-future-knowledge",
+    "name": "Знание будущего",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "special-empathy",
+    "name": "Эмпатия",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 9,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "special-trance",
+    "name": "Транс",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 9,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "special-vitality",
+    "name": "Жизненная сила",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "special-teleport",
+    "name": "Телепортация",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "special-whirlwind",
+    "name": "Вихрь",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "light-radiance",
+    "name": "Свет",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "light-ward-dark",
+    "name": "Защита от Тьмы",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
+    "id": "light-healing",
+    "name": "Исцеление",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "light-obedience",
+    "name": "Повиновение",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "light-warrior-ward",
+    "name": "Защита воинов",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "light-truth",
+    "name": "Правда",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 5,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "light-invisibility",
+    "name": "Невидимость",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "light-loyalty",
+    "name": "Верность",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "light-fire",
+    "name": "Огонь",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 7,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "light-dragon-ward",
+    "name": "Защита от драконов",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 7,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "light-lightning",
+    "name": "Молния",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 7,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "light-confusion",
+    "name": "Смятение",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "light-might",
+    "name": "Мощь",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "light-cure-stupidity",
+    "name": "Исцеление глупости",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 9,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "light-destruction",
+    "name": "Уничтожение",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "light-searing-light",
+    "name": "Жгучий свет",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "light-iron-mist",
+    "name": "Железный туман",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "dark-audacity",
+    "name": "Дерзость",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "dark-cunning",
+    "name": "Коварство",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "dark-hatred",
+    "name": "Ненависть",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "dark-malice",
+    "name": "Злоба",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "dark-gloom",
+    "name": "Тьма",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
+    "id": "dark-bleeding-wounds",
+    "name": "Кровоточащие раны",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "dark-frenzy",
+    "name": "Безумная ярость",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "dark-agony",
+    "name": "Агония",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 7,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "dark-fire",
+    "name": "Огонь Тьмы",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "dark-plague",
+    "name": "Мор",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "dark-dread",
+    "name": "Ужас",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "dark-wrath",
+    "name": "Гнев и месть",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 9,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "dark-corruption",
+    "name": "Порча",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 9,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "dark-destruction",
+    "name": "Разрушение",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 9,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "dark-madness",
+    "name": "Безумие",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "dark-knowledge",
+    "name": "Знание",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  },
+  {
+    "id": "dark-necromancy",
+    "name": "Некромантия",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 10,
+        "prep": 10,
+        "save": "9+"
+      }
+    ]
+  }
+]

@@ -2,7 +2,7 @@
 
 ## What this repo is
 
-No build, test, lint, typecheck, or git hooks. Files:
+No build, lint, typecheck, or git hooks. Normative and integration runners are in `tests/rules316/`. Files:
 
 - `DaD.md` — full OCR'd text of *"Dragons at Dawn: Supplement I — Twilight"*
   (Daniel Hugh Boggs, 2011), ~7,555 lines. Source of truth **for map and
@@ -18,7 +18,9 @@ No build, test, lint, typecheck, or git hooks. Files:
 - `README.md` — short public description of the app and the visual system.
 - `docs/` — `VISUAL_AUDIT.md`, `DESIGN_SYSTEM.md`,
   `VISUAL_REDESIGN_REPORT.md`, `TEST_REPORT.md`,
-  `FUTURE_RULES_MIGRATION.md`, `screenshots/` (before/after, Chromium 1440).
+  `FUTURE_RULES_MIGRATION.md`, `ENCOUNTERS_3.3.16.md`, `LAIRS_3.3.16.md`,
+  `RULES_MAPPING_3.3.16.md`, `MIGRATION_REPORT.md`, `RULES_QUESTIONS.md`,
+  `screenshots/` (before/after, Chromium 1440).
 
 ## Visual system (iteration I, 2026-12-12)
 
@@ -72,121 +74,82 @@ The generator shares the character sheet's design system
   supplies the edge + d6-sixths procedure; the continuous 1/6-grid (≈1.7 km
   fine hexes) is a presentation aid. It does not
   add terrain or population rules.
-- **Travel, encounters and treasure** ("Генератор встреч"): the book
-  *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants and encounter tables,
-  pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
-  Местности" (pp. 35–36), threat table (p. 27). The source ODT lives **outside**
-  this repo, in the book working folder
-  `Документы/DnD_Materials/Рулбуки/seekingfamenfortune/Поиски Славы и Удачи_2.0.odt`;
-  do not commit the book or its exports here. The migration plan
-  «Гекскроул — анализ перехода на правила 2.0.md» (same folder) holds the
-  control examples and acceptance criteria.
+- **Travel, encounters and treasure** ("Генератор встреч"): normative for the
+  migration is *«Поиски Славы и Удачи» 3.3.16* (11.12.2026) — Appendix I
+  (inhabitants and encounter tables), Appendix III (treasure),
+  «Исследование Дикой Местности», «Встречи». The Markdown source lives
+  **outside** this repo at
+  `Документы/Roleplay/lordsinexile/Поиски_Славы_и_Удачи_3.3.16.md`; do not
+  commit the book or its exports here. The audit/migration prompts are
+  `~/Загрузки/ПсИУ_Гекскроул_Миграция_3.3.16_Промты.md` (also outside the repo).
+  Since II.6a the public «Встречи», «Логова» and «Сокровища» tabs run on
+  3.3.16. The DaD «Гекс» and «Карта» tabs are a separate rule source and are
+  not part of that engine; do not describe map output as 3.3.16.
 - The encounter tab includes a compact travel block for random directions and getting lost.
 - Do not derive encounter rules from `DaD.md`, and do not derive map rules from
-  the 2.0 book. The old "all rules from DaD.md" instruction is obsolete.
+  either ПсИУ book. The old "all rules from DaD.md" instruction is obsolete.
 
-## Where the encounter rules live in the HTML
+## PSIU 3.3.16 release candidate — II.6c
 
-Hardcoded JS data tables (names Russian, matching the 2.0 book):
-
-- `ENC2_COLS` / `ENC2_TABLES` — 11 terrain columns × sums 2–12 (121 cells,
-  weights 1,2,3,4,5,6,5,4,3,2,1 of 36). Cell kinds: `one`, `pair` (d6 1–3/4–6),
-  `d6` (stated ranges), `cond` (referee choice), `sub`
-  (conditional replacement on d6 4–6).
-- `BESTIARY2` — per-article cards: wounds, attacks, morale, threat tier
-  (`wt`), number rules (`num`), lair text, treasure basis (`tr`). Rules prose
-  is not stored: the card shows generated facts only.
-  `ENC2_ALIAS` maps cell names
-  to articles/variants. `THREAT2` — general threat table (p. 27) fallback.
-  `RANGE2_DICE` — author's clean-dice map for article ranges; `d3_2`,
-  `rollDiceExpr2`, `fmtRoll2` — dice helpers (d3 = ceil(d6/2)).
-- `HUMAN2`, `RETINUE2_CALLING`, `RETINUE2_SCALE` — human parties (pp. 57–59).
-- `DRAGON2_AGES` and friends — dragon generation (pp. 39–40); `genDragon2` is
-  the single calculation shared by table hits and the manual "Создать дракона"
-  entry.
-- `TRAVEL2` / `PASS2` — daily movement and encounter thresholds (pp. 35–36).
-- Treasure (Appendix IV): `CACHE2` (6×6 cache table), `GEM2_TYPES`,
-  `THING2_TABLE` / `THING2_BASE` / `BARREL2`, `MAGIC2_CATS`, `INCOME2`,
-  `BUYERS2`.
-
-Flow: `enc2Run` → `resolveCell2` → `inhabitantInfo2` → `enc2Finalize`
-(`numPrefill2`, immediate "Численность" step) → `enc2Continue` (`leaders2`,
-treasure basis, `ledger2`).
-Pure calculation functions (`parseCache2`, `cacheCoins2`, `rollCache2`,
-`rollGem2`, `rollThing2`, `rollDragonHoard2`, `skolaHoard2`, `humanMoney2`,
-`humanMagic2`, `saleBronze2`, `ledger2`, `genDragon2`, `travelSpeed2`) are kept
-separate from rendering so they can be tested with forced dice.
-
-## Encounter gotchas (2.0)
-
-- The merged cell "Побережье / Реки и озёра, 7" must stay identical in both
-  columns; an empty river result is a bug.
-- Single-face d6 ranges are written `[n, n]`, not `[n]`.
-- Encounter count is computed and shown **immediately** by "Определить
-  встречу" (a "Численность" step with its source); the step-2 field remains for
-  referee correction (marked; leaders and treasure use the corrected value).
-  After a successful "Определить логово и добычу" the step-1 copy is removed, so
-  the log states the number once. Two outcomes: (1) the article states a
-  number explicitly (fixed, article dice, or an article range) → take it from
-  the article; (2) no explicit number → the threat table (p. 27), wilderness
-  column, by the article's wounds. Narrative-singular prose is NOT an explicit number:
-  crocodile, gorgon, leshy, cyclops, anakim, baku, etc. use the
-  threat table. Keep 1 only for explicit solitary clauses ("бродит один",
-  "встречаются поодиночке", …); hydra 1, ghoul 1 outside lair / 20–120 in lair,
-  nereid 1, spring nymphs d3, cargo mule threat. Conditional outcomes (trau
-  1/2/3, svartalf ambush 4 per traveller) stay referee
-  choice/input. Human parties are unchanged (choice by situation / retinue
-  scale). The separate "2d6 sum → threat" table on p. 27 is a **dungeon**
-  template, not wilderness.
-- Author-mandated clean dice for ranges (`RANGE2_DICE`): 20–400 = 2d20×10,
-  10–200 = 1d20×10, 10–60 = d6×10, 3–30 = 3d10, 2–20 = 2d10, 2–12 = 2d6,
-  1–20 = d20, 1–10 = d10, 1–6 = d6, 1–4 = d4; d3 = ceil(d6/2) everywhere
-  (`d3_2()`), including the thing-table row and dragon-hoard gems. The dice are
-  the rolling mechanism, not the output: the encounter tab shows the result and
-  its source (article, range, table), never the faces.
-- Dwarves, trolls, faeries and elves use their own 2d6 party tables. An explicit
-  oryx or wingless lindwurm result fixes that form; swamp 6 is always goblins.
-- Inline lairs take the population from the encounter and must not repeat the
-  "Броски населения и спутников" block or roll their own treasure check (dryad,
-  nymph, sphinx); the encounter's "Добыча" step is the single treasure source.
-  The "Логова" tab keeps the full roll log. Correcting the number does not
-  recompute dependent composition yet.
-- Imported AiF bestiary prices use the silver standard: AiF gold amounts are
-  expressed in silver, AiF silver amounts in bronze. Creature hoards and their
-  ledger entries use the same units. Keep the book’s Appendix IV cache as written.
-- Dragons: one age roll (2d6) drives wounds, attacks, cone and hoard multiplier
-  (×1/×3/×6). Sko'la has fixed stats and a fixed hoard; Gorynych's head count is
-  a referee input; lun/lindwurm follow their article clauses. Never roll a
-  random variety on top of a named creature. The lair visit state (returns /
-  sleeps / awake) is rolled only on demand, not at preparation.
-- Cache: the first d6 is the **column**, the second the **row**; a six counts
-  as zero **for coins only**; silver and bronze multiply the product by 30;
-  "2Б"/"2С" double their metal. "Ещё 2"/"Ещё 3" spawn independent child caches;
-  a repeated "Ещё" in a child means a looted cache; at most three additional
-  caches per original roll. Keep both letters of mixed cells and the child
-  history visible. Zero coins do not cancel non-coin results.
-- Ledger: whole bronze (1 gold = 100 silver = 10 000 bronze); appraisal of
-  items is separate from coins; unpriced items show a count and a note. Sale
-  (½ / ¾ / full) floors to whole bronze; changing the buyer or re-expanding
-  results must not reroll the treasure.
-- City and open ocean have no Appendix II column — the encounter is entered
-  manually. For an ambiguous hex (canyon, open water, forest density) the
-  referee picks the inhabitant column and the day's passability; the tab works
-  without a map. A road removes movement slowdown only, not the encounter
-  threshold.
-- The old procedures (discovery/evasion percentages, surprise, presence
-  40–60%, letter treasures A–I, personal pocket change, `LAIR_TYPES`,
-  `RESTING`) were removed from the encounter tab by the migration plan, which
-  defers them to separate consideration. Do not restore them without a new
-  task.
+- Continue `migration/psiu-3.3.16`; I–II.6c are complete. Do not repeat the
+  migration or edit main directly. Latest main was incorporated without code
+  conflicts. Author acceptance and merge are separate from RC validation.
+- Exactly five script blocks: early theme, `psiu316-rules`,
+  `psiu316-campaign`, DaD map/history, `psiu316-ui`. Edition 2.0 tables,
+  generators, handlers and dynamic markup were removed in commit `7762f43`.
+  Never restore their probability distributions or use DaD for PSIU encounters.
+- `PSIU316` is the pure normative engine. Public handlers call encounters,
+  travel, navigation, detection, reinforcements, lairs, treasures/hoards and
+  dragons. `stats-ready` / `procedures-ready` never imply complete simulation
+  of every bestiary article; consult the coverage matrix and release report.
+- `PSIUCampaign` owns schema V1, `psiu316CampaignV1`, typed entity roots,
+  `$entity` links, stable item/instance IDs and actual changes in play.
+  Population belongs to group; structure and Rune facts to lair; loot to
+  treasure. Historical encounters are distinct from present inhabitants.
+- Map identity scopes object IDs. Deleting a marker does not delete residents,
+  treasures or artifacts. V2/V3/V4 import and the existing 10-km geometry stay
+  compatible. Theme and hex history have separate storage keys.
+- Saves use pending/backup/recovery; report storage errors and preserve export.
+  `read().token` / `storageToken()` / `write(storage,campaign,expected)` prevent
+  a stale tab from overwriting primary or pending data. Revisions are scoped
+  to campaign ID: a previous campaign's high revision backup cannot replace
+  a newly imported campaign. Do not introduce cloud collaboration or another schema.
+- `hoards.profiles.prepare/complete` resume aggregate quantities through the
+  existing lazy hoard. `profileResolution` preserves sources, applicable
+  population, presence checks, completed quantities, separate quantity/value
+  multipliers and pending decisions. Inputs are aggregate amounts BEFORE
+  the explicit quantity multiplier. Range bounds scale by qualifying population.
+- Completing a profile appends only its delta to the canonical treasure owner.
+  Preserve remaining coins, historical items, dispositions, IDs and lazy slots.
+  Old `unexpanded` saves require explicit reconciliation; never reconstruct
+  historical rolls. Troll communal quantities are 100–600 gold, 1–100 gems,
+  1–10 other treasures, chosen by the Referee without invented dice.
+- Ordinary dwarves receive one gem on 1 at d6. Goblin lair multipliers change
+  quantity; dwarf and troll item multipliers change valuation. New value plans
+  use compact slot ranges; legacy `campaignValueMultipliers` arrays still work.
+- Artifact availability comes only from `artifactAdapter` / `rng.artifacts`.
+  Reserve during generation, share one reservation across the UI transaction,
+  and roll back failed actions. Destroyed/unavailable unique instances stay
+  occupied. Two Cups have separate physical IDs. No WeakSet identity or
+  register-by-traversal reconstruction from encounter history.
+- Actual loss/departure/return uses campaign population changes, not initial
+  generation correction. Preserve rooms, tunnels, Rune facts and treasure.
+- Bilateral detection uses two `detection.independentChecks` through
+  `input.detection.checks`; each has its own observers and passive-search −2.
+  Tengu and goblin reinforcement counts have public completion controls;
+  completing them preserves arrival/gathering facts. Additional groups append.
+- Rendering, restoration, serialization, themes, tab changes and valuation
+  consume no gameplay RNG. Explicit generation/continuation creates the roll
+  source; invalid treasure input cannot mutate data or consume RNG.
+- Lemma MCP was unavailable; committed documentation is the durable handoff.
+  Do not claim memories were updated.
 
 ## Map gotchas
 
 - UI text is Russian; generated settlement and castle names use the Russian
-  two-part toponym generator (adjective + noun); encounter names are Russian
-  (2.0 book).
+  two-part toponym generator (adjective + noun); encounter names follow the Russian 3.3.16 nomenclature.
 - **Hex scale is a deliberate house rule: 10 km edge-to-edge**, not the
-  book's 5 miles. `lairPlaceHandler` rolls 1d6 sixths of the 10 km hex from the
+  book's 5 miles. `PSIU316.navigation.withinHex` rolls d6 sixths of the 10 km hex from the
   chosen edge and 6 means the opposite edge (10 km); this is correct and must
   not be "fixed" to `6 = 0`. The map tab's «Добавить» checkbox
   «Определить внутри гекса» uses the same rule. The UI and Markdown export
@@ -260,36 +223,18 @@ separate from rendering so they can be tested with forced dice.
 
 ## No build / how to verify
 
-No test suite; the JS is inline in `DaD_Hexcrawl.html`. Sanity-check by extracting each
-`<script>` body and running `new Function(js)` under Node:
-`node -e 'const h=require("fs").readFileSync("DaD_Hexcrawl.html","utf8");[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach(x=>new Function(x[1]));console.log("JS OK")'`
+Run the four required commands from README. Current baseline: 548 normative
+checks (the original 525 plus 23 II.6c), 34 adapter checks, 33 public UI and
+37 campaign browser workflows. Retain the independent book-transcribed
+fixtures. `fixtures/campaign-ii6b.json` is a synthetic compatibility snapshot
+created using the original II.6b API; never regenerate it from new code.
 
-For logic checks, run the extracted script in a Node `vm` context with a stub
-`document`/canvas, then override the global `roll(n)` with a queue of forced
-faces; the pure treasure/dragon/travel functions can also be enumerated
-exhaustively (the migration plan's averages: 104.514 bronze, 123.426 silver,
-1.493 gold, 0.697 gems, 0.066 things, 0.033 magic per original cache roll with
-one level of additional caches). Keep such test scripts out of the repo.
-
-For the map, `bootMap()` can be called in the same stub context to exercise
-generation, fine-grid geometry, drag helpers, JSON round-trip and exports. Compare
-`genTerrain`/`generateSettlement` against the previous revision with the same
-forced `roll` queue to prove the generation rules did not change; use
-Playwright/Firefox screenshots for the canvas itself (5×5, detail grid, zoom,
-drag, book placement, ocean/arctic, mobile).
-
-Browser verification (used in iteration I, results in `docs/TEST_REPORT.md`):
-
-- Chromium from `~/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`
-  with Playwright installed in `fame-fortune_charsheet/node_modules`.
-- Open `file:///…/DaD_Hexcrawl.html`, collect `pageerror`/`console.error`.
-- Seeded parity: set an LCG over `Math.random`, call the pure functions in the
-  old (`git show main:DaD_Hexcrawl.html`) and new file, compare JSON.
-- Screenshots for `docs/screenshots/` are 1440×1000; the matrix checks
-  320/390/768/1024/1440/1920 px in both themes, comparing
-  `scrollWidth` with `innerWidth`.
-- A system Firefox headless screenshot is a rendering smoke test only; it does
-  not collect console errors.
+Browser runners support `PLAYWRIGHT_PATH` / `CHROMIUM_PATH`; SKIP is not pass.
+Validate all five script bodies with `new Function`. Run `git diff --check`.
+For map changes, compare seeded DaD results and exercise fine geometry,
+line tools, object movement, V2/V3/V4, PNG/Markdown/JSON and 50×50 maps.
+Final coverage, actual environment and performance observations are in
+`docs/RELEASE_REPORT_3.3.16.md` and `docs/TEST_REPORT.md`.
 
 ## OCR gotchas — grep/parse carefully
 
