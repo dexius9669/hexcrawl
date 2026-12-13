@@ -6987,6 +6987,9 @@ var PSIU316 = (function () {
 
     function tenguReinforcements(opts, rng) {
         opts = opts || {};
+        if (opts.groups !== undefined && (!isWholeNumber(opts.groups) || opts.groups < 1 || opts.groups > 6)) throw new Error('Подкрепление тэнгу: от 1 до 6 отрядов.');
+        if (opts.cityPopulation !== undefined && (!isWholeNumber(opts.cityPopulation) || opts.cityPopulation < 0)) throw new Error('Неверное население города тэнгу.');
+        if (opts.sizes && (!Array.isArray(opts.sizes) || opts.sizes.some(function (size) { return !isWholeNumber(size) || size < 11 || size > 20; }))) throw new Error('В отряде тэнгу должно быть от 11 до 20 участников.');
         var groups = opts.groups !== undefined ? opts.groups : rng.d6('к6 отрядов подкрепления');
         var available = opts.cityPopulation !== undefined ? opts.cityPopulation : null;
         var free = available;
@@ -7762,13 +7765,13 @@ var PSIU316 = (function () {
         goblin: {
             normal: { coins: [{ metal: 'bronze', dice: 'd6', min: 1, max: 6 }] },
             armored: { coins: [{ metal: 'bronze', min: 10, max: 100 }] },
-            king: { coins: [{ metal: 'gold', min: 10, max: 100 }], jewelry: { dice: 'd3', min: 1, max: 3 } },
+            king: { coins: [{ metal: 'gold', min: 10, max: 100 }], jewelry: { dice: 'd3', min: 1, max: 3, onD6: { min: 1, max: 3 } } },
             lairMultiplier: 2,
             scope: 'individual'
         },
         dwarf: {
             castes: {
-                dwarf: { outside: { coins: [{ metal: 'bronze', dice: 'd6', min: 1, max: 6 }] }, lair: { coins: [{ metal: 'silver', min: 2, max: 20 }], gems: { count: { dice: 'd6', min: 1, max: 6 } } } },
+                dwarf: { outside: { coins: [{ metal: 'bronze', dice: 'd6', min: 1, max: 6 }] }, lair: { coins: [{ metal: 'silver', min: 2, max: 20 }], gems: { count: 1, onD6: { min: 1, max: 1 } } } },
                 'dwarf-rune-master': { outside: { coins: [{ metal: 'silver', dice: 'd3', min: 1, max: 3 }] }, lair: { coins: [{ metal: 'silver', min: 1, max: 100 }], jewelry: { dice: 'd3', min: 1, max: 3 } } },
                 'dwarf-rune-lord': { outside: { coins: [{ metal: 'silver', min: 1, max: 10 }] }, lair: { coins: [{ metal: 'silver', min: 20, max: 200 }], jewelry: { dice: 'd6', min: 1, max: 6, valueMultiplier: 2 }, things: { count: 1 }, magic: { count: 1 } } },
                 'dwarf-king': { outside: { coins: [{ metal: 'silver', min: 10, max: 100 }] }, lair: { coins: [{ metal: 'gold', min: 10, max: 1000 }], gems: { min: 1, max: 10, valueMultiplier: 10 }, jewelry: { min: 2, max: 20, valueMultiplier: 5 }, things: { min: 2, max: 20 }, magic: { dice: 'd6', min: 1, max: 6 } } }
@@ -11569,12 +11572,195 @@ var PSIU316 = (function () {
         return hoard;
     }
 
+    // Resumable quantities extend the existing lazy hoard, never regenerate it.
+    var PROFILE_CATEGORIES = ['bronze', 'silver', 'gold', 'gems', 'jewelry', 'other', 'magic', 'books'];
+    function treasureProfileSources(entry) {
+        if (entry.profile) return [{ id: 'profile', profile: entry.profile }];
+        var sources = [];
+        if (entry.outsideProfile) sources.push({ id: 'outside', profile: entry.outsideProfile });
+        if (entry.lairExtraProfile) sources.push({ id: 'lair-extra', profile: entry.lairExtraProfile });
+        if (entry.ranges) sources.push({ id: 'communal', profile: {
+            coins: [{ metal: 'gold', min: entry.ranges.gold[0], max: entry.ranges.gold[1] }],
+            gems: { min: entry.ranges.gems[0], max: entry.ranges.gems[1] },
+            things: { min: entry.ranges.things[0], max: entry.ranges.things[1] }
+        } });
+        return sources;
+    }
+    function profileFields(profile) {
+        var fields = (profile.coins || []).map(function (v, i) {
+            return { id: 'coin-' + i, category: v.metal, spec: v };
+        });
+        ['gems', 'jewelry', 'things', 'magic', 'books'].forEach(function (key) {
+            if (profile[key] !== undefined) fields.push({ id: key, category: key === 'things' ? 'other' : key, spec: profile[key] });
+        });
+        return fields;
+    }
+    function profileQuantity(spec) {
+        var value = spec && spec.count !== undefined ? spec.count : spec;
+        if (typeof value === 'number') return { fixed: value, min: value, max: value };
+        if (!value || typeof value !== 'object') throw new Error('В профиле отсутствует количество сокровищ.');
+        if (value.dice && !['d6', 'd3'].includes(value.dice)) throw new Error('В профиле не указана поддерживаемая кость.');
+        var min = value.min === undefined ? 1 : value.min;
+        var max = value.max === undefined ? (value.dice === 'd3' ? 3 : 6) : value.max;
+        if (!isWholeNumber(min) || !isWholeNumber(max) || min < 0 || max < min) throw new Error('Неверные границы количества сокровищ.');
+        return { min: min, max: max, dice: value.dice || null };
+    }
+    function profileAppend(hoard, amounts) {
+        var added = {};
+        amounts.forEach(function (a) {
+            var category = a.category, quantity = a.quantity;
+            if (!quantity) return;
+            added[category] = (added[category] || 0) + quantity;
+            var old = hoard.counts[category] || 0;
+            if (!Number.isSafeInteger(old + added[category])) throw new Error('Слишком большое количество сокровищ.');
+        });
+        amounts.forEach(function (a) {
+            var category = a.category, quantity = a.quantity;
+            if (!quantity) return;
+            var offset = hoard.slots[category] || 0;
+            hoard.counts[category] += quantity;
+            hoard.baseCounts[category] += quantity;
+            if (['bronze', 'silver', 'gold'].includes(category)) hoard.coins[category] += quantity;
+            else {
+                hoard.slots[category] += quantity;
+                if (a.valueMultiplier !== 1) {
+                    var plans = hoard.campaignValueRanges || (hoard.campaignValueRanges = {});
+                    (plans[category] || (plans[category] = [])).push({ from: offset, to: offset + quantity, multiplier: a.valueMultiplier });
+                }
+            }
+        });
+    }
+    function validateProfileResolution(resolution) {
+        if (!resolution || resolution.version !== 1 || !Array.isArray(resolution.sources) || !Array.isArray(resolution.components)) throw new Error('Повреждены решения о сокровищах.');
+        var ids = new Set();
+        resolution.components.forEach(function (d) {
+            if (!d || typeof d.id !== 'string' || ids.has(d.id) || !PROFILE_CATEGORIES.includes(d.category)
+                || !isWholeNumber(d.population) || d.population < 0
+                || (d.qualifyingCount !== null && (!isWholeNumber(d.qualifyingCount) || d.qualifyingCount < 0 || d.qualifyingCount > d.population))
+                || !isWholeNumber(d.min) || !isWholeNumber(d.max) || d.min < 0 || d.max < d.min
+                || !isWholeNumber(d.quantityMultiplier) || d.quantityMultiplier < 1
+                || !isWholeNumber(d.valueMultiplier) || d.valueMultiplier < 1
+                || !['pending', 'resolved', 'absent', 'historical'].includes(d.status)) throw new Error('Повреждено количество сокровищ.');
+            ids.add(d.id);
+            if (d.status === 'resolved' || d.status === 'absent') {
+                if (!isWholeNumber(d.amount) || d.amount < d.min * d.qualifyingCount || d.amount > d.max * d.qualifyingCount
+                    || d.generatedQuantity !== d.amount * d.quantityMultiplier) throw new Error('Неверный итог количества сокровищ.');
+            }
+        });
+        if (resolution.complete !== !resolution.components.some(function (d) { return d.status === 'pending'; })) throw new Error('Неверный статус завершения сокровищ.');
+        return resolution;
+    }
+    function prepareTreasureProfile(entry, rng) {
+        if (entry.profileResolution) { validateProfileResolution(entry.profileResolution); return entry; }
+        var population = entry.count === undefined && entry.ranges ? 1 : entry.count;
+        var multiplier = entry.multiplier || 1;
+        if (!isWholeNumber(population) || population < 0 || !isWholeNumber(multiplier) || multiplier < 1) throw new Error('Неверная численность владельцев сокровищ.');
+        var sources = treasureProfileSources(entry);
+        if (!sources.length) throw new Error('Профиль сокровищ не найден.');
+        // Validate every specification before the first presence or quantity roll.
+        sources.forEach(function (s) { profileFields(s.profile).forEach(function (f) {
+            if (!PROFILE_CATEGORIES.includes(f.category)) throw new Error('Неизвестный вид сокровищ.');
+            profileQuantity(f.spec);
+        }); });
+        var historical = !!entry.hoard;
+        var resolution = { version: 1, population: population, sources: [], components: [], complete: false,
+            reconciliationRequired: historical, legacyLabels: (entry.unexpanded || []).slice() };
+        var amounts = [];
+        sources.forEach(function (source) {
+            var profile = source.profile;
+            var eligible = [], presenceChecks = [];
+            if (!historical) for (var n = 0; n < population; n++) {
+                var check = profile.on2d6 ? rng.d2d6('Наличие сокровищ') : null;
+                var present = check === null || (check >= profile.on2d6.min && check <= profile.on2d6.max);
+                if (check !== null) presenceChecks.push({ inhabitant: n, sum: check, present: present });
+                if (present) eligible.push(n);
+            }
+            resolution.sources.push({ id: source.id, profile: lairClone(profile), population: population,
+                qualifyingCount: historical && profile.on2d6 ? null : (historical ? population : eligible.length), presenceChecks: presenceChecks,
+                historical: historical });
+            profileFields(profile).forEach(function (field) {
+                var spec = field.spec, quantity = profileQuantity(spec);
+                var conditional = !!(profile.on2d6 || (spec && spec.onD6));
+                var qualified = historical ? (conditional ? null : population) : eligible.length;
+                var checks = [];
+                var members = eligible;
+                if (!historical && spec && spec.onD6) {
+                    members = eligible.filter(function (inhabitant) {
+                        var face = rng.d6('Наличие: ' + field.id);
+                        var present = face >= spec.onD6.min && face <= spec.onD6.max;
+                        checks.push({ inhabitant: inhabitant, face: face, present: present });
+                        return present;
+                    });
+                    qualified = members.length;
+                }
+                var d = { id: source.id + ':' + field.id, sourceId: source.id, category: field.category,
+                    metal: ['bronze', 'silver', 'gold'].includes(field.category) ? field.category : null,
+                    population: population, qualifyingCount: qualified, min: quantity.min, max: quantity.max,
+                    quantityMultiplier: multiplier, valueMultiplier: spec.valueMultiplier || 1,
+                    status: 'pending', amount: null, generatedQuantity: 0, presenceChecks: checks, quantityRolls: [] };
+                if (historical) {
+                    // Existing explicit rolls and items are authoritative, even after collection.
+                    if (quantity.dice || quantity.fixed !== undefined) d.status = 'historical';
+                } else if (qualified === 0 || quantity.dice || quantity.fixed !== undefined) {
+                    var total = 0;
+                    members.forEach(function (inhabitant) {
+                        var value = quantity.fixed !== undefined ? quantity.fixed : rng[quantity.dice](field.id);
+                        total += value;
+                        if (quantity.dice) d.quantityRolls.push({ inhabitant: inhabitant, value: value });
+                    });
+                    d.amount = total; d.generatedQuantity = total * multiplier;
+                    d.status = qualified === 0 ? 'absent' : 'resolved';
+                    amounts.push({ category: d.category, quantity: d.generatedQuantity, valueMultiplier: d.valueMultiplier });
+                }
+                resolution.components.push(d);
+            });
+        });
+        resolution.complete = !resolution.components.some(function (d) { return d.status === 'pending'; });
+        validateProfileResolution(resolution);
+        var hoard = entry.hoard || lairHoardFromCounts({}, { profile: entry.ranges ? 'troll-tribe' : 'fae-known' });
+        profileAppend(hoard, amounts);
+        entry.hoard = hoard; entry.profileResolution = resolution;
+        entry.status = resolution.complete ? 'resolved' : 'partially-expanded';
+        return entry;
+    }
+    function completeTreasureProfile(entry, decisions, options) {
+        options = options || {};
+        var resolution = validateProfileResolution(entry.profileResolution);
+        if (resolution.reconciliationRequired && !options.reconcile) throw new Error('Подтвердите сверку сохранившихся сокровищ. Исторические броски не восстанавливаются.');
+        var changes = [];
+        Object.keys(decisions || {}).forEach(function (id) {
+            var d = resolution.components.find(function (part) { return part.id === id; });
+            if (!d || d.status !== 'pending') throw new Error('Это количество уже определено или отсутствует в профиле.');
+            var input = decisions[id], amount = typeof input === 'number' ? input : input && input.amount;
+            var qualified = d.qualifyingCount === null ? input && input.qualifyingCount : d.qualifyingCount;
+            if (!isWholeNumber(qualified) || qualified < 0 || qualified > d.population) throw new Error('Укажите действительное число владельцев сокровищ.');
+            if (!isWholeNumber(amount) || amount < d.min * qualified || amount > d.max * qualified
+                || !Number.isSafeInteger(amount * d.quantityMultiplier)) throw new Error('Количество сокровищ вне допустимого диапазона.');
+            changes.push({ decision: d, qualified: qualified, amount: amount, category: d.category,
+                quantity: amount * d.quantityMultiplier, valueMultiplier: d.valueMultiplier });
+        });
+        if (!changes.length) throw new Error('Укажите хотя бы одно оставшееся количество.');
+        // Validate all inputs together before touching the canonical collection.
+        profileAppend(entry.hoard, changes);
+        changes.forEach(function (change) {
+            var d = change.decision;
+            d.qualifyingCount = change.qualified; d.amount = change.amount; d.generatedQuantity = change.quantity;
+            d.status = change.qualified ? 'resolved' : 'absent';
+        });
+        resolution.reconciliationRequired = false;
+        resolution.complete = !resolution.components.some(function (d) { return d.status === 'pending'; });
+        entry.status = resolution.complete ? 'resolved' : 'partially-expanded';
+        delete entry.unexpanded;
+        return entry;
+    }
+
     function lairTreasureEntry(id, category, fields) {
         return Object.assign({ id: id, category: category, status: 'aggregate' }, fields || {});
     }
 
     function lairBuildTreasure(state, values, rng) {
-        if (state.treasure && state.treasure.final) return state.treasure;
+        if (state.treasure && (state.treasure.final || (state.treasure.entries || []).some(function (entry) { return entry.hoard || entry.profileResolution; })
+            || (state.treasure.communal && state.treasure.communal.hoard))) return state.treasure;
         var cls = lairClass(state.articleId);
         if (state.encounterLinked && !state.knownTreasure) {
             state.treasure = { status: 'not-created', final: true, entries: [], note: 'Добыча относится к уже сгенерированной встрече; второй сбор не создаётся' };
@@ -11608,7 +11794,7 @@ var PSIU316 = (function () {
             }));
             add(lairTreasureEntry('goblin-king', 'individual', {
                 owner: 'Гоблинский король', roleKey: 'king', count: pop.byRole['king'] || 0,
-                profile: { coins: [{ metal: 'gold', min: 10, max: 100 }], jewelry: { dice: 'd3', min: 1, max: 3 } }, multiplier: gobMultiplier, carried: true, storage: 'при короле',
+                profile: FAE_TREASURE.goblin.king, multiplier: gobMultiplier, carried: true, storage: 'при короле',
                 source: 'Приложение I. Гоблин. Добыча короля; в логове количество удваивается'
             }));
             state.treasure = { status: 'aggregate', final: true, entries: entries, multiplier: 2, equipment: FAE_EQUIPMENT.goblin, note: 'Количество сокровищ в гоблинском логове удваивается' };
@@ -11767,13 +11953,11 @@ var PSIU316 = (function () {
             return state.treasure;
         }
         if (cls.treasure === 'special:ogre') {
-            var ogreRoll = values.ogreTreasureRoll !== undefined ? values.ogreTreasureRoll : rng.d2d6('2к6 добычи огра');
-            state.treasure = { status: ogreRoll >= 11 ? 'aggregate' : 'none', final: true, roll: ogreRoll, entries: ogreRoll >= 11 ? [lairTreasureEntry('ogre-money', 'individual', { owner: 'Огры', roleKey: 'ogres', count: pop.byRole['ogres'] || 0, profile: { coins: [{ metal: 'bronze', min: 1, max: 10 }] }, note: 'На 11–12 (2к6) у огра 1–10 бронзовых' })] : [] };
+            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('ogre-money', 'individual', { owner: 'Огры', roleKey: 'ogres', count: pop.byRole['ogres'] || 0, profile: FAE_TREASURE.troll.ogre, note: 'Отдельная проверка 11–12 (2к6) для каждого огра' })] };
             return state.treasure;
         }
         if (cls.treasure === 'special:trau') {
-            var trauRoll = values.trauTreasureRoll !== undefined ? values.trauTreasureRoll : rng.d2d6('2к6 добычи трау');
-            state.treasure = { status: trauRoll >= 11 ? 'aggregate' : 'none', final: true, roll: trauRoll, entries: trauRoll >= 11 ? [lairTreasureEntry('trau-gems', 'individual', { owner: 'Трау', roleKey: 'trau', count: pop.byRole['trau'] || 0, profile: { gems: { dice: 'd3', min: 1, max: 3 } }, note: 'На 11–12 (2к6) к3 самоцветов' })] : [] };
+            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('trau-gems', 'individual', { owner: 'Трау', roleKey: 'trau', count: pop.byRole['trau'] || 0, profile: FAE_TREASURE.troll.trau, note: 'Отдельная проверка 11–12 (2к6) для каждого трау' })] };
             return state.treasure;
         }
         if (cls.treasure === 'special:cyclops') {
@@ -12956,6 +13140,7 @@ var PSIU316 = (function () {
 
     function detectionIndependentChecks(list, rng) {
         if (!Array.isArray(list) || !list.length) throw new Error('Нужен список независимых групп');
+        list.forEach(function (spec) { detectionCheck(Object.assign({ sum: 7 }, spec), createRollSource([])); });
         return list.map(function (spec, index) {
             var result = detectionCheck(spec, rng);
             result.group = spec.id || ('group-' + (index + 1));
@@ -13611,6 +13796,21 @@ var PSIU316 = (function () {
         };
     }
 
+    function completeReinforcements(result, decisions) {
+        decisions = decisions || {};
+        var out = ii5Clone(result);
+        if (result.totalGroups) {
+            if (!Array.isArray(decisions.sizes) || decisions.sizes.length !== result.totalGroups) throw new Error('Укажите численность каждого отряда тэнгу.');
+            Object.assign(out, tenguReinforcements({ groups: result.totalGroups, sizes: decisions.sizes,
+                cityPopulation: result.cityPopulation === null ? undefined : result.cityPopulation }, createRollSource([])));
+        } else if (result.army && result.army.status === 'referee') {
+            var total = ii5Whole(decisions.total, 'Численность войска');
+            if (total < result.army.min || total > result.army.max) throw new Error('Численность войска вне диапазона статьи.');
+            out.army = Object.assign({}, result.army, { status: 'known', total: total });
+        } else throw new Error('Нет незавершённых решений о подкреплении.');
+        return out;
+    }
+
     var reinforcements = {
         resolve: reinforcementsResolve,
         dwarf: reinforcementsDwarf,
@@ -13618,6 +13818,7 @@ var PSIU316 = (function () {
         goblin: reinforcementsGoblin,
         elf: reinforcementsElf,
         lairReserves: reinforcementsLairReserves,
+        complete: completeReinforcements,
         directions: NAV_DIRECTIONS,
         travelMinutes: reinforcementMinutes
     };
@@ -15063,6 +15264,15 @@ var PSIU316 = (function () {
                 }
                 if (!out.detection) {
                     var detectionSpec = Object.assign({}, out.input.detection || {});
+                    if (detectionSpec.checks) {
+                        if (!Array.isArray(detectionSpec.checks) || detectionSpec.checks.length !== 2) throw new Error('Для двух скрывающихся сторон нужны две независимые проверки.');
+                        var checks = detection.independentChecks(detectionSpec.checks, rng);
+                        var direct = checks.some(function (check) { return check.status === 'automatic' || check.status === 'detected'; });
+                        var signs = checks.some(function (check) { return check.status === 'signs'; });
+                        var undecided = checks.some(function (check) { return check.status === 'referee' || check.status === 'duplicate'; });
+                        out.detection = { status: direct ? 'detected' : signs ? 'signs' : undecided ? 'referee' : 'not-detected',
+                            bilateral: true, checks: checks, detected: direct || signs, reveal: direct ? 'direct' : signs ? 'signs' : null };
+                    } else {
                     var detectionObvious = detectionSpec.automatic || detectionSpec.impossible || detectionSpec.known || detectionSpec.referee
                         || (detectionSpec.controlledPassage && !detectionSpec.bypassObservers);
                     if (!detectionObvious && detectionSpec.hiding === undefined && detectionSpec.hidingSize === undefined) {
@@ -15074,6 +15284,7 @@ var PSIU316 = (function () {
                         return encounterCapture(out, rng, before);
                     }
                     out.detection = detection.check(detectionSpec, rng);
+                    }
                 }
                 if (out.detection.status === 'duplicate') {
                     encounterTerminal(out, 'referee', { detection: out.detection, note: out.detection.note || 'Повторная проверка не положена' });
@@ -15550,6 +15761,7 @@ var PSIU316 = (function () {
         hoards: {
             generate: generateHoard,
             fromCounts: lairHoardFromCounts,
+            profiles: { sources: treasureProfileSources, prepare: prepareTreasureProfile, complete: completeTreasureProfile, validate: validateProfileResolution },
             expandItem: expandHoardItem,
             expand: expandHoard,
             totals: hoardTotals,
@@ -16229,6 +16441,7 @@ var PSIUCampaign = (function (P) {
             if (!v || typeof v !== 'object' || walked.has(v)) return;
             requireThat(depth < 100, 'Слишком глубокий JSON.');
             walked.add(v);
+            if (v.profileResolution) P.hoards.profiles.validate(v.profileResolution);
             requireThat(!v.$entity, 'Неразрешённая ссылка кампании.');
             if (v.campaignItemId) {
                 requireThat(
@@ -16320,10 +16533,13 @@ var PSIUCampaign = (function (P) {
     function read(storage) {
         var warnings = [],
             candidates = [],
-            hasDocument = false;
+            hasDocument = false,
+            token = { primary: null, pending: null };
         [KEY, PENDING, BACKUP].forEach(function (key) {
             try {
                 var raw = storage.getItem(key);
+                if (key === KEY) token.primary = raw;
+                if (key === PENDING) token.pending = raw;
                 if (raw) {
                     hasDocument = true;
                     try {
@@ -16336,7 +16552,16 @@ var PSIUCampaign = (function (P) {
                 warnings.push('Хранилище недоступно. Работайте в памяти и экспортируйте кампанию.');
             }
         });
+        // Revisions belong to one campaign. An older campaign's backup must
+        // never replace a newly imported campaign merely because its number is higher.
+        var primary = candidates.find(function (item) { return item.key === KEY; });
+        if (primary) {
+            if (candidates.some(function (item) { return item.key === PENDING && item.campaign.id !== primary.campaign.id; }))
+                warnings.push('Есть незавершённая запись другой кампании. Исходные данные сохранены; проверьте восстановление.');
+            candidates = candidates.filter(function (item) { return item.campaign.id === primary.campaign.id; });
+        }
         var selected = candidates.sort(function (a, b) {
+            if (a.campaign.id !== b.campaign.id) return [KEY, PENDING, BACKUP].indexOf(a.key) - [KEY, PENDING, BACKUP].indexOf(b.key);
             return (
                 b.campaign.revision - a.campaign.revision ||
                 [KEY, PENDING, BACKUP].indexOf(a.key) - [KEY, PENDING, BACKUP].indexOf(b.key)
@@ -16344,6 +16569,7 @@ var PSIUCampaign = (function (P) {
         })[0];
         return {
             campaign: selected ? selected.campaign : null,
+            token: token,
             hasDocument: hasDocument,
             blocked: warnings.length > 0 || !!(selected && selected.key !== KEY),
             warning:
@@ -16353,12 +16579,23 @@ var PSIUCampaign = (function (P) {
                     : '')
         };
     }
-    function write(storage, c) {
+    function storageToken(storage) {
+        return { primary: storage.getItem(KEY), pending: storage.getItem(PENDING) };
+    }
+    function write(storage, c, expected) {
         validate(c);
         var raw = encode(c);
         decode(raw);
+        var observed = storageToken(storage);
+        if (expected && (expected.primary !== observed.primary || expected.pending !== observed.pending)) {
+            var conflict = new Error('В другой вкладке сохранена новая версия кампании. Эта вкладка её не перезаписала. Экспортируйте текущую работу или загрузите сохранённую версию.');
+            conflict.code = 'STALE_CAMPAIGN';
+            throw conflict;
+        }
+        var old = observed.primary;
+        try {
         storage.setItem(PENDING, raw);
-        var old = storage.getItem(KEY);
+        observed.pending = raw;
         if (old) {
             var oldValid = false;
             try {
@@ -16370,7 +16607,13 @@ var PSIUCampaign = (function (P) {
             if (oldValid) storage.setItem(BACKUP, old);
         }
         storage.setItem(KEY, raw);
+        observed.primary = raw;
         storage.removeItem(PENDING);
+        observed.pending = null;
+        } catch (error) {
+            error.storageToken = observed;
+            throw error;
+        }
         return raw;
     }
     function treasureTotals(hoard, options) {
@@ -16487,6 +16730,7 @@ var PSIUCampaign = (function (P) {
         validatePopulation: validatePopulation,
         read: read,
         write: write,
+        storageToken: storageToken,
         artifactAdapter: artifactAdapter,
         randomAdapter: randomAdapter,
         reserve: reserve,
@@ -24051,6 +24295,8 @@ var C = window.PSIUCampaign;
 var boot = window.PSIUCampaignBoot || {};
 var campaign = boot.campaign || C.create(serializeMapState());
 var blocked = !!boot.blocked;
+var storageToken316 = boot.token || { primary: null, pending: null };
+var storageConflict316 = false;
 var saveTimer316 = null,
     failedMutation = false,
     inMutation = false,
@@ -24234,7 +24480,8 @@ function flushCampaign() {
     }
     try {
         captureCampaign();
-        C.write(localStorage, campaign);
+        var saved = C.write(localStorage, campaign, storageToken316);
+        storageToken316 = { primary: saved, pending: null };
         campaignMessage = '';
         if ($('campaignStatus')) {
             $('campaignStatus').textContent = 'Сохранено';
@@ -24242,6 +24489,8 @@ function flushCampaign() {
         }
         return true;
     } catch (error) {
+        if (error.storageToken) storageToken316 = error.storageToken;
+        if (error.code === 'STALE_CAMPAIGN') { blocked = true; storageConflict316 = true; renderCampaign(); }
         storageWarning('Не удалось сохранить кампанию. Экспортируйте JSON. ' + error.message);
         return false;
     }
@@ -24378,6 +24627,11 @@ function associationText(e) {
 }
 function renderCampaign() {
     if (!$('campaignStatus')) return;
+    var recoveryButton = document.querySelector('[data-campaign="recover"]');
+    if (recoveryButton) recoveryButton.hidden = !blocked;
+    var reloadButton = document.querySelector('[data-campaign="reload"]');
+    if (reloadButton) reloadButton.hidden = !storageConflict316;
+    if (recoveryButton && storageConflict316) recoveryButton.hidden = true;
     ['encounter', 'lair', 'treasure'].forEach(function (kind) {
         var e = currentRecord(kind),
             target = $('campaign-' + kind);
@@ -24749,6 +25003,8 @@ function importCampaign(raw) {
     if (!applyMapState(incoming.map.data, 'campaign')) throw new Error('Карта кампании не восстановлена.');
     campaign = incoming;
     blocked = false;
+    storageConflict316 = false;
+    try { storageToken316 = C.storageToken(localStorage); } catch (error) { /* flush reports unavailable storage */ }
     campaignMessage = '';
     restoreCurrent();
     captureCampaign();
@@ -24925,10 +25181,16 @@ function campaignClick(event) {
             );
         }
         blocked = false;
+        storageConflict316 = false;
+        storageToken316 = C.storageToken(localStorage);
         campaignMessage = '';
         flushCampaign();
+    } else if (act === 'reload') {
+        if (!confirm('Загрузить сохранённую версию? Несохранённые изменения этой вкладки будут отброшены. При необходимости сначала экспортируйте их.')) return;
+        blocked = true; clearTimeout(saveTimer316); window.location.reload();
     } else if (act === 'treasure-remove') removeTreasureFromUi(b);
     else if (act === 'profile-expand') expandProfileFromUi(b);
+    else if (act === 'profile-complete') completeProfileFromUi(b);
 }
 function campaignChange(event) {
     var t = event.target;
@@ -24963,6 +25225,19 @@ function campaignChange(event) {
     renderCampaign();
 }
 function initCampaign() {
+    var mainDetection = $('encDetectMode').closest('fieldset');
+    mainDetection.insertAdjacentHTML('beforeend', '<div id="encDetectBilateral" hidden><label class="check"><input type="checkbox" id="encDetectBoth" data-bilateral-prefix="encDetect"> Оба отряда скрываются</label><div id="encDetectReverseFields" hidden><p class="psiu-subhead">Противник обнаруживает отряд</p>' + renderDetectionControls('encDetectReverse', true) + '</div></div>');
+    $('encDetectMode').addEventListener('change', function () { $('encDetectBilateral').hidden = this.value !== 'check'; });
+    document.addEventListener('change', function (event) {
+        var prefix = event.target.dataset.bilateralPrefix;
+        if (!prefix) return;
+        $(prefix + 'ReverseFields').hidden = !event.target.checked;
+        if (event.target.checked) {
+            if (!$(prefix + 'ReverseHiding').value) $(prefix + 'ReverseHiding').value = $(prefix + 'Searching').value;
+            if (!$(prefix + 'ReverseSearching').value) $(prefix + 'ReverseSearching').value = $(prefix + 'Hiding').value;
+            $(prefix + 'ReverseTerrain').value = $(prefix + 'Terrain').value;
+        }
+    });
     var header = document.querySelector('.app-header') || document.querySelector('header');
     var controls = document.createElement('div');
     controls.className = 'campaign-controls';
@@ -24975,6 +25250,7 @@ function initCampaign() {
         campaignButton('export', 'Экспорт кампании') +
         campaignButton('import', 'Импорт кампании') +
         campaignButton('recover', 'Восстановить сохранение') +
+        campaignButton('reload', 'Загрузить сохранённую версию') +
         '</div><input hidden type="file" accept=".json,application/json" id="campaignImportFile"></details><span class="hint" id="campaignStatus" role="status">' +
         esc(campaignMessage || 'Сохранено') +
         '</span>';
@@ -25115,7 +25391,7 @@ function identifyTreasure() {
                         'inheritance-loot'
                     ].includes(v.kind) ||
                         ['cache', 'hoard'].includes(v.type) ||
-                        ((v.profile || v.outsideProfile || v.lairExtraProfile) && v.count !== undefined)) &&
+                        ((v.profile || v.outsideProfile || v.lairExtraProfile) && v.count !== undefined) || (v.ranges && v.ranges.gold && v.ranges.gems && v.ranges.things)) &&
                     !v.campaignItemId
                 )
                     v.campaignItemId = C.id();
@@ -25257,99 +25533,76 @@ function remainingCacheLoad(cache) {
     return load;
 }
 function profileSources(entry) {
-    return entry.profile ? [entry.profile] : [entry.outsideProfile, entry.lairExtraProfile].filter(Boolean);
+    return P.hoards.profiles.sources(entry).map(function (source) { return source.profile; });
 }
 function profileHasProcedure(p) {
-    return (
-        (p.coins || []).some(function (c) {
-            return ['d6', 'd3'].includes(c.dice);
-        }) ||
-        ['gems', 'jewelry', 'things', 'magic', 'books'].some(function (k) {
-            var v = p[k];
-            return (
-                v &&
-                (['d6', 'd3'].includes(v.dice) ||
-                    Number.isSafeInteger(v.count) ||
-                    (v.count && ['d6', 'd3'].includes(v.count.dice)))
-            );
-        })
-    );
+    return (p.coins || []).length || ['gems', 'jewelry', 'things', 'magic', 'books'].some(function (k) { return p[k] !== undefined; });
 }
+var PROFILE_QUANTITY_LABELS = { bronze: 'Бронзовые монеты', silver: 'Серебряные монеты', gold: 'Золотые монеты',
+    gems: 'Самоцветы', jewelry: 'Украшения', other: 'Прочие сокровища', magic: 'Магические предметы', books: 'Книги' };
 function profileControl(entry, owner) {
-    if (!entry || !entry.campaignItemId || entry.hoard || !entry.count) return '';
-    if (!profileSources(entry).some(profileHasProcedure))
-        return '<p class="hint">Диапазоны без явной кости остаются решением Рефери.</p>';
-    return (
-        '<button type="button" class="text-button" data-campaign="profile-expand" data-owner="' +
-        esc(owner) +
-        '" data-item="' +
-        entry.campaignItemId +
-        '">Определить сокровища по явным процедурам</button>'
-    );
+    if (!entry || entry.count === 0 || !profileSources(entry).some(profileHasProcedure)) return '';
+    var resolution = entry.profileResolution;
+    if (!resolution) {
+        if (entry.hoard && !entry.unexpanded) return '';
+        return '<button type="button" class="text-button" data-campaign="profile-expand" data-owner="' + esc(owner) + '">' +
+            (entry.hoard ? 'Уточнить оставшиеся количества' : 'Определить сокровища') + '</button>';
+    }
+    var pending = resolution.components.filter(function (d) { return d.status === 'pending'; });
+    if (!pending.length) return '';
+    var html = '<div class="psiu-profile-decisions"><p class="hint">Осталось решений Рефери: ' + pending.length + '. Введите суммарные количества для указанных владельцев.</p>';
+    if (resolution.reconciliationRequired) html += '<p class="psiu-warning">Старое сохранение не содержит всех исходных решений. Сверьте профили; добавляются только недостающие количества. Созданные и забранные предметы сохраняются.</p>';
+    html += '<div class="psiu-fields">' + pending.map(function (d) {
+        var known = d.qualifyingCount !== null, qualified = known ? d.qualifyingCount : d.population;
+        var min = known ? d.min * qualified : 0, max = d.max * qualified;
+        var label = PROFILE_QUANTITY_LABELS[d.category] + (d.sourceId === 'outside' ? ' · при себе' : d.sourceId === 'lair-extra' ? ' · дополнительно в логове' : '');
+        var field = '';
+        if (!known) field += '<label class="field"><span>Владельцы: ' + esc(label) + '</span><input type="number" data-profile-qualified="' + esc(d.id) + '" min="0" max="' + d.population + '" inputmode="numeric" placeholder="0–' + d.population + '"></label>';
+        return field + '<label class="field"><span>' + esc(label) + '</span><input type="number" data-profile-id="' + esc(d.id) + '" min="' + min + '" max="' + max + '" inputmode="numeric" placeholder="' + min + '–' + max + '"><small>' +
+            d.min + '–' + d.max + ' на владельца; ' + (known ? 'владельцев ' + qualified : 'не более ' + d.population + ' владельцев') +
+            (d.quantityMultiplier !== 1 ? '; количество ×' + d.quantityMultiplier : '') +
+            (d.valueMultiplier !== 1 ? '; стоимость предмета ×' + d.valueMultiplier : '') + '</small></label>';
+    }).join('') + '</div>';
+    if (resolution.reconciliationRequired) html += '<label class="check"><input type="checkbox" data-profile-reconcile> Сверка выполнена; добавить только недостающие количества</label>';
+    return html + '<button type="button" class="tool-btn" data-campaign="profile-complete" data-owner="' + esc(owner) + '">Записать количества</button></div>';
 }
 function expandProfileFromUi(button) {
-    var entry = resolveTreasureNode(button.dataset.owner);
-    if (!entry || entry.hoard) return;
-    var counts = { bronze: 0, silver: 0, gold: 0, gems: 0, jewelry: 0, other: 0, magic: 0, books: 0 },
-        multiplier = entry.multiplier || 1,
-        rng = source(),
-        unresolved = [],
-        valueMultipliers = {};
-    function amount(v, label) {
-        if (typeof v === 'number') return v;
-        if (v && v.count !== undefined) return amount(v.count, label);
-        if (v && v.dice === 'd6') return rng.d6(label);
-        if (v && v.dice === 'd3') return rng.d3(label);
-        unresolved.push(label);
-        return 0;
-    }
-    profileSources(entry).forEach(function (profile) {
-        for (var n = 0; n < entry.count; n++) {
-            if (profile.on2d6) {
-                var check = rng.d2d6('Наличие сокровищ');
-                if (check < profile.on2d6.min || check > profile.on2d6.max) continue;
-            }
-            (profile.coins || []).forEach(function (coin) {
-                counts[coin.metal] +=
-                    amount(
-                        coin,
-                        'Монеты: ' +
-                            { bronze: 'бронзовые', silver: 'серебряные', gold: 'золотые' }[coin.metal]
-                    ) * multiplier;
-            });
-            ['gems', 'jewelry', 'things', 'magic', 'books'].forEach(function (key) {
-                var v = profile[key];
-                if (!v) return;
-                if (entry.id === 'goblin-king' && key === 'jewelry' && rng.d6('Украшения короля') > 3) return;
-                var category = key === 'things' ? 'other' : key;
-                var quantity =
-                    amount(
-                        v,
-                        {
-                            gems: 'Самоцветы',
-                            jewelry: 'Украшения',
-                            things: 'Прочие сокровища',
-                            magic: 'Магические предметы',
-                            books: 'Книги'
-                        }[key]
-                    ) * multiplier;
-                var plan = valueMultipliers[category] || (valueMultipliers[category] = []);
-                for (var q = 0; q < quantity; q++) plan.push(v.valueMultiplier || 1);
-                counts[category] += quantity;
-            });
-        }
-    });
-    entry.hoard = P.hoards.fromCounts(counts, { profile: 'fae-known', state: state.artifactState });
-    entry.hoard.campaignValueMultipliers = valueMultipliers;
-    entry.unexpanded = Array.from(new Set(unresolved));
-    entry.status = entry.unexpanded.length ? 'partially-expanded' : 'resolved';
+    var entry = resolveTreasureNode(button.dataset.owner, true);
+    if (!entry) throw new Error('Профиль сокровищ не найден.');
+    P.hoards.profiles.prepare(entry, source());
     captureCampaign();
-    identifyTreasure();
     renderAllCurrent();
+}
+function completeProfileFromUi(button) {
+    var entry = resolveTreasureNode(button.dataset.owner, true);
+    var form = button.closest('.psiu-profile-decisions'), decisions = {};
+    form.querySelectorAll('[data-profile-id]').forEach(function (input) {
+        if (!input.value.trim()) return;
+        var id = input.dataset.profileId;
+        var qualified = Array.from(form.querySelectorAll('[data-profile-qualified]')).find(function (el) { return el.dataset.profileQualified === id; });
+        decisions[id] = { amount: Number(input.value), qualifyingCount: qualified && qualified.value.trim() ? Number(qualified.value) : null };
+    });
+    var reconcile = form.querySelector('[data-profile-reconcile]');
+    P.hoards.profiles.complete(entry, decisions, { reconcile: !!(reconcile && reconcile.checked) });
+    captureCampaign();
+    var collection = campaign.entities.find(function (e) { return e.kind === 'treasure' && containsTreasureNode(e.data, entry); });
+    if (collection) {
+        (collection.data.changes || (collection.data.changes = [])).push({ id: C.id(), type: 'quantities-resolved', itemId: entry.campaignItemId, decisions: C.clone(decisions) });
+        if (collection.data.communal && collection.data.communal.status === 'resolved') collection.data.final = true;
+    }
+    renderAllCurrent();
+}
+function containsTreasureNode(root, wanted) {
+    var found = false;
+    walkTreasure(root, function (v) { if (v === wanted) found = true; });
+    return found;
 }
 function applyTreasureMultiplier(hoard, category, item) {
     var m = hoard.campaignValueMultipliers && hoard.campaignValueMultipliers[category];
     if (Array.isArray(m)) m = m[(hoard.items[category] || []).indexOf(item)];
+    var index = (hoard.items[category] || []).indexOf(item);
+    var range = ((hoard.campaignValueRanges || {})[category] || []).find(function (r) { return index >= r.from && index < r.to; });
+    if (range) m = range.multiplier;
     if (m && !item.campaignMultiplierApplied && typeof item.valueBronze === 'number') {
         item.valueBronze *= m;
         if (typeof item.valueSilver === 'number') item.valueSilver *= m;
@@ -25673,7 +25926,9 @@ var HOARD_PROFILE_LABELS = {
     naga: 'наги',
     ghoul: 'гуля',
     rakshasa: 'ракшаса',
-    'lair-counts': 'логова'
+    'lair-counts': 'логова',
+    'fae-known': 'фэйри',
+    'troll-tribe': 'племени троллей'
 };
 
 function woundsText(value) {
@@ -26196,7 +26451,7 @@ function renderDecisionField(spec) {
         (spec.note ? '<small>' + esc(spec.note) + '</small>' : '') + '</label>';
 }
 
-function renderDetectionControls(prefix) {
+function renderDetectionControls(prefix, single) {
     return '<div class="psiu-fields">' +
         '<label class="field"><span>Скрывающийся отряд</span><input type="number" id="' + prefix + 'Hiding" min="1" max="100000" inputmode="numeric" placeholder="эффективная численность"></label>' +
         '<label class="field"><span>Ищущий отряд</span><input type="number" id="' + prefix + 'Searching" min="1" max="100000" inputmode="numeric" placeholder="эффективная численность"></label>' +
@@ -26210,10 +26465,11 @@ function renderDetectionControls(prefix) {
         '<label class="check"><input type="checkbox" id="' + prefix + 'RangerSearch"> Егерь ищет</label>' +
         '<label class="check"><input type="checkbox" id="' + prefix + 'RangerEvasion"> Егерь уклоняется</label>' +
         '<label class="check"><input type="checkbox" id="' + prefix + 'RangerFamiliar"> Знакомая среда</label>' +
-        '</div>';
+        '</div>' + (single ? '' : '<label class="check"><input type="checkbox" id="' + prefix + 'Both" data-bilateral-prefix="' + prefix + '"> Оба отряда скрываются</label>' +
+            '<div id="' + prefix + 'ReverseFields" hidden><p class="psiu-subhead">Противник обнаруживает отряд</p>' + renderDetectionControls(prefix + 'Reverse', true) + '</div>');
 }
 
-function readDetectionForm(prefix) {
+function readSingleDetectionForm(prefix) {
     var hiding = readNumber($(prefix + 'Hiding'), 'Скрывающийся отряд', 1, 100000, true);
     var searching = readNumber($(prefix + 'Searching'), 'Ищущий отряд', 1, 100000, true);
     var observers = readNumber($(prefix + 'Observers'), 'Наблюдатели', 0, 100000, true);
@@ -26237,9 +26493,20 @@ function readDetectionForm(prefix) {
     if (observers !== null) spec.observers = observers;
     return spec;
 }
+function readDetectionForm(prefix) {
+    var spec = readSingleDetectionForm(prefix);
+    if ($(prefix + 'Both') && $(prefix + 'Both').checked) return { checks: [
+        Object.assign({ id: 'party-detects-opponent' }, spec),
+        Object.assign({ id: 'opponent-detects-party' }, readSingleDetectionForm(prefix + 'Reverse'))
+    ] };
+    return spec;
+}
 
 function renderDetection(detection) {
     if (!detection) return '';
+    if (detection.checks) return detection.checks.map(function (check, index) {
+        return '<div class="psiu-subhead">' + (index === 0 ? 'Отряд обнаруживает противника' : 'Противник обнаруживает отряд') + '</div>' + renderDetection(check);
+    }).join('');
     var items = [];
     if (detection.status) items.push(['Результат', detectionLabel(detection.status)]);
     if (detection.sum !== undefined && detection.sum !== null) items.push(['Сумма', fmt(detection.sum)]);
@@ -26293,6 +26560,11 @@ function renderReinforcements(reinf) {
     var html = '';
     if (reinf.groups) {
         html += reinf.groups.map(function (group) {
+            if (group.group) {
+                var count = group.actual !== undefined ? group.actual : typeof group.size === 'number' ? group.size : null;
+                return '<div class="psiu-role"><span>Отряд тэнгу ' + group.group + ' · через ' + group.arrivalMinutes + ' мин</span>' +
+                    (count === null ? '<label>Численность <input type="number" data-reinf-tengu="' + (group.group - 1) + '" min="11" max="20" inputmode="numeric" placeholder="11–20"></label>' : '<b>' + count + '</b>') + '</div>';
+            }
             var text = (group.label || group.id) + ' — ' + (group.count === null || group.count === undefined ? 'численность не задана' : fmt(group.count));
             var details = [];
             if (group.status === 'unaware') details.push('не уведомлена');
@@ -26304,6 +26576,15 @@ function renderReinforcements(reinf) {
     } else if (reinf.arrivalMinutes !== undefined) {
         html += '<div class="psiu-role"><span>Прибытие</span><b>' + fmt(reinf.arrivalMinutes) + ' мин</b></div>';
     }
+    if (reinf.party && reinf.party.parts) html += renderParts(reinf.party.parts);
+    if (reinf.totalGroups && reinf.groups.some(function (g) { return typeof g.size !== 'number'; }))
+        html += '<button type="button" class="tool-btn" data-act="reinf-complete">Записать численность отрядов</button>';
+    if (reinf.gatheringDays !== undefined) html += '<p>Сбор племени: ' + fmt(reinf.gatheringDays) + ' дн.</p>';
+    if (reinf.army) {
+        html += reinf.army.total !== undefined ? '<p>Войско: ' + fmt(reinf.army.total) + ' гоблинов.</p>' :
+            '<label class="field"><span>Численность войска гоблинов</span><input type="number" id="encReinfArmy" min="200" max="2000" placeholder="200–2000" inputmode="numeric"></label><button type="button" class="tool-btn" data-act="reinf-complete">Записать численность войска</button>';
+    }
+    if (reinf.additionalGroups && reinf.additionalGroups.length) html += renderReinforcements({ groups: reinf.additionalGroups });
     if (reinf.note) html += '<p class="psiu-result-note">' + esc(reinf.note) + '</p>';
     return html;
 }
@@ -26340,14 +26621,14 @@ function renderEncounterExtras(st) {
 function renderReinforcementActions(st) {
     var article = st.articleId;
     var html = '<fieldset class="psiu-fieldset"><legend>Подкрепления</legend>';
-    if (article === 'dwarf') {
+    if (article === 'dwarf' && !st.reinforcements) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-dwarf">Вызвать дварфский дозор</button></div>';
-    } else if (article === 'tengu') {
-        html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-tengu">Подкрепление тэнгу</button></div>';
-    } else if (article === 'goblin') {
+    } else if (article === 'tengu' && !st.reinforcements) {
+        html += '<label class="field"><span>Доступное население города тэнгу</span><input type="number" id="encTenguPopulation" min="0" max="100000" placeholder="неизвестно" inputmode="numeric"></label><div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-tengu">Подкрепление тэнгу</button></div>';
+    } else if (article === 'goblin' && !st.reinforcements) {
         html += '<label class="field"><span>Силы противника</span><input type="number" id="encReinfOpponents" min="1" max="100000" inputmode="numeric" placeholder="для правила 3:2"></label>' +
             '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-goblin">Оценить сбор гоблинов</button></div>';
-    } else if (article === 'elf') {
+    } else if (article === 'elf' && !st.reinforcements) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-elf">Выделить эльфийский отряд</button></div>';
     }
     if (state.lair && state.lairOrigin === 'encounter' && state.lair.population) {
@@ -26515,12 +26796,24 @@ function onEncClick(event) {
             continueEncounter({ reaction: {} });
         } else if (act === 'detection-apply') {
             var spec = readDetectionForm('encPostDetect');
-            if (!spec.hiding && !spec.searching) throw new Error('Укажите численность скрывающегося и ищущего отрядов.');
+            if (!spec.checks && !spec.hiding && !spec.searching) throw new Error('Укажите численность скрывающегося и ищущего отрядов.');
             continueEncounter({ detection: spec });
         } else if (act === 'reinf-dwarf') {
             continueEncounter({ reinforcements: { type: 'dwarf', called: true } });
         } else if (act === 'reinf-tengu') {
-            continueEncounter({ reinforcements: { type: 'tengu' } });
+            var cityPopulation = readNumber($('encTenguPopulation'), 'Доступное население', 0, 100000, true);
+            var reinfOptions = { type: 'tengu' };
+            if (cityPopulation !== null) reinfOptions.cityPopulation = cityPopulation;
+            continueEncounter({ reinforcements: reinfOptions });
+        } else if (act === 'reinf-complete') {
+            var previous = state.encounter.reinforcements, decisions = {};
+            if (previous.totalGroups) decisions.sizes = previous.groups.map(function (g, index) {
+                if (typeof g.size === 'number') return g.size;
+                return readNumber(document.querySelector('[data-reinf-tengu="' + index + '"]'), 'Отряд тэнгу ' + (index + 1), 11, 20, false);
+            });
+            else decisions.total = readNumber($('encReinfArmy'), 'Войско гоблинов', 200, 2000, false);
+            state.encounter.reinforcements = P.reinforcements.complete(previous, decisions);
+            renderEncounter();
         } else if (act === 'reinf-goblin') {
             var opponents = readNumber($('encReinfOpponents'), 'Силы противника', 1, 100000, false);
             var total = state.encounter && state.encounter.generation ? state.encounter.generation.total : null;
@@ -26538,10 +26831,15 @@ function onEncClick(event) {
             var count = readNumber($('encReinfCount'), 'Численность группы', 1, 100000, false);
             var minutes = readNumber($('encReinfMinutes'), 'Прибытие', 0, 100000, true);
             var direction = $('encReinfDirection').value;
-            var group = { id: 'manual', label: 'Своя группа', count: count, notified: $('encReinfInformed').checked };
+            var group = { id: C.id(), label: 'Своя группа', count: count, notified: $('encReinfInformed').checked };
             if (minutes !== null) group.arrivalMinutes = minutes;
             if (direction) group.direction = direction;
-            continueEncounter({ reinforcements: { notified: $('encReinfInformed').checked, groups: [group] } });
+            if (state.encounter.reinforcements) {
+                var extra = P.reinforcements.resolve({ notified: group.notified, groups: [group] }, source());
+                var existing = state.encounter.reinforcements;
+                existing.additionalGroups = (existing.additionalGroups || []).concat(extra.groups);
+                renderEncounter();
+            } else continueEncounter({ reinforcements: { notified: group.notified, groups: [group] } });
         }
     } catch (error) {
         showError('encOutput', error);
@@ -26602,7 +26900,7 @@ function applyPending() {
     }
     if (pending.kind === 'detection') {
         var spec = readDetectionForm('encPending');
-        if (!spec.hiding && !spec.searching) throw new Error('Укажите численность скрывающегося и ищущего отрядов.');
+        if (!spec.checks && !spec.hiding && !spec.searching) throw new Error('Укажите численность скрывающегося и ищущего отрядов.');
         continueEncounter({ detection: spec });
         return;
     }
@@ -27432,12 +27730,13 @@ var TREASURE_OWNER_LABELS = {
 };
 
 function renderAggregateEntry(entry, owner) {
-    if (entry.hoard) return renderHoard(entry.hoard, owner) + (entry.unexpanded && entry.unexpanded.length ? '<p class="hint">Не определены диапазоны: ' + esc(entry.unexpanded.join(', ')) + '. Их значения задаёт Рефери.</p>' : '');
+    if (entry.hoard) return ((entry.profileResolution && !entry.profileResolution.complete) || (entry.unexpanded && entry.unexpanded.length)
+        ? '<p class="hint">Показана известная часть сокровищ. Остальные количества ещё не определены.</p>' : '') + renderHoard(entry.hoard, owner) + profileControl(entry, owner);
     if (entry.cache) return renderCache(entry.cache, owner);
     if (entry.count === 0) return '';
     if (entry.gems) return renderItem({ kind: 'gems', count: entry.gems.length, items: entry.gems, valueBronze: entry.gems.reduce(function (s, g) { return s + (g.valueBronze || 0); }, 0) }, owner);
     var html = '<div class="psiu-treasure">';
-    var ownerLabel = TREASURE_OWNER_LABELS[entry.owner] || entry.owner || entry.id || 'Добыча';
+    var ownerLabel = TREASURE_OWNER_LABELS[entry.owner] || entry.owner || (entry.ranges ? 'Общий клад троллей' : 'Добыча');
     html += '<div class="psiu-treasure-title">' + esc(ownerLabel) + '</div>';
     var items = [];
     if (entry.count !== undefined) items.push(['Численность', fmt(entry.count)]);
@@ -27510,7 +27809,7 @@ function saleLineForHoard(hoard, buyer) {
         (totals.unknownValueItems ? ' · неизвестных: ' + fmt(totals.unknownValueItems) : '') + '</span>';
 }
 
-function resolveTreasureNode(path) {
+function resolveTreasureNode(path, exact) {
     if (!path) return null;
     var parts = path.split(':');
     var root = parts[0];
@@ -27529,7 +27828,7 @@ function resolveTreasureNode(path) {
         else if (part === 'communal') base = base.communal;
         if (!base) return null;
     }
-    return base && base.hoard ? base.hoard : base;
+    return !exact && base && base.hoard ? base.hoard : base;
 }
 
 function buyerKey(owner) { var node = resolveTreasureNode(owner); return node && node.campaignItemId ? node.campaignItemId : owner; }
@@ -27611,7 +27910,7 @@ function renderTreasure(value, owner) {
             else if (entry.cache) entriesHtml += renderCache(entry.cache, path);
             else entriesHtml += renderAggregateEntry(entry, path);
         });
-        if (value.communal) entriesHtml += value.communal.hoard ? renderHoard(value.communal.hoard,owner + ':communal:hoard') : '<p class="hint">' + esc(value.communal.note || 'Общий клад определяет Рефери.') + '</p>';
+        if (value.communal) entriesHtml += renderAggregateEntry(value.communal, owner + ':communal');
         return entriesHtml;
     }
     if (value.status === 'not-created' || value.status === 'none' || value.status === 'referee' || value.status === 'needs-decision') {

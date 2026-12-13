@@ -360,5 +360,44 @@ test('malformed current preferences and record metadata are rejected before rest
   C.entity(c, 'treasure', { kind: 'book' }, { notes: {} });
   assert.throws(() => C.decode(C.encode(c)));
 });
+test('stale tab cannot overwrite a newer primary or even create pending data', () => {
+  const s = storage(), c = C.create(map()); C.write(s,c);
+  const token = C.storageToken(s), other = C.decode(C.encode(c));
+  other.revision++; other.notes = 'New work'; C.write(s,other,token);
+  const before = Array.from(s.m.entries());
+  c.revision += 5;
+  assert.throws(() => C.write(s,c,token), e => e.code === 'STALE_CAMPAIGN');
+  assert.deepStrictEqual(Array.from(s.m.entries()), before);
+});
+test('new imported campaign beats a prior campaign backup with a higher revision', () => {
+  const s = storage(), old = C.create(map()); old.revision = 100; C.write(s,old);
+  const incoming = C.create(map()); incoming.revision = 1; C.write(s,incoming,C.storageToken(s));
+  const restored = C.read(s); assert.strictEqual(restored.campaign.id,incoming.id); assert.strictEqual(restored.blocked,false);
+});
+test('foreign pending snapshot cannot silently replace the valid primary campaign', () => {
+  const s=storage(), c=C.create(map()), foreign=C.create(map()); C.write(s,c); foreign.revision=999;
+  s.setItem(C.pendingKey,C.encode(foreign)); const result=C.read(s);
+  assert.strictEqual(result.campaign.id,c.id); assert.strictEqual(result.blocked,true);
+  assert.strictEqual(s.getItem(C.pendingKey),C.encode(foreign));
+});
+test('stale token rejects newer interrupted pending snapshot before any write', () => {
+  const s=storage(), c=C.create(map()); C.write(s,c); const token=C.storageToken(s);
+  const newer=C.decode(C.encode(c)); newer.revision=2; s.setItem(C.pendingKey,C.encode(newer));
+  assert.throws(() => C.write(s,c,token),e=>e.code==='STALE_CAMPAIGN');
+  assert.strictEqual(C.read(s).campaign.revision,2);
+});
+test('partial write receipt permits retry without concealing the storage error', () => {
+  const s=storage(), c=C.create(map()); C.write(s,c); let deny=true, receipt;
+  const remove=s.removeItem; s.removeItem=k=>{if(deny)throw new Error('Storage failure');return remove(k);};
+  c.revision++; try { C.write(s,c,C.storageToken(s)); } catch(e) { receipt=e.storageToken; }
+  assert.ok(receipt); deny=false; C.write(s,c,receipt); assert.strictEqual(s.getItem(C.pendingKey),null);
+});
+test('structured treasure decisions survive restoration and reject corrupted bounds', () => {
+  const c=C.create(map()), entry={count:2,profile:{coins:[{metal:'silver',min:1,max:10}]}};
+  P.hoards.profiles.prepare(entry,P.createRollSource([])); const t=C.entity(c,'treasure',{entries:[entry]});
+  c.current={treasureId:t.id,treasure:t.data}; const restored=C.decode(C.encode(c));
+  assert.strictEqual(C.find(restored,t.id).data.entries[0].profileResolution.components[0].qualifyingCount,2);
+  entry.profileResolution.components[0].max=-1; assert.throws(()=>C.decode(C.encode(c)));
+});
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

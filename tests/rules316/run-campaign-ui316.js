@@ -23,7 +23,8 @@ let browser,
   passed = 0,
   failed = 0;
 async function test(name, fn, init) {
-  const p = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const p = await context.newPage();
   p.setDefaultTimeout(5000);
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
@@ -46,7 +47,7 @@ async function test(name, fn, init) {
       console.error('UI: ' + (await p.locator('#campaignStatus').innerText()));
     } catch {}
   } finally {
-    await p.close();
+    await context.close();
   }
 }
 async function tab(p, t) {
@@ -672,6 +673,105 @@ async function flush(p) {
           }
         }
       }
+    });
+    await test('range-only goblin profile completes from its actual qualifying population', async (p) => {
+      await goblin(p);
+      await p.locator('#lairOutput [data-campaign="profile-expand"][data-owner="lair:e1"]').click();
+      const input=p.locator('#lairOutput input[data-profile-id="profile:coin-0"]');
+      assert.strictEqual(await input.getAttribute('min'),'180'); assert.strictEqual(await input.getAttribute('max'),'1800');
+      await noRandom(p); await input.fill('180'); await p.locator('#lairOutput [data-campaign="profile-complete"]').click();
+      const c=await snap(p), t=c.entities.find(e=>e.kind==='treasure');
+      assert.strictEqual(t.data.entries[1].hoard.coins.bronze,360); assert.strictEqual(await p.evaluate(()=>__calls),0);
+      await flush(p);
+    });
+    await test('partial profile reload collection and completion retain identity and remaining coins', async (p) => {
+      await p.evaluate(()=>{
+        const c=PSIUCampaign.create(serializeMapState()), t=PSIUCampaign.entity(c,'treasure',{entries:[{count:2,owner:'Профиль',profile:{coins:[{metal:'bronze',dice:'d6'},{metal:'bronze',min:10,max:100}],magic:{count:1}}}]});
+        c.current={treasureId:t.id,treasure:t.data}; PSIUCampaignUI.import(PSIUCampaign.encode(c)); Math.random=()=>0.5;
+      });
+      await tab(p,'treasure'); await p.locator('#treasureOutput [data-campaign="profile-expand"]').click();
+      let c=await snap(p), t=c.entities.find(e=>e.kind==='treasure'), entry=t.data.entries[0]; const collection=t.id, hoardId=entry.hoard.campaignItemId;
+      await p.locator('#treasureOutput .campaign-removal summary').first().click();
+      await p.locator('#treasureOutput [data-coin-quantity]').first().fill('2');
+      await p.locator('#treasureOutput [data-campaign="treasure-remove"]').first().click();
+      c=await snap(p); const remaining=c.entities.find(e=>e.id===collection).data.entries[0].hoard.coins.bronze;
+      await flush(p); await p.reload(); await p.waitForFunction(()=>!!window.PSIUCampaignUI); await tab(p,'treasure'); await noRandom(p);
+      await p.locator('#treasureOutput [data-profile-id="profile:coin-1"]').fill('20');
+      await p.locator('#treasureOutput [data-campaign="profile-complete"]').click();
+      c=await snap(p); entry=c.entities.find(e=>e.id===collection).data.entries[0];
+      assert.strictEqual(entry.hoard.campaignItemId,hoardId); assert.strictEqual(entry.hoard.coins.bronze,remaining+20);
+      assert.ok(entry.profileResolution.complete); assert.strictEqual(await p.evaluate(()=>__calls),0);
+    });
+    await test('communal troll ranges have public controls and no invented quantity dice', async (p) => {
+      await p.evaluate(()=>{
+        const c=PSIUCampaign.create(serializeMapState()),t=PSIUCampaign.entity(c,'treasure',{entries:[],communal:{status:'needs-decision',ranges:{gold:[100,600],gems:[1,100],things:[1,10]}}});
+        c.current={treasureId:t.id,treasure:t.data};PSIUCampaignUI.import(PSIUCampaign.encode(c));
+      });
+      await tab(p,'treasure');await noRandom(p);await p.locator('#treasureOutput [data-campaign="profile-expand"]').click();
+      await p.locator('[data-profile-id="communal:coin-0"]').fill('600');await p.locator('[data-profile-id="communal:gems"]').fill('100');await p.locator('[data-profile-id="communal:things"]').fill('10');
+      await p.locator('[data-campaign="profile-complete"]').click();const c=await snap(p),treasure=c.entities.find(e=>e.kind==='treasure').data;
+      assert.strictEqual(treasure.communal.hoard.coins.gold,600);assert.strictEqual(treasure.communal.hoard.slots.gems,100);assert.strictEqual(treasure.communal.hoard.slots.other,10);assert.ok(treasure.final);assert.strictEqual(await p.evaluate(()=>__calls),0);
+    });
+    await test('invalid aggregate input keeps result and RNG intact',async(p)=>{
+      await goblin(p);await p.locator('#lairOutput [data-campaign="profile-expand"][data-owner="lair:e1"]').click();
+      const before=await p.evaluate(()=>PSIUCampaignUI.snapshot());await noRandom(p);
+      await p.locator('#lairOutput [data-profile-id="profile:coin-0"]').fill('1');await p.locator('#lairOutput [data-campaign="profile-complete"]').click();
+      assert.strictEqual(await p.evaluate(()=>PSIUCampaignUI.snapshot()),before);assert.strictEqual(await p.evaluate(()=>__calls),0);assert.ok((await p.locator('#campaignStatus').innerText()).includes('диапазона'));
+    });
+    await test('both hiding is expressible through two public checks and survives reload',async(p)=>{
+      await tab(p,'encounter');await p.selectOption('#encMode','manual');await p.fill('#encArticle','Волк');await p.fill('#encTotal','4');
+      await p.locator('#encForm details').first().evaluate(el=>el.open=true);
+      await p.selectOption('#encDetectMode','check');await p.fill('#encDetectHiding','4');await p.fill('#encDetectSearching','4');await p.uncheck('#encDetectActive');await p.check('#encDetectDirect');await p.check('#encDetectBoth');await p.uncheck('#encDetectReverseActive');
+      await p.evaluate(()=>Math.random=()=>0.999);await p.click('#encGenerate');
+      let c=await snap(p), e=c.entities.find(e=>e.kind==='encounter');assert.strictEqual(e.data.detection.checks.length,2);
+      assert.strictEqual(e.data.detection.checks[0].status,'detected');assert.strictEqual(e.data.detection.checks[1].status,'signs');assert.strictEqual(e.data.detection.checks[1].modifiers.noActiveSearch,-2);
+      const detection=e.data.detection;await flush(p);await p.reload();await p.waitForFunction(()=>!!window.PSIUCampaignUI);await noRandom(p);await tab(p,'encounter');
+      c=await snap(p);assert.deepStrictEqual(c.entities.find(x=>x.id===e.id).data.detection,detection);assert.strictEqual(await p.evaluate(()=>__calls),0);
+      assert.ok((await p.locator('#encOutput').innerText()).includes('Противник обнаруживает отряд'));
+    });
+    await test('two browser tabs cannot silently overwrite a newer campaign',async(p)=>{
+      const other=await p.context().newPage();other.on('dialog',d=>d.accept());await other.goto(url);await other.waitForFunction(()=>!!window.PSIUCampaignUI);
+      try {
+        await p.locator('.campaign-controls summary').click();await p.fill('#campaignName','Новая работа');await p.locator('#campaignName').dispatchEvent('change');await flush(p);
+        const saved=await p.evaluate(()=>localStorage.getItem(PSIUCampaign.key));
+        await other.locator('.campaign-controls summary').click();await other.fill('#campaignNotes','Устаревшая вкладка');await other.locator('#campaignNotes').dispatchEvent('change');
+        assert.strictEqual(await other.evaluate(()=>PSIUCampaignUI.flush()),false);assert.strictEqual(await p.evaluate(()=>localStorage.getItem(PSIUCampaign.key)),saved);
+        assert.ok((await other.locator('#campaignStatus').innerText()).includes('другой вкладке'));assert.ok(await other.locator('[data-campaign="reload"]').isVisible());
+        assert.ok((await other.evaluate(()=>PSIUCampaignUI.snapshot())).includes('Устаревшая вкладка'));
+      }finally{await other.close();}
+    });
+    await test('baseline II.6b campaign imports without RNG and reconciles only missing treasure',async(p)=>{
+      const raw=fs.readFileSync(path.join(__dirname,'fixtures/campaign-ii6b.json'),'utf8');await noRandom(p);
+      await p.evaluate(raw=>PSIUCampaignUI.import(raw),raw);assert.strictEqual(await p.evaluate(()=>__calls),0);
+      let c=await snap(p), id=c.current.lairId;await p.evaluate(id=>PSIUCampaignUI.open(id),id);
+      await p.locator('#lairOutput [data-campaign="profile-expand"][data-owner="lair:e3"]').click();
+      const form=p.locator('#lairOutput .psiu-profile-decisions');assert.ok(await form.locator('[data-profile-reconcile]').count());
+      await form.locator('[data-profile-id="outside:coin-0"]').fill('1000');await form.locator('[data-profile-id="lair-extra:coin-0"]').fill('500');await form.locator('[data-profile-id="lair-extra:gems"]').fill('2');
+      await form.locator('[data-profile-reconcile]').check();await form.locator('[data-campaign="profile-complete"]').click();
+      c=await snap(p);const lair=c.entities.find(e=>e.id===id),t=c.entities.find(e=>e.id===lair.treasureId);
+      assert.strictEqual(t.data.entries[3].hoard.coins.silver,1500);assert.strictEqual(t.data.entries[3].hoard.slots.jewelry,2);
+      assert.strictEqual(c.artifacts.instances.length,1);assert.strictEqual(await p.evaluate(()=>__calls),0);await flush(p);
+    });
+    await test('manual profile and bilateral controls fit 390 768 1440 in both themes',async(p)=>{
+      await goblin(p);await p.locator('#lairOutput [data-campaign="profile-expand"][data-owner="lair:e1"]').click();
+      for(const width of [390,768,1440]){await p.setViewportSize({width,height:1000});for(const theme of ['light','dark']){
+        await p.evaluate(t=>document.documentElement.dataset.theme=t,theme);for(const t of ['roll','map','encounter','lair','treasure']){await tab(p,t);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+' '+theme+' '+t);}
+      }}
+    });
+    await test('tengu reinforcement sizes resume through public controls without new rolls',async(p)=>{
+      await manual(p,'Тэнгу',15);await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();
+      await p.fill('#encTenguPopulation','5');await p.evaluate(()=>Math.random=()=>0);await p.locator('[data-act="reinf-tengu"]').click();
+      let c=await snap(p),e=c.entities.find(e=>e.kind==='encounter');assert.strictEqual(e.data.reinforcements.totalGroups,1);
+      await noRandom(p);await p.locator('[data-reinf-tengu="0"]').fill('11');await p.locator('[data-act="reinf-complete"]').click();
+      c=await snap(p);e=c.entities.find(e=>e.kind==='encounter');assert.strictEqual(e.data.reinforcements.groups[0].actual,5);assert.strictEqual(e.data.reinforcements.groups[0].arrivalMinutes,3);
+      await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();await p.fill('#encReinfCount','3');await p.fill('#encReinfMinutes','2');await p.selectOption('#encReinfDirection','north');await p.locator('[data-act="reinf-generic"]').click();
+      c=await snap(p);const r=c.entities.find(e=>e.kind==='encounter').data.reinforcements;assert.strictEqual(r.totalGroups,1);assert.strictEqual(r.groups[0].actual,5);assert.strictEqual(r.additionalGroups[0].count,3);assert.strictEqual(await p.evaluate(()=>__calls),0);
+    });
+    await test('goblin army quantity preserves gathering result in public workflow',async(p)=>{
+      await manual(p,'Гоблин',10);await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();await p.fill('#encReinfOpponents','10');await p.evaluate(()=>Math.random=()=>0);await p.locator('[data-act="reinf-goblin"]').click();
+      const before=(await snap(p)).entities.find(e=>e.kind==='encounter').data.reinforcements;assert.strictEqual(before.gatheringDays,1);
+      await noRandom(p);await p.fill('#encReinfArmy','500');await p.locator('[data-act="reinf-complete"]').click();const after=(await snap(p)).entities.find(e=>e.kind==='encounter').data.reinforcements;
+      assert.strictEqual(after.army.total,500);assert.strictEqual(after.shadowRoll,before.shadowRoll);assert.strictEqual(after.gatheringDays,before.gatheringDays);assert.strictEqual(await p.evaluate(()=>__calls),0);
     });
   } finally {
     await browser.close();
