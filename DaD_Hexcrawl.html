@@ -10902,7 +10902,6 @@ var PSIU316 = (function () {
         var allowed = Object.create(null);
         var specs = (state.decisions || []).slice();
         specs.forEach(function (spec) { allowed[spec.id] = true; });
-        Object.keys(state.values || {}).forEach(function (key) { allowed[key] = true; });
         // Existing optional treasure inputs remain valid only in their own context.
         // This validates input; it does not resume a completed treasury (II7-009).
         var treasureKind = lairClass(state.articleId).treasure;
@@ -11008,6 +11007,13 @@ var PSIU316 = (function () {
             treasure: null,
             generated: { population: false, structure: false, magic: false, treasure: false }
         };
+        var initialValues = Object.create(null);
+        function retainDecision(spec) {
+            // A supplied value never removes its normative validation contract.
+            state.decisions.push(spec);
+            var value = lairDecisionValue(opts, spec.id);
+            if (value !== undefined) initialValues[spec.id] = value;
+        }
         var allowedTypes = cls.types || [];
         var preferredType = opts.lairType || (allowedTypes.indexOf('cave-complex') >= 0 ? 'cave-complex' : allowedTypes[0]);
         if (preferredType && allowedTypes.indexOf(preferredType) < 0) throw new Error('Тип логова ' + preferredType + ' не задан статьёй ' + articleId);
@@ -11052,11 +11058,7 @@ var PSIU316 = (function () {
         state.population = popInfo.population || null;
         state.generated.population = Boolean(popInfo.generated && popInfo.population);
         state.rolled = Object.assign(state.rolled, popInfo.rolled || {});
-        (popInfo.decisions || []).forEach(function (d) {
-            var knownValue = lairDecisionValue(opts, d.id);
-            if (knownValue === undefined) state.decisions.push(d);
-            else state.values[d.id] = knownValue;
-        });
+        (popInfo.decisions || []).forEach(retainDecision);
         (popInfo.issues || []).forEach(function (i) { state.issues.push(i); });
         (popInfo.unresolved || []).forEach(function (u) { state.unresolved.push(u); });
         if (popInfo.guardDetails) state.guardDetails = popInfo.guardDetails;
@@ -11068,33 +11070,23 @@ var PSIU316 = (function () {
             state.runePlan = lairPlanGuardRunes(articleId, state.entrances, opts, rng);
             var base = lairBaseId(articleId);
             if (base === 'goblin') {
-                var mainGuard = lairDecisionValue(opts, 'mainGuard');
-                if (mainGuard === undefined) state.decisions.push(lairDecision('mainGuard', 'Стража главного входа', 10, 100));
-                else state.values.mainGuard = mainGuard;
+                retainDecision(lairDecision('mainGuard', 'Стража главного входа', 10, 100));
                 (state.entrances.sides || []).forEach(function (side) {
                     if (side.type !== 'constructed') return;
                     var id = 'sideGuard:' + side.id;
-                    var value = lairDecisionValue(opts, id);
-                    if (value === undefined) state.decisions.push(lairDecision(id, 'Стража ' + side.label, 2, 20));
-                    else state.values[id] = value;
+                    retainDecision(lairDecision(id, 'Стража ' + side.label, 2, 20));
                 });
             } else if (base === 'dwarf') {
-                var perLevel = lairDecisionValue(opts, 'chambersPerLevel');
-                if (perLevel === undefined) state.decisions.push(lairDecision('chambersPerLevel', 'Помещений на уровне', 21, 30));
-                else state.values.chambersPerLevel = perLevel;
+                retainDecision(lairDecision('chambersPerLevel', 'Помещений на уровне', 21, 30));
                 (state.entrances.sides || []).forEach(function (side, index) {
                     if (side.type !== 'constructed') return;
                     if (state.guardDetails && state.guardDetails[index]) return;
                     var id = 'sideGuardMasters:' + side.id;
-                    var value = lairDecisionValue(opts, id);
-                    if (value === undefined) state.decisions.push(lairDecision(id, 'Мастера рун ' + side.label, 1, 6, 'Отряд стражи: к6 мастеров, при каждом 5 дварфов'));
-                    else state.values[id] = value;
+                    retainDecision(lairDecision(id, 'Мастера рун ' + side.label, 1, 6, 'Отряд стражи: к6 мастеров, при каждом 5 дварфов'));
                 });
             } else if (base === 'troll') {
                 state.rolled.mainLords = opts.mainLords !== undefined ? lairWhole(opts.mainLords, 'Владыки главного входа') : rng.d6('к6 владык главного входа');
-                var mainTrolls = lairDecisionValue(opts, 'mainTrolls');
-                if (mainTrolls === undefined) state.decisions.push(lairDecision('mainTrolls', 'Тролли главного входа', 21, 30));
-                else state.values.mainTrolls = mainTrolls;
+                retainDecision(lairDecision('mainTrolls', 'Тролли главного входа', 21, 30));
                 (state.entrances.sides || []).forEach(function (side, index) {
                     if (side.type !== 'constructed') return;
                     var branch = rng.d6('к6 стражи бокового входа ' + (index + 1));
@@ -11117,6 +11109,14 @@ var PSIU316 = (function () {
         if (opts.communalTreasure) state.communalTreasure = opts.communalTreasure;
         if (opts.removedTreasure) state.removedTreasure = opts.removedTreasure;
         if (opts.artifactState) state.artifactState = opts.artifactState;
+        var check = lairValidateDecisions(state, initialValues);
+        if (check.errors.length) {
+            var error = new Error(check.errors.map(function (issue) { return issue.message; }).join('; '));
+            error.code = 'invalid-decisions';
+            error.issues = check.errors;
+            throw error;
+        }
+        state.values = initialValues;
         if (opts.mode === 'visit') state.status = 'known';
         state.rolls = rng.log().slice(before);
         return state;
