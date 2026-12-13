@@ -143,3 +143,25 @@ node tests/rules316/run-ui316.js
 
 `run-ui316.js` не входит в `run-all.js`: нормативный набор 525 проверок
 остаётся Node-only.
+
+## II.6b — кампанийный адаптер
+
+```sh
+node tests/rules316/run-campaign316.js
+node tests/rules316/run-campaign-ui316.js
+```
+
+Первый раннер извлекает `psiu316-rules` и `psiu316-campaign` в Node VM;
+проверяет независимые карты-фикстуры, canonical roots, ID/references,
+миграционные контракты, storage failures/recovery, population conservation,
+artifact instances/atomic reservations и отсутствие RNG при сохранении.
+Это проверки адаптера; прежние 525 нормативных проверок не заменяются.
+
+Второй — узкие реальные браузерные сценарии в существующем Playwright:
+встречи, паузы, логова, карта, потери/история, Руны, сокровища, registry,
+V2/V3/V4, импорт/экспорт, ошибки и 390/1440 light/dark. Использует те же
+`PLAYWRIGHT_PATH` и `CHROMIUM_PATH`; новых зависимостей приложения и отдельной
+E2E-инфраструктуры нет. Отсутствие Playwright явно печатает SKIP и не является
+успешной браузерной верификацией. В этой итерации SKIP не использовался.
+
+Контракт хранения и оставшиеся границы: `docs/CAMPAIGN_STATE_3.3.16.md`.

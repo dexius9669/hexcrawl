@@ -2,7 +2,7 @@
 
 ## What this repo is
 
-No build, test, lint, typecheck, or git hooks. Files:
+No build, lint, typecheck, or git hooks. Normative and integration runners are in `tests/rules316/`. Files:
 
 - `DaD.md` — full OCR'd text of *"Dragons at Dawn: Supplement I — Twilight"*
   (Daniel Hugh Boggs, 2011), ~7,555 lines. Source of truth **for map and
@@ -89,7 +89,7 @@ The generator shares the character sheet's design system
 - Do not derive encounter rules from `DaD.md`, and do not derive map rules from
   either ПсИУ book. The old "all rules from DaD.md" instruction is obsolete.
 
-## Миграция 3.3.16 (II.6a завершена, II.6b не начата)
+## Миграция 3.3.16 (II.6b завершена, II.6c не начата)
 
 - Ветка миграции — `migration/psiu-3.3.16`, создана от визуальной ветки
   `refactor/iteration-01-visual-system` (`af1ebae`). Визуальная итерация I
@@ -108,8 +108,7 @@ The generator shares the character sheet's design system
   `initTreasure2`, `lostHandler`, `dirHandler`, `lairPlaceHandler` и
   динамические inline-обработчики 2.0 больше не вызываются; они оставлены
   мёртвым кодом до II.6c. Не возвращайте их в публичные обработчики.
-- Состояние II.6a живёт только в памяти страницы (без кампанийного
-  хранилища): `state.encounter` (полное состояние встречи),
+- Историческая модель II.6a (теперь сохраняется кампанией II.6b): `state.encounter` (полное состояние встречи),
   `state.lair`/`state.lairView`/`state.lairOrigin`, `state.treasure`,
   `state.artifactState`, `state.dragon`, `state.travel`,
   `state.navigation`, `state.pursuit`. Повторное открытие вкладок не
@@ -132,7 +131,7 @@ The generator shares the character sheet's design system
 - Сокровища: единый рендерер для тайников, кладов, имущества, магии и
   добычи встречи/логова. Клады раскрываются по категориям явными
   действиями; продажа пересчитывается без RNG. Доступность артефактов —
-  одно состояние сессии; уникальные реликвии и два Кубка учитываются.
+  состояние кампании; уникальные реликвии и два Кубка учитываются экземплярами.
   Отношение меча к носителю — отдельное действие.
 - Проверки: `node tests/rules316/run-all.js` — 525 нормативных проверок
   (36 II.1 + 45 II.2 + 50 II.3a + 23 II.3b + 46 II.4a + 96 II.4b +
@@ -144,11 +143,33 @@ The generator shares the character sheet's design system
   `docs/RULES_MAPPING_3.3.16.md`, `docs/MIGRATION_REPORT.md`,
   `docs/RULES_QUESTIONS.md`, `docs/TEST_REPORT.md`,
   `tests/rules316/README.md`.
-- II.6b (не начата): постоянное хранилище кампании, идентичность
-  встреч/логова между сессиями и карта. Контракты для неё:
-  `encounters.serialize/deserialize`, `lairs.serialize/deserialize`,
-  `state.artifactState`, `state.lairOrigin`. Не вводить второй формат
-  состояния и не сохранять производные HTML-представления.
+- II.6b завершена: `psiu316-campaign` / `PSIUCampaign`, один документ
+  `psiu316CampaignV1`, typed entities и стабильные ссылки `$entity`.
+  Авторитетные данные населения — group; устройство — lair; добыча — treasure;
+  история встречи не является текущим населением. UI-состояние — ссылки на
+  этих владельцев. Подробности: `docs/CAMPAIGN_STATE_3.3.16.md`.
+- Сначала восстанавливается кампания, затем V4/V3/V2 существующей карты.
+  Старые ключи не удалять. После boot все map-save hooks сохраняют кампанию.
+  Тема и история гексов независимы. Pending/backup — recovery, не параллельные
+  авторитетные состояния. При ошибке записи нельзя показывать «Сохранено».
+- Map object ID scoped by campaign map ID. New/imported maps receive a new
+  identity; deleting a marker preserves inhabitants, treasure and artifacts.
+  `PSIUCampaignUI.mapChanged/mapReplaced/selectionChanged` are the map hooks.
+- Artifact instances have stable IDs distinct from definition IDs. The only
+  occupied-count adapter is `PSIUCampaign.artifactAdapter`; finite availability
+  is maximum minus instance count, including destroyed/unavailable instances.
+  `rng.artifacts` reserves during generation, shared by all sources in one
+  UI mutation. Failed actions roll back the registry and game result together.
+  Never reintroduce WeakSet accounting or ownership reconstruction from history.
+- Actual casualties/departure/return use campaign population changes and the
+  existing allocation API. Do not call `correctPopulation` for combat losses:
+  that procedure deliberately recalculates initial-generation dependencies.
+  Preserve physical architecture, Rune facts, treasure and original encounters.
+- New tests: `run-campaign316.js` and `run-campaign-ui316.js`. Existing normative
+  tests remain 525; existing browser integration tests remain 33. All scripts
+  require syntax validation. No new E2E infrastructure or permanent tab.
+- Lemma MCP was unavailable in the II.6b environment. Do not claim memories
+  were read or updated; use committed documentation as the available context.
 - II.6c (не начата): удаление мёртвого кода 2.0. До неё старые функции
   остаются, но не должны получать новых вызовов.
 - Инварианты II.5/II.6a: завершённые броски не повторяются; чтение и
@@ -430,3 +451,12 @@ derivatives require Southerwood Publishing approval (see `DaD.md` lines 23–40)
 Preserve the Dragons at Dawn statement in the Markdown export. The CoZ
 «Детали гекса» procedure is implemented as a referee placement aid only; no
 CoZ text is embedded in the HTML.
+
+## II.6b verification checkpoint
+
+`run-campaign316.js`: 27 checks; `run-campaign-ui316.js`: 27 browser workflows.
+Existing baselines stay 525 normative / 33 browser checks. Recovery must be
+seeded before page scripts in reload tests: pagehide legitimately flushes the
+old active campaign. Do not mistake a pagehide overwrite of a test fixture for
+a failed migration. Remaining item totals are adapted before calling the pure
+`hoards.totals`; keep campaign disposition fields out of normative calculations.
