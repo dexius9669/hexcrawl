@@ -9632,26 +9632,18 @@ var PSIU316 = (function () {
     }
 
     function lairRole(part, index) {
-        return {
-            key: part.key || part.role || ('role-' + (index + 1)),
-            label: part.label || part.name || part.key || ('Роль ' + (index + 1)),
-            count: lairWhole(part.count, part.label || part.key || 'Численность'),
-            creatureId: part.creatureId || null,
-            category: part.category || null,
-            includedInTotal: part.includedInTotal === undefined ? true : Boolean(part.includedInTotal),
-            armor: part.armor || null,
-            equipment: part.equipment || null,
-            magic: part.magic || null,
-            rank: part.rank === undefined ? null : part.rank,
-            wounds: part.wounds === undefined ? null : part.wounds,
-            pn: part.pn === undefined ? null : part.pn,
-            trapped: part.trapped === undefined ? null : Boolean(part.trapped),
-            multiplier: part.multiplier === undefined ? null : part.multiplier,
-            dragon: part.dragon || null,
-            gem: part.gem || null,
-            heads: part.heads === undefined ? null : part.heads,
-            note: part.note || null
-        };
+        // Missing optional fields retain their legacy defaults; supplied facts stay exact.
+        part = lairClone(part);
+        var role = Object.assign({
+            creatureId: null, category: null, armor: null, equipment: null, magic: null,
+            rank: null, wounds: null, pn: null, trapped: null, multiplier: null,
+            dragon: null, gem: null, heads: null, note: null
+        }, part);
+        role.key = part.key || part.role || ('role-' + (index + 1));
+        role.label = part.label || part.name || part.key || ('Роль ' + (index + 1));
+        role.count = lairWhole(part.count, part.label || part.key || 'Численность');
+        role.includedInTotal = part.includedInTotal === undefined ? true : Boolean(part.includedInTotal);
+        return role;
     }
 
     function lairHasLedger(source) {
@@ -9667,7 +9659,39 @@ var PSIU316 = (function () {
         return source;
     }
 
+    function lairPartyFacts(party) {
+        var facts = {};
+        // These are projections of the canonical roles, not independent inhabitants.
+        var projections = ['parts', 'roles', 'population', 'leaders', 'magi', 'allies', 'subordinates', 'mounts', 'separate', 'magicCandidates'];
+        Object.keys(party).forEach(function (key) {
+            if (projections.indexOf(key) < 0) facts[key] = party[key];
+        });
+        ['engaged', 'remainder'].forEach(function (key) {
+            if (facts[key] && typeof facts[key] === 'object') facts[key] = lairPartyFacts(facts[key]);
+        });
+        return lairClone(facts);
+    }
+
+    function lairPopulationFacts(pop, source) {
+        if (!source || Array.isArray(source) || lairHasLedger(source) || !source.kind) return pop;
+        pop.meta = pop.meta || {};
+        if (source.people && !source.party) {
+            if (!pop.meta.party) pop.meta.party = lairPartyFacts(source);
+        } else {
+            if (!pop.meta.encounter) {
+                var facts = {};
+                Object.keys(source).forEach(function (key) {
+                    if (['parts', 'roles', 'population', 'party', 'treasure'].indexOf(key) < 0) facts[key] = source[key];
+                });
+                pop.meta.encounter = lairClone(facts);
+            }
+            if (source.party && !pop.meta.party) pop.meta.party = lairPartyFacts(source.party);
+        }
+        return pop;
+    }
+
     function lairPopulation(source, meta) {
+        var original = source;
         source = lairPopulationSource(source);
         var defaults = { source: 'known', rng: false, note: 'Известное население имеет преимущество перед случайной генерацией' };
         // A recorded ledger is canonical data, not a request to create new roles.
@@ -9675,11 +9699,11 @@ var PSIU316 = (function () {
             var restored = lairClone(source);
             restored.roles = restored.roles || restored.parts;
             if (restored.meta === undefined) restored.meta = Object.assign(defaults, lairClone(meta || {}));
-            return lairRefreshPopulation(restored);
+            return lairPopulationFacts(lairRefreshPopulation(restored), original);
         }
         var parts = source && (source.roles || source.parts) ? (source.roles || source.parts) : source;
         if (!Array.isArray(parts)) throw new Error('Население логова должно быть списком ролей или отрядом с parts');
-        var roles = lairClone(parts).map(lairRole);
+        var roles = parts.map(lairRole);
         var pop = {
             roles: roles,
             total: roles.reduce(function (s, r) { return s + r.count; }, 0),
@@ -9687,7 +9711,7 @@ var PSIU316 = (function () {
             absent: [],
             meta: Object.assign(defaults, lairClone(meta || {}))
         };
-        return lairRefreshPopulation(pop);
+        return lairPopulationFacts(lairRefreshPopulation(pop), original);
     }
 
     function lairRoleMap(pop) {
@@ -11103,7 +11127,7 @@ var PSIU316 = (function () {
             status: popInfo.status,
             source: popInfo.source || null,
             generated: Boolean(popInfo.generated),
-            party: popInfo.party || null,
+            party: popInfo.population ? null : (popInfo.party || null),
             needsBuild: Boolean(popInfo.party && !popInfo.population),
             reason: popInfo.reason || null,
             lairKind: popInfo.lairKind || null,
@@ -11291,7 +11315,7 @@ var PSIU316 = (function () {
             }
             return {
                 status: 'ready',
-                population: lairPopulation(built.parts, { source: 'fae-population', rng: false, partyKind: built.kind, partyPeople: built.people }),
+                population: lairPopulation(built, { source: 'fae-population', rng: false, partyKind: built.kind, partyPeople: built.people }),
                 guardDetails: built.guardDetails || state.guardDetails || null,
                 generated: true
             };
@@ -12060,6 +12084,10 @@ var PSIU316 = (function () {
         }
         state.population = structureState.population;
         if (popRes.guardDetails) state.guardDetails = popRes.guardDetails;
+        if (state.popInfo && state.popInfo.party) {
+            state.popInfo.party = null;
+            state.popInfo.needsBuild = false;
+        }
         if (!state.magic) {
             state.magic = lairBuildMagic(state, values, rng || createRollSource([]));
             state.generated.magic = true;
@@ -12089,12 +12117,28 @@ var PSIU316 = (function () {
     function lairFromEncounter(encounter, opts) {
         opts = opts || {};
         if (!encounter) throw new Error('Нужна сгенерированная встреча');
-        var articleId = opts.articleId || encounter.people || encounter.creatureId || encounter.id;
+        var generation = encounter.generation || encounter;
+        var articleId = opts.articleId || encounter.articleId || generation.articleId || generation.people || generation.creatureId || generation.id;
         if (!articleId) throw new Error('Встреча не указывает статью');
-        var copy = Object.assign({}, opts, { encounter: encounter, mode: opts.mode || 'visit' });
+        var source = lairHasLedger(generation) ? { population: generation } : Object.assign({}, generation);
+        if (opts.population !== undefined) source.population = opts.population;
+        // Record facts once in the existing ledger; source party projections stay historical.
+        source.population = lairPopulation(source, { source: 'encounter', rng: false, generated: false });
+        source.articleId = articleId;
+        var treasure = opts.treasure !== undefined ? opts.treasure :
+            (encounter.generation ? encounter.treasure && encounter.treasure.treasure : generation.treasure);
+        // A fae party's treasure descriptor is metadata, not a second loot collection.
+        if (opts.treasure === undefined && !encounter.generation && generation.people && generation.kind &&
+            !generation.articleId && !generation.id && treasure && !treasure.entries && !treasure.type && !treasure.kind) treasure = null;
+        delete source.treasure;
+        var copy = Object.assign({}, opts, { encounter: source, mode: opts.mode || 'visit' });
+        if (treasure) copy.treasure = lairClone(treasure);
         var rng = opts.rng || createRollSource([]);
         delete copy.rng;
         var state = lairStart(articleId, copy, rng);
+        if (state.status === 'not-applicable') return state;
+        state.encounterLinked = true;
+        if (treasure) state.treasure = state.knownTreasure = copy.treasure;
         state.generated.population = false;
         state.note = 'Население и добыча взяты из встречи; второй сбор не создаётся';
         return state;
@@ -15676,16 +15720,8 @@ var PSIU316 = (function () {
         if (!state || !state.generation) throw new Error('Логово готовится после генерации отряда');
         var opts = typeof options === 'object' && options ? ii5Clone(options) : {};
         var articleId = state.articleId;
-        var encounter = {
-            id: articleId,
-            articleId: articleId,
-            people: state.generation.kind === 'fae' && state.generation.party ? state.generation.party.people : null,
-            total: state.generation.total,
-            parts: state.generation.parts,
-            source: state.generation.source
-        };
         var lairOptions = Object.assign({}, opts, { articleId: articleId, mode: opts.mode || 'visit', rng: rng || createRollSource([]) });
-        var lairState = lairFromEncounter(encounter, lairOptions);
+        var lairState = lairFromEncounter(state, lairOptions);
         if (lairState.status === 'not-applicable') return lairState;
         var decisions = opts.decisions || state.decisions || {};
         var finished = lairFinish(lairState, decisions, lairOptions.rng);
@@ -19791,7 +19827,8 @@ function captureCampaign() {
         )
             state.lair.treasure = state.encounter.treasure.treasure;
         if (state.lair.treasure) {
-            var t = bindRecord('treasure', state.lair.treasure, l.treasureId);
+            var t = bindRecord('treasure', state.lair.treasure,
+                l.treasureId || (state.lairOrigin === 'encounter' && e && e.treasureId));
             l.treasureId = t.id;
             campaign.entities
                 .filter(function (r) {
@@ -19827,7 +19864,7 @@ function captureCampaign() {
                 creatureId: state.encounter.articleId
             }
         ];
-        var g2 = C.entity(campaign, 'group', P.lairs.population.known(parts));
+        var g2 = C.entity(campaign, 'group', P.lairs.population.known(Object.assign({}, gen, { parts: parts })));
         e.groupId = g2.id;
         g2.articleId = state.encounter.articleId;
     }
@@ -22459,19 +22496,10 @@ function prepareLairFromEncounter(open) {
     if (!info || info.support === 'none') {
         throw new Error('Книга не задаёт логова для этой статьи.');
     }
-    var encounter = {
-        id: articleId,
-        articleId: articleId,
-        people: st.generation.kind === 'fae' && st.generation.party ? st.generation.party.people : null,
-        total: st.generation.total,
-        parts: st.generation.parts,
-        source: st.generation.source,
-        treasure: st.treasure && st.treasure.treasure ? st.treasure.treasure : null
-    };
     var knownRecord = currentRecord('encounter');
     var knownGroup = knownRecord && record(knownRecord.groupId);
-    if (knownGroup) encounter.population = knownGroup.data;
-    var full = P.lairs.fromEncounter(encounter, { articleId: articleId, mode: 'visit', rng: source() });
+    var full = P.lairs.fromEncounter(st, { articleId: articleId, mode: 'visit',
+        population: knownGroup ? knownGroup.data : undefined, rng: source() });
     var view = P.lairs.finish(full, {}, source());
     if (view.status === 'needs-decision' || view.status === 'invalid') {
         state.lair = full;
