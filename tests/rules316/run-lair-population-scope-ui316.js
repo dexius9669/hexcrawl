@@ -106,6 +106,52 @@ async function choose(page, decision, value) {
   await page.click('#lairPending [data-act="lair-apply"]');
 }
 
+async function initializeTroll(page) {
+  return page.evaluate(({ trollCode, treasureCode }) => {
+    const P = PSIU316;
+    const C = PSIUCampaign;
+    const c = C.create(C.decode(PSIUCampaignUI.snapshot()).map.data);
+    const event = new Function('return (' + trollCode + ')')()(P).state;
+    const loot = new Function('return (' + treasureCode + ')')()(P, C, c, event);
+    let pop = P.lairs.population.known(event.generation);
+    pop = P.lairs.population.allocate(pop, [
+      { id: 'known-watch', postId: 'known-watch', postLabel: 'Старый пост', roleKey: 'trolls', count: 5 }
+    ]).population;
+    pop = P.lairs.population.markAbsent(pop, [{ roleKey: 'trolls', count: 2, reason: 'Разведка' }]);
+    pop.casualties = [{ id: 'known-casualty', roleKey: 'trolls', count: 1 }];
+    pop.roles.find(role => role.key === 'trolls').recordedWatch = { post: 'known-watch', active: true };
+    P.lairs.population.refresh(pop);
+    const group = C.entity(c, 'group', pop, { articleId: 'troll', saved: true,
+      location: { mapId: c.map.id, col: 0, row: 0 } });
+    const encounter = C.entity(c, 'encounter', event, { groupId: group.id, treasureId: loot.id, saved: true,
+      location: { mapId: c.map.id, col: 0, row: 1 } });
+    encounter.history = C.clone(event);
+    delete encounter.history.lair;
+    delete encounter.history.treasure;
+    const lair = P.lairs.fromEncounter(event, {
+      articleId: 'troll', sideEntrances: [], mainRunes: [], mainLords: 1, kind: 'small-raid',
+      partyPopulation: pop, rng: P.createRollSource([])
+    });
+    lair.treasure = lair.knownTreasure = loot.data;
+    lair.treasureOrigin = 'encounter';
+    lair.encounterLinked = true;
+    const view = P.lairs.finish(lair, {}, P.createRollSource([]));
+    const lairEntity = C.entity(c, 'lair', lair, { view, saved: false });
+    c.current = {
+      encounterId: encounter.id, encounter: event, encounterMode: 'manual',
+      lairId: lairEntity.id, lair: lairEntity.data, lairView: view, lairOrigin: 'encounter',
+      treasureBuyers: {}
+    };
+    if (!PSIUCampaignUI.import(C.encode(c))) throw new Error('Troll fixture was not opened');
+    window.__rolls = 0;
+    Math.random = () => { window.__rolls++; return 0.2; };
+    return {
+      encounterId: encounter.id, groupId: group.id, lairId: lairEntity.id,
+      treasureId: loot.id, artifactId: c.artifacts.instances[0].id
+    };
+  }, { trollCode: makeTroll.toString(), treasureCode: makeTreasure.toString() });
+}
+
 (async () => {
   await check('elf castle: save the encounter, resume the census, preserve the original treasure and role facts', async page => {
     const ids = await initialize(page, 'elf');
@@ -344,6 +390,119 @@ async function choose(page, decision, value) {
     assert.equal(stable.lairs, 1);
     assert.equal(stable.treasures, done.treasures);
     assert.equal(await page.evaluate(() => __rolls), 0);
+  });
+
+  await check('II7-013-R04: troll conflict reconciliation keeps one canonical population through UI save/reopen', async page => {
+    const ids = await initializeTroll(page);
+    const initial = await records(page, ids.encounterId);
+    assert.equal(initial.party.data.allTotal, 25);
+    assert.equal(initial.party.data.assigned.find(item => item.id === 'known-watch').count, 5);
+    assert.deepEqual(initial.party.data.absent.map(item => [item.roleKey, item.count, item.reason]), [['trolls', 2, 'Разведка']]);
+    assert.equal(initial.party.data.casualties[0].id, 'known-casualty');
+    assert.equal(initial.l.data.populationScope, 'party');
+    assert.equal(initial.groups, 1);
+    await page.click('[data-tab="lair"]');
+    await choose(page, 'populationMembership', 1);
+    assert.equal(await page.locator('#lairPending [data-decision-id="resident:ogres"]').count(), 1);
+    await page.selectOption('#lairPending [data-decision-id="resident:ogres"]', '1');
+    await page.selectOption('#lairPending [data-decision-id="resident:allied-spellcaster"]', '0');
+    await page.evaluate(() => {
+      window.__rolls = 0;
+      window.__faces = [4, 3];
+      Math.random = () => {
+        window.__rolls++;
+        const face = window.__faces.shift();
+        return face ? (face - 0.5) / 6 : 0.2;
+      };
+    });
+    await page.click('#lairPending [data-act="lair-apply"]');
+    assert.match(await page.locator('#lairOutput').innerText(), /Полное население не определено/);
+    let state = await records(page, ids.encounterId);
+    assert.equal(state.l.data.populationScope, 'partial');
+    assert.equal(state.l.data.population.allTotal, 24);
+    assert.equal(state.party.id, ids.groupId);
+    assert.equal(state.party.data.allTotal, 25);
+    assert.notEqual(state.l.groupId, ids.groupId);
+    assert.equal(state.residents.data.allTotal, 24);
+    assert.deepEqual(state.l.data.rolls.map(roll => roll.face), [4, 3]);
+    assert.equal(state.groups, 2);
+    await reload(page);
+    state = await records(page, ids.encounterId);
+    assert.equal(state.l.data.population.allTotal, 24);
+    assert.equal(state.party.data.allTotal, 25);
+    assert.equal(state.groups, 2);
+    assert.deepEqual(state.l.data.rolls.map(roll => roll.face), [4, 3]);
+    await page.fill('#lairPending [data-decision-id="rankPerLord"]', '1');
+    await page.fill('#lairPending [data-decision-id="mainTrolls"]', '21');
+    await page.click('#lairPending [data-act="lair-apply"]');
+    assert.match(await page.locator('#lairOutput').innerText(), /не помещаются/);
+    const conflict = await records(page, ids.encounterId);
+    assert.equal(conflict.l.view.status, 'conflict');
+    assert.ok(conflict.l.data.population.roles.some(role => role.key === 'allied-spellcaster'));
+    assert.equal(conflict.l.data.population.allTotal, 25);
+    assert.equal(conflict.l.data.separateParty, undefined);
+    assert.equal(conflict.groups, 1);
+    assert.equal(conflict.l.groupId, ids.groupId);
+    assert.deepEqual(conflict.l.data.rolls.map(roll => roll.face), [4, 3]);
+    await reload(page);
+    assert.match(await page.locator('#lairPending').innerText(), /не помещаются/);
+    assert.equal(await page.locator('#lairPending [data-decision-id="populationMembership"]').count(), 1);
+    await page.selectOption('#lairPending [data-decision-id="populationMembership"]', '2');
+    await page.click('#lairPending [data-act="lair-apply"]');
+    assert.match(await page.locator('#lairOutput').innerText(), /Полное население/);
+    const done = await records(page, ids.encounterId);
+    assert.equal(done.l.data.status, 'ready');
+    assert.equal(done.l.data.populationScope, 'complete');
+    assert.equal(done.l.data.separateParty, undefined);
+    assert.equal(done.e.groupId, ids.groupId);
+    assert.equal(done.l.groupId, ids.groupId);
+    assert.equal(done.party.id, ids.groupId);
+    assert.equal(done.residents.id, ids.groupId);
+    assert.equal(done.l.data.population, done.party.data);
+    assert.equal(done.groups, 1);
+    assert.equal(done.l.data.population.allTotal, 25);
+    assert.equal(done.l.data.population.conservation.ok, true);
+    assert.ok(done.l.data.population.roles.some(role => role.key === 'allied-spellcaster'));
+    assert.ok(done.l.data.population.roles.find(role => role.key === 'trolls').recordedWatch);
+    assert.ok(done.l.data.population.assigned.some(item => item.id === 'known-watch' && item.count === 5));
+    assert.ok(done.l.data.population.assigned.some(item => item.postId === 'troll-main-guard'));
+    assert.deepEqual(done.l.data.population.absent.map(item => [item.roleKey, item.count, item.reason]), [['trolls', 2, 'Разведка']]);
+    assert.equal(done.l.data.population.casualties[0].id, 'known-casualty');
+    assert.equal(new Set(done.l.data.population.assigned.map(item => item.id)).size, done.l.data.population.assigned.length);
+    assert.equal(done.e.treasureId, ids.treasureId);
+    assert.equal(done.l.treasureId, ids.treasureId);
+    assert.equal(done.loot.data.entries[0].hoard.items.other[0].campaignDisposition, 'collected');
+    assert.equal(done.artifacts[0].id, ids.artifactId);
+    assert.deepEqual(done.l.data.rolls.map(roll => roll.face), [4, 3]);
+    await page.click('[data-campaign="save-lair"]');
+    await reload(page);
+    const stable = await records(page, ids.encounterId);
+    assert.equal(stable.groups, 1);
+    assert.equal(stable.l.groupId, ids.groupId);
+    assert.equal(stable.l.data.population, stable.party.data);
+    assert.deepEqual(stable.l.data.population, done.l.data.population);
+    assert.deepEqual(stable.l.data.rolls, done.l.data.rolls);
+    // Mutate the shared canonical population through the Referee campaign controls.
+    await page.evaluate(() => { document.querySelectorAll('#campaign-lair details').forEach(details => { details.open = true; }); });
+    await page.selectOption('#campaignRole', 'trolls');
+    await page.selectOption('#campaignChange', 'arrival');
+    await page.fill('#campaignCount', '1');
+    await page.click('#campaign-lair [data-campaign="population"]');
+    const changed = await records(page, ids.encounterId);
+    assert.equal(changed.groups, 1);
+    assert.equal(changed.l.groupId, ids.groupId);
+    assert.equal(changed.l.data.population, changed.party.data);
+    assert.equal(changed.party.data.byRole.trolls, stable.party.data.byRole.trolls + 1);
+    assert.equal(changed.l.data.population.allTotal, 26);
+    await reload(page);
+    const mutated = await records(page, ids.encounterId);
+    assert.equal(mutated.groups, 1);
+    assert.equal(mutated.e.groupId, ids.groupId);
+    assert.equal(mutated.l.groupId, ids.groupId);
+    assert.equal(mutated.l.data.population, mutated.party.data);
+    assert.equal(mutated.party.data.byRole.trolls, stable.party.data.byRole.trolls + 1);
+    assert.equal(mutated.groups, 1);
+    assert.deepEqual(mutated.l.data.rolls.map(roll => roll.face), [4, 3]);
   });
 
   console.log(`\n${passed} passed, ${failed} failed`);

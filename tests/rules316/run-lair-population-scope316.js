@@ -17,6 +17,70 @@ const L = P.lairs;
 const C = ctx.PSIUCampaign;
 const plain = value => JSON.parse(JSON.stringify(value));
 const rolls = (...faces) => P.createRollSource(faces);
+
+// Extract the production entity-binding/capture functions from psiu316-ui so
+// campaign ownership is exercised directly, with only unrelated UI hooks stubbed.
+const uiSource = html.match(/<script id="psiu316-ui">([\s\S]*?)<\/script>/)[1];
+const ownershipStart = uiSource.indexOf('function record(id)');
+const ownershipEnd = uiSource.indexOf('function restoreCurrent()');
+assert.ok(ownershipStart >= 0 && ownershipEnd > ownershipStart, 'captureCampaign block not found');
+vm.runInContext(
+  'var C = PSIUCampaign; var P = PSIU316; var window = globalThis;' +
+  'function serializeMapState(){ return campaign.map.data; }' +
+  'function normalizeLiveArtifacts(){} function identifyTreasure(){}',
+  ctx
+);
+vm.runInContext(uiSource.slice(ownershipStart, ownershipEnd), ctx);
+
+function campaignHarness(campaign) {
+  const state = {
+    encounter: null, encounterMode: null, lair: null, lairView: null, lairOrigin: null,
+    dragon: null, travel: null, navigation: null, pursuit: null, detection: null,
+    drivenHorses: null, randomDirection: null, withinHex: null, treasure: null,
+    treasureBuyers: {}, artifactState: {}, busy: false
+  };
+  ctx.campaign = campaign;
+  ctx.state = state;
+  ctx.active = campaign.current;
+  function capture() {
+    ctx.state = state;
+    vm.runInContext('captureCampaign()', ctx);
+    return ctx.campaign;
+  }
+  function reopen() {
+    const decoded = C.decode(C.encode(ctx.campaign));
+    ctx.campaign = decoded;
+    ctx.active = decoded.current;
+    state.busy = false;
+    Object.keys(state).forEach(key => {
+      if (key === 'busy') return;
+      state[key] = activeValue(key);
+    });
+    state.artifactState = C.artifactAdapter(decoded);
+    return decoded;
+  }
+  function activeValue(key) {
+    const active = ctx.active;
+    if (active[key] === undefined) return key === 'treasureBuyers' || key === 'artifactState' ? {} : null;
+    return active[key];
+  }
+  function roundTrip() {
+    capture();
+    return reopen();
+  }
+  return {
+    state,
+    capture,
+    reopen,
+    roundTrip,
+    campaign() { return ctx.campaign; }
+  };
+}
+
+function campaignMap() {
+  return JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/campaign-ii6b.json'), 'utf8')).map.data;
+}
+
 const armyRolls = (...faces) => rolls(...faces, ...Array(300).fill(1));
 vm.runInContext('Math.random = () => { throw new Error("Unexpected RNG"); };', ctx);
 
@@ -769,6 +833,292 @@ test('II7-013-R03: a complete population accepted after a deferred conflict rema
     assert.equal(result.status, 'locked');
     assert.equal(JSON.stringify(retry), accepted);
   }
+});
+
+function setupCapturedTroll(custom = true) {
+  const campaign = C.create(campaignMap());
+  const h = campaignHarness(campaign);
+  const { state: event } = F.encounter(P, custom);
+  const loot = F.treasure(P, C, campaign, event);
+  h.state.encounter = event;
+  h.state.encounterMode = 'manual';
+  h.capture();
+  let stored = h.campaign();
+  let e = stored.entities.find(entity => entity.kind === 'encounter');
+  const originalGroupId = e.groupId;
+  const party = C.find(stored, originalGroupId);
+  let pop = L.population.allocate(party.data, [
+    { id: 'known-watch', postId: 'known-watch', postLabel: 'Старый пост', roleKey: 'trolls', count: 5 }
+  ]).population;
+  pop = L.population.markAbsent(pop, [{ roleKey: 'trolls', count: 2, reason: 'Разведка' }]);
+  pop.casualties = [{ id: 'known-casualty', roleKey: 'trolls', count: 1 }];
+  pop.roles.find(role => role.key === 'trolls').recordedWatch = { post: 'known-watch', active: true };
+  L.population.refresh(pop);
+  party.data = pop;
+  party.saved = true;
+  party.location = { mapId: stored.map.id, col: 0, row: 0 };
+  e.saved = true;
+  e.location = { mapId: stored.map.id, col: 0, row: 1 };
+  e.history = C.clone(e.data);
+  delete e.history.lair;
+  delete e.history.treasure;
+  h.roundTrip();
+  stored = h.campaign();
+  e = C.find(stored, e.id);
+  const group = C.find(stored, originalGroupId);
+  const rng = rolls(4, 3);
+  const lair = L.fromEncounter(h.state.encounter, {
+    articleId: 'troll', sideEntrances: [], mainRunes: [], mainLords: 1, kind: 'small-raid',
+    partyPopulation: group.data, rng
+  });
+  h.state.lair = lair;
+  h.state.lairView = L.finish(lair, {}, rng);
+  h.state.lairOrigin = 'encounter';
+  h.state.encounter.lair = lair;
+  h.roundTrip();
+  stored = h.campaign();
+  const lairEntity = C.find(stored, e.lairId);
+  lairEntity.saved = true;
+  lairEntity.location = { mapId: stored.map.id, col: 2, row: 1 };
+  h.roundTrip();
+  return {
+    h, rng, rngFaces: [4, 3], originalEncounterId: e.id, originalLairId: lairEntity.id,
+    originalGroupId, originalTreasureId: loot.id, originalArtifactId: stored.artifacts.instances[0].id,
+    expectedGroup: plain(group.data), expectedLoot: plain(loot.data), expectedArtifact: plain(stored.artifacts)
+  };
+}
+
+test('II7-013-R04: troll conflict reconciliation shares the original encounter group without duplicates', () => {
+  const setup = setupCapturedTroll(true);
+  const { h, rng, originalEncounterId, originalLairId, originalGroupId, originalTreasureId, originalArtifactId } = setup;
+  let campaign = h.campaign();
+  let e = C.find(campaign, originalEncounterId);
+  let l = C.find(campaign, originalLairId);
+  let group = C.find(campaign, originalGroupId);
+  assert.equal(l.data.populationScope, 'party');
+  assert.equal(l.groupId, undefined);
+  assert.equal(l.encounterId, e.id);
+  assert.equal(l.data.population, group.data);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 1);
+  assert.deepEqual(plain(l.data.rolls), []);
+  // Step 3: the party is part of the lair population; resident decisions are still pending.
+  let view = L.finish(l.data, { populationMembership: 1 }, rng);
+  h.state.lairView = view;
+  campaign = h.roundTrip();
+  e = C.find(campaign, originalEncounterId);
+  l = C.find(campaign, originalLairId);
+  assert.ok(view.missing.some(spec => spec.id === 'resident:allied-spellcaster'));
+  // Step 4: exclude the allied spellcaster; partial residents remain separate.
+  view = L.finish(l.data, { 'resident:ogres': 1, 'resident:allied-spellcaster': 0 }, rng);
+  h.state.lairView = view;
+  campaign = h.roundTrip();
+  e = C.find(campaign, originalEncounterId);
+  l = C.find(campaign, originalLairId);
+  let encounterGroup = C.find(campaign, e.groupId);
+  let lairGroup = C.find(campaign, l.groupId);
+  assert.ok(view.missing.some(spec => spec.id === 'rankPerLord'));
+  assert.equal(l.data.populationScope, 'partial');
+  assert.equal(l.data.population.allTotal, 24);
+  assert.equal(encounterGroup.id, originalGroupId);
+  assert.equal(encounterGroup.data.allTotal, 25);
+  assert.notEqual(l.groupId, originalGroupId);
+  assert.equal(lairGroup.data.allTotal, 24);
+  assert.equal(lairGroup.data.roles.some(role => role.key === 'allied-spellcaster'), false);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 2);
+  assert.deepEqual(plain(l.data.rolls.map(roll => roll.face)), setup.rngFaces);
+  assert.deepEqual(plain(encounterGroup.data.assigned), setup.expectedGroup.assigned);
+  assert.deepEqual(plain(encounterGroup.data.absent), setup.expectedGroup.absent);
+  assert.deepEqual(plain(encounterGroup.data.casualties), setup.expectedGroup.casualties);
+  // Step 7: the proposed count conflicts; the engine restores the encountered party.
+  view = L.finish(l.data, { rankPerLord: 1, mainTrolls: 21 }, armyRolls());
+  h.state.lairView = view;
+  assert.equal(view.status, 'conflict');
+  campaign = h.roundTrip();
+  e = C.find(campaign, originalEncounterId);
+  l = C.find(campaign, originalLairId);
+  group = C.find(campaign, originalGroupId);
+  assert.equal(l.data.populationScope, 'partial');
+  assert.equal(l.data.separateParty, undefined);
+  assert.ok(l.data.population.roles.some(role => role.key === 'allied-spellcaster'));
+  assert.equal(l.data.population.allTotal, 25);
+  assert.equal(l.data.popInfo.scopeConflicts[0].roleKey, 'trolls');
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 1,
+    'restoration must reconcile the provisional group into the original encounter group');
+  assert.equal(l.groupId, originalGroupId);
+  assert.equal(l.data.population, group.data);
+  assert.deepEqual(plain(l.data.rolls.map(roll => roll.face)), setup.rngFaces);
+  // Step 10: the Referee explicitly establishes the whole encountered party as the lair population.
+  view = L.finish(l.data, { populationMembership: 2 }, armyRolls());
+  h.state.lairView = view;
+  assert.equal(view.status, 'ready');
+  assert.equal(view.populationScope, 'complete');
+  assert.equal(view.separateParty, undefined);
+  campaign = h.roundTrip();
+  e = C.find(campaign, originalEncounterId);
+  l = C.find(campaign, originalLairId);
+  group = C.find(campaign, originalGroupId);
+  assert.equal(l.data.status, 'ready');
+  assert.equal(l.data.populationScope, 'complete');
+  assert.equal(l.data.separateParty, undefined);
+  assert.equal(e.groupId, originalGroupId);
+  assert.equal(l.groupId, originalGroupId);
+  assert.equal(l.data.population, group.data);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 1);
+  assert.equal(l.encounterId, e.id);
+  assert.equal(e.lairId, l.id);
+  assert.deepEqual(plain(l.data.rolls.map(roll => roll.face)), setup.rngFaces);
+  assert.equal(l.data.population.allTotal, 25);
+  assert.equal(l.data.population.conservation.ok, true);
+  for (const role of setup.expectedGroup.roles) {
+    const actual = l.data.population.roles.find(role2 => role2.key === role.key);
+    assert.deepEqual(plain(actual), role, role.key);
+  }
+  for (const entry of setup.expectedGroup.assigned) {
+    assert.ok(l.data.population.assigned.some(item => item.id === entry.id && JSON.stringify(plain(item)) === JSON.stringify(entry)),
+      'existing assignment ' + entry.id);
+  }
+  for (const entry of setup.expectedGroup.absent) {
+    assert.ok(l.data.population.absent.some(item => item.roleKey === entry.roleKey && item.count === entry.count && item.reason === entry.reason),
+      'existing absence');
+  }
+  assert.ok(l.data.population.casualties.some(item => item.id === 'known-casualty'));
+  const newAssignments = l.data.population.assigned.filter(item => item.postId && item.postId !== 'known-watch');
+  assert.ok(newAssignments.some(item => item.postId === 'troll-main-guard' && item.roleKey === 'trolls' &&
+    item.requested === 21 && item.count === 13), 'new legitimate lair assignment survives reconciliation');
+  assert.equal(new Set(l.data.population.assigned.map(item => item.id)).size, l.data.population.assigned.length);
+  assert.equal(l.data.population.roles.find(role => role.key === 'trolls').recordedWatch.post, 'known-watch');
+  assert.deepEqual(plain(l.data.population.meta), plain(setup.expectedGroup.meta));
+  assert.equal(e.history.generation.total, 25);
+  assert.equal(e.location.col, 0);
+  assert.equal(l.location.col, 2);
+  assert.equal(e.treasureId, originalTreasureId);
+  assert.equal(l.treasureId, originalTreasureId);
+  assert.deepEqual(plain(C.find(campaign, originalTreasureId).data), setup.expectedLoot);
+  assert.equal(C.find(campaign, originalTreasureId).data.entries[0].hoard.items.other[0].campaignDisposition, 'collected');
+  assert.equal(campaign.artifacts.instances[0].id, originalArtifactId);
+  assert.deepEqual(plain(campaign.artifacts), setup.expectedArtifact);
+  // Mutating the shared canonical population is visible through both owners after reopening.
+  const changed = C.changePopulation(l.data, 'trolls', 'arrival', 3);
+  h.state.lair = changed;
+  h.state.lairView = changed;
+  campaign = h.roundTrip();
+  e = C.find(campaign, originalEncounterId);
+  l = C.find(campaign, originalLairId);
+  group = C.find(campaign, originalGroupId);
+  assert.equal(e.groupId, originalGroupId);
+  assert.equal(l.groupId, originalGroupId);
+  assert.equal(l.data.population, group.data);
+  assert.equal(group.data.byRole.trolls, setup.expectedGroup.byRole.trolls + 3);
+  assert.equal(l.data.population.allTotal, 28);
+  assert.equal(l.data.structure.tunnelLengthM, changed.structure.tunnelLengthM);
+  for (let i = 0; i < 3; i++) {
+    campaign = h.roundTrip();
+    const stored = h.campaign();
+    const storedE = C.find(stored, originalEncounterId);
+    const storedL = C.find(stored, originalLairId);
+    assert.equal(storedE.groupId, originalGroupId);
+    assert.equal(storedL.groupId, originalGroupId);
+    assert.equal(storedL.data.population, C.find(stored, originalGroupId).data);
+    assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 1);
+    assert.deepEqual(plain(storedL.data.rolls.map(roll => roll.face)), setup.rngFaces);
+  }
+});
+
+test('II7-013-R04: a deferred conflict resolved as separate keeps independent populations and references', () => {
+  const setup = setupCapturedTroll(true);
+  const { h, rng, originalEncounterId, originalLairId, originalGroupId, originalTreasureId } = setup;
+  let campaign = h.campaign();
+  let l = C.find(campaign, originalLairId);
+  L.finish(l.data, { populationMembership: 1 }, rng);
+  let view = L.finish(l.data, { 'resident:ogres': 1, 'resident:allied-spellcaster': 0 }, rng);
+  assert.ok(view.missing.some(spec => spec.id === 'rankPerLord'));
+  h.state.lairView = view;
+  campaign = h.roundTrip();
+  l = C.find(campaign, originalLairId);
+  view = L.finish(l.data, { rankPerLord: 1, mainTrolls: 21 }, armyRolls());
+  assert.equal(view.status, 'conflict');
+  h.state.lairView = view;
+  campaign = h.roundTrip();
+  l = C.find(campaign, originalLairId);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 1);
+  view = L.finish(l.data, { populationMembership: 0, rankPerLord: 8, mainTrolls: 21 }, armyRolls());
+  assert.equal(view.status, 'ready');
+  assert.equal(view.populationScope, 'complete');
+  assert.equal(view.separateParty, true);
+  h.state.lairView = view;
+  campaign = h.roundTrip();
+  const e = C.find(campaign, originalEncounterId);
+  l = C.find(campaign, originalLairId);
+  const encounterGroup = C.find(campaign, originalGroupId);
+  const separateGroup = C.find(campaign, l.groupId);
+  assert.equal(e.groupId, originalGroupId);
+  assert.notEqual(l.groupId, originalGroupId);
+  assert.equal(separateGroup.id, l.groupId);
+  assert.notEqual(l.data.population, encounterGroup.data);
+  assert.equal(l.data.population, separateGroup.data);
+  assert.equal(encounterGroup.data.allTotal, 25);
+  assert.equal(encounterGroup.data.roles.some(role => role.key === 'allied-spellcaster'), true);
+  assert.equal(l.data.population.roles.some(role => role.key === 'allied-spellcaster'), false);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 2);
+  assert.equal(l.encounterId, e.id);
+  assert.equal(e.lairId, l.id);
+  assert.equal(e.treasureId, originalTreasureId);
+  assert.notEqual(l.treasureId, originalTreasureId);
+  assert.deepEqual(plain(C.find(campaign, originalTreasureId).data), setup.expectedLoot);
+  assert.equal(l.data.population.allTotal, view.population.allTotal);
+  assert.deepEqual(plain(l.data.rolls.map(roll => roll.face)), setup.rngFaces);
+  for (let i = 0; i < 3; i++) {
+    campaign = h.roundTrip();
+    const stored = h.campaign();
+    const storedL = C.find(stored, originalLairId);
+    assert.equal(storedL.groupId, l.groupId);
+    assert.equal(storedL.data.population, C.find(stored, l.groupId).data);
+    assert.equal(C.find(stored, originalGroupId).data.allTotal, 25);
+    assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 2);
+  }
+});
+
+test('II7-013-R04: a genuinely unrelated known group is not merged even with identical roles and totals', () => {
+  const campaign = C.create(campaignMap());
+  const h = campaignHarness(campaign);
+  const { state: event } = F.encounter(P, true);
+  h.state.encounter = event;
+  h.state.encounterMode = 'manual';
+  h.capture();
+  let stored = h.campaign();
+  const e = stored.entities.find(entity => entity.kind === 'encounter');
+  const originalGroupId = e.groupId;
+  const party = C.find(stored, originalGroupId);
+  const sameRoles = plain(party.data);
+  const lairState = L.create('troll', {
+    population: sameRoles, mode: 'visit', sideEntrances: [], mainRunes: [], mainLords: 1,
+    decisions: { mainTrolls: 21 }
+  }, armyRolls());
+  assert.equal(lairState.status, 'ready');
+  assert.equal(lairState.population.allTotal, 25);
+  assert.equal(lairState.partyRoleKeys, undefined);
+  const expectedUnrelated = plain(lairState.population);
+  const unrelated = C.entity(stored, 'group', L.population.known(sameRoles), { saved: true });
+  const lairEntity = C.entity(stored, 'lair', lairState, { groupId: unrelated.id, saved: true });
+  party.atLairId = lairEntity.id;
+  h.state.lair = lairEntity.data;
+  h.state.lairView = lairEntity.data;
+  h.state.lairOrigin = 'encounter';
+  ctx.active = stored.current;
+  ctx.active.lairId = lairEntity.id;
+  stored = h.roundTrip();
+  const restoredE = C.find(stored, e.id);
+  const restoredLair = C.find(stored, lairEntity.id);
+  const restoredParty = C.find(stored, originalGroupId);
+  const restoredUnrelated = C.find(stored, unrelated.id);
+  assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 2);
+  assert.equal(restoredE.groupId, originalGroupId);
+  assert.equal(restoredLair.groupId, unrelated.id);
+  assert.notEqual(restoredLair.groupId, originalGroupId);
+  assert.equal(restoredLair.data.population, restoredUnrelated.data);
+  assert.notEqual(restoredLair.data.population, restoredParty.data);
+  assert.deepEqual(plain(restoredParty.data), sameRoles);
+  assert.deepEqual(plain(restoredUnrelated.data), expectedUnrelated);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

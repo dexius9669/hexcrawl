@@ -20548,6 +20548,29 @@ function sharesLairTreasure(lair, encounter) {
             (lair.treasureId && lair.treasureId === encounter.treasureId));
 }
 function captureCampaign() {
+    function mergeReconciledGroup(target, source) {
+        if (!target || !source || target === source) return;
+        ['name', 'notes', 'articleId', 'recordedAt', 'history', 'visits', 'atLairId', 'locationKind'].forEach(function (key) {
+            if ((target[key] === undefined || target[key] === null || target[key] === '') &&
+                source[key] !== undefined && source[key] !== null && source[key] !== '') {
+                target[key] = typeof source[key] === 'object' ? C.clone(source[key]) : source[key];
+            }
+        });
+        if (!target.location && source.location) target.location = C.clone(source.location);
+        if (source.saved) target.saved = true;
+        if (source.status && source.status !== 'current' && (!target.status || target.status === 'current'))
+            target.status = source.status;
+    }
+    function replaceEntityReferences(fromId, toId) {
+        if (!fromId || !toId || fromId === toId) return;
+        campaign.entities.forEach(function (r) {
+            ['groupId', 'lairId', 'treasureId', 'encounterId', 'atLairId'].forEach(function (key) {
+                if (r[key] === fromId) r[key] = toId;
+            });
+        });
+        if (campaign.current && campaign.current.groupId === fromId) campaign.current.groupId = toId;
+        if (active && active.groupId === fromId) active.groupId = toId;
+    }
     campaign.map.data = serializeMapState();
     var e = bindRecord('encounter', state.encounter, active.encounterId);
     if (e) {
@@ -20573,8 +20596,31 @@ function captureCampaign() {
         var partyEvent = record(l.encounterId) || encounterLinked;
         if (state.lair.separateParty && partyEvent && l.groupId === partyEvent.groupId) l.groupId = null;
         if (state.lair.population) {
-            var shared = partyEvent && !state.lair.separateParty && (!l.groupId || l.groupId === partyEvent.groupId);
-            var g = bindRecord('group', state.lair.population, l.groupId || (shared && partyEvent.groupId));
+            var encounterDerived = Boolean(state.lair.partyRoleKeys && partyEvent && partyEvent.groupId);
+            var shared = partyEvent && !state.lair.separateParty &&
+                (!l.groupId || l.groupId === partyEvent.groupId || encounterDerived);
+            var sharedGroup = shared && partyEvent.groupId ? record(partyEvent.groupId) : null;
+            var g;
+            if (shared && sharedGroup && l.groupId && l.groupId !== sharedGroup.id) {
+                // The engine restored or kept the encountered party as this lair's
+                // population. The lair's earlier provisional group is redundant:
+                // fold its metadata into the original encounter group and retarget
+                // every canonical reference before removing it.
+                var provisional = record(l.groupId);
+                if (provisional && provisional.kind === 'group') {
+                    mergeReconciledGroup(sharedGroup, provisional);
+                    replaceEntityReferences(provisional.id, sharedGroup.id);
+                    campaign.entities = campaign.entities.filter(function (r) {
+                        return r !== provisional;
+                    });
+                }
+                sharedGroup.data = state.lair.population;
+                g = sharedGroup;
+                partyEvent.groupId = g.id;
+            } else {
+                g = bindRecord('group', state.lair.population,
+                    (shared && sharedGroup ? sharedGroup.id : l.groupId) || (shared && partyEvent.groupId));
+            }
             // Until membership is decided, the roster still belongs to the encounter.
             if (state.lair.populationScope !== 'party') l.groupId = g.id;
             g.articleId = state.lair.articleId;
