@@ -437,7 +437,7 @@ async function selectedLabels(page, selector) {
       assert.ok(body.includes('Напряжение 1'), body);
     });
 
-    await test('передача встречи в логово сохраняет население и добычу', async page => {
+    await test('передача встречи в логово определяет нормативное население и отдельную добычу', async page => {
       await lcg(page, 12345);
       await manualEncounter(page, 'Гоблин', 30);
       await page.click('#encOutput button[data-act="lair-prepare"]');
@@ -445,14 +445,18 @@ async function selectedLabels(page, selector) {
       await clickTab(page, 'lair');
       await page.waitForTimeout(100);
       if (await page.locator('#lairPending').count()) await fillDecisions(page, '#lairPending');
-      assert.ok((await text(page, '#lairOutput')).includes('30 обитателей'));
+      const lairBody = await text(page, '#lairOutput');
+      assert.ok(lairBody.includes('Багбиры'), lairBody);
+      assert.ok(lairBody.includes('Гоблинский король'), lairBody);
+      assert.ok(!lairBody.includes('30 обитателей'), lairBody);
       await clickTab(page, 'encounter');
-      assert.ok((await text(page, '#encOutput')).includes('30 обитателей'));
+      const encounterBody = await text(page, '#encOutput');
+      assert.ok(encounterBody.includes('30'), encounterBody);
+      assert.ok(encounterBody.includes('Логово'), encounterBody);
       await page.click('#encOutput button[data-act="treasure-prepare"]');
       await page.waitForTimeout(200);
       const body = await text(page, '#encOutput');
       assert.ok(body.includes('Гоблины без доспехов'), body);
-      assert.ok(!body.includes('Багбиры ×15'), body);
     });
 
     await test('тайник: монеты, нагрузка и журнал', async page => {

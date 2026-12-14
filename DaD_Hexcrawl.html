@@ -10511,6 +10511,8 @@ var PSIU316 = (function () {
         if (base === 'ogre') {
             var ogres = knownNumber(opts.populationNumber, 'Огры');
             var females = knownNumber(opts.females, 'Самки огров');
+            if (ogres !== null) out.rolled.ogres = ogres;
+            if (females !== null) out.rolled.ogreFemales = females;
             if (ogres === null) decision('ogres', 'Численность огров в логове', OGRE_POPULATIONS.lair.min, OGRE_POPULATIONS.lair.max);
             if (females === null) decision('ogreFemales', 'Самки огров', 1, 10);
             out.population = ogres === null ? null : lairPopulation([
@@ -11199,7 +11201,6 @@ var PSIU316 = (function () {
             }
         }
         if (opts.treasure !== undefined) state.knownTreasure = opts.treasure;
-        else if (opts.encounter && opts.encounter.treasure !== undefined) state.knownTreasure = opts.encounter.treasure;
         else if (opts.encounter) state.encounterLinked = true;
         if (opts.traps) state.traps = opts.traps;
         if (opts.defenders) state.defenders = opts.defenders;
@@ -11228,8 +11229,9 @@ var PSIU316 = (function () {
         var base = state.baseId;
         var popInfo = state.popInfo || {};
         function value(id) {
-            if (values[id] === undefined) throw new Error('Нет решения: ' + id);
-            return lairWhole(values[id], id);
+            if (values[id] !== undefined) return lairWhole(values[id], id);
+            if (popInfo.rolled && popInfo.rolled[id] !== undefined) return lairWhole(popInfo.rolled[id], id);
+            throw new Error('Нет решения: ' + id);
         }
         if (base === 'elf' || base === 'fairy') {
             var count = value('castlePopulation');
@@ -11818,10 +11820,6 @@ var PSIU316 = (function () {
         if (state.treasure && (state.treasure.final || (state.treasure.entries || []).some(function (entry) { return entry.hoard || entry.profileResolution; })
             || (state.treasure.communal && state.treasure.communal.hoard))) return state.treasure;
         var cls = lairClass(state.articleId);
-        if (state.encounterLinked && !state.knownTreasure) {
-            state.treasure = { status: 'not-created', final: true, entries: [], note: 'Добыча относится к уже сгенерированной встрече; второй сбор не создаётся' };
-            return state.treasure;
-        }
         var known = state.knownTreasure;
         if (known) {
             if (known.entries) {
@@ -12129,33 +12127,68 @@ var PSIU316 = (function () {
         return lairFinish(state, (opts && opts.decisions) || {}, rng);
     }
 
+    function lairEncounterHasExplicitPopulation(generation) {
+        if (!generation) return false;
+        if (Array.isArray(generation) || lairHasLedger(generation) || Array.isArray(generation.roles)) return true;
+        var source = lairPopulationSource(generation);
+        return Boolean(source && source !== generation);
+    }
+
+    function lairEncounterNativePopulation(articleId, generation) {
+        if (!generation) return false;
+        var party = generation.party || generation;
+        if (!party) return false;
+        var base;
+        try { base = lairBaseId(articleId); } catch (error) { return false; }
+        if (party.people !== base) return false;
+        if (base === 'goblin' || base === 'dark-elf') return party.kind === 'lair';
+        if (base === 'dwarf') return party.kind === 'tribe';
+        if (base === 'troll') {
+            var source = String(party.source || generation.source || '');
+            return party.kind === 'lair' || /Логово/.test(source) || Boolean(party.options && party.options.location === 'lair');
+        }
+        return false;
+    }
+
+    function lairEncounterInLair(encounter, generation) {
+        if (encounter && encounter.input) {
+            if (encounter.input.location === 'lair' || encounter.input.inLair === true) return true;
+            if (encounter.input.context && encounter.input.context.lair === true) return true;
+        }
+        if (generation) {
+            if (generation.location === 'lair') return true;
+            if (generation.result && generation.result.location === 'lair') return true;
+        }
+        return false;
+    }
+
     function lairFromEncounter(encounter, opts) {
         opts = opts || {};
         if (!encounter) throw new Error('Нужна сгенерированная встреча');
         var generation = encounter.generation || encounter;
         var articleId = opts.articleId || encounter.articleId || generation.articleId || generation.people || generation.creatureId || generation.id;
         if (!articleId) throw new Error('Встреча не указывает статью');
-        var source = lairHasLedger(generation) ? { population: generation } : Object.assign({}, generation);
-        if (opts.population !== undefined) source.population = opts.population;
-        // Record facts once in the existing ledger; source party projections stay historical.
-        source.population = lairPopulation(source, { source: 'encounter', rng: false, generated: false });
-        source.articleId = articleId;
-        var treasure = opts.treasure !== undefined ? opts.treasure :
-            (encounter.generation ? encounter.treasure && encounter.treasure.treasure : generation.treasure);
-        // A fae party's treasure descriptor is metadata, not a second loot collection.
-        if (opts.treasure === undefined && !encounter.generation && generation.people && generation.kind &&
-            !generation.articleId && !generation.id && treasure && !treasure.entries && !treasure.type && !treasure.kind) treasure = null;
-        delete source.treasure;
-        var copy = Object.assign({}, opts, { encounter: source, mode: opts.mode || 'visit' });
-        if (treasure) copy.treasure = lairClone(treasure);
-        var rng = opts.rng || createRollSource([]);
+        var previous = encounter.lair && (encounter.lair.state || encounter.lair);
+        if (previous && previous.kind === 'lair' && previous.articleId === articleId && opts.population === undefined) {
+            return lairDeserialize(lairSerialize(previous));
+        }
+        var copy = Object.assign({}, opts, { mode: opts.mode || 'visit' });
         delete copy.rng;
+        delete copy.encounter;
+        if (opts.population === undefined &&
+            (lairEncounterHasExplicitPopulation(generation) || lairEncounterNativePopulation(articleId, generation))) {
+            copy.population = generation;
+        }
+        if (opts.population === undefined && copy.population === undefined && opts.populationNumber === undefined &&
+            lairEncounterInLair(encounter, generation) && Number.isSafeInteger(generation.total) && generation.total > 0) {
+            copy.populationNumber = generation.total;
+        }
+        var rng = opts.rng || createRollSource([]);
         var state = lairStart(articleId, copy, rng);
         if (state.status === 'not-applicable') return state;
         state.encounterLinked = true;
-        if (treasure) state.treasure = state.knownTreasure = copy.treasure;
-        state.generated.population = false;
-        state.note = 'Население и добыча взяты из встречи; второй сбор не создаётся';
+        if (opts.treasure !== undefined) state.treasure = state.knownTreasure = lairClone(opts.treasure);
+        if (copy.population !== undefined) state.generated.population = false;
         return state;
     }
 
@@ -19822,28 +19855,13 @@ function captureCampaign() {
             state.encounter.lair = state.lair;
         }
         if (state.lair.population) {
-            var g = bindRecord(
-                'group',
-                state.lair.population,
-                l.groupId || (state.lairOrigin === 'encounter' && e && e.groupId)
-            );
+            var g = bindRecord('group', state.lair.population, l.groupId);
             l.groupId = g.id;
             g.articleId = state.lair.articleId;
             state.lair.population = g.data;
-            if (state.lairOrigin === 'encounter' && e) e.groupId = g.id;
         }
-        if (
-            state.lairOrigin === 'encounter' &&
-            e &&
-            state.encounter.treasure &&
-            state.encounter.treasure.treasure &&
-            state.lair.treasure &&
-            ['not-created', 'none'].includes(state.lair.treasure.status)
-        )
-            state.lair.treasure = state.encounter.treasure.treasure;
         if (state.lair.treasure) {
-            var t = bindRecord('treasure', state.lair.treasure,
-                l.treasureId || (state.lairOrigin === 'encounter' && e && e.treasureId));
+            var t = bindRecord('treasure', state.lair.treasure, l.treasureId);
             l.treasureId = t.id;
             campaign.entities
                 .filter(function (r) {
@@ -19851,44 +19869,11 @@ function captureCampaign() {
                 })
                 .forEach(function (r) {
                     r.data.lair = l.data;
-                    r.groupId = l.groupId;
-                    r.treasureId = t.id;
-                    if (r.data.treasure) {
-                        r.data.treasure.treasure = t.data;
-                        if (r.data.treasure.lair) r.data.treasure.lair = l.data;
-                    }
+                    if (r.data.treasure && r.data.treasure.lair) r.data.treasure.lair = l.data;
                 });
-            if (state.lairOrigin === 'encounter' && e) {
-                e.treasureId = t.id;
-                if (state.encounter.treasure) state.encounter.treasure.treasure = t.data;
-            }
         }
     }
-    if (
-        e &&
-        state.encounter.generation &&
-        Number.isSafeInteger(state.encounter.generation.total) &&
-        !e.groupId
-    ) {
-        var gen = state.encounter.generation;
-        var parts = gen.parts || [
-            {
-                key: 'members',
-                label: 'Обитатели',
-                count: gen.total || 0,
-                creatureId: state.encounter.articleId
-            }
-        ];
-        var g2 = C.entity(campaign, 'group', P.lairs.population.known(Object.assign({}, gen, { parts: parts })));
-        e.groupId = g2.id;
-        g2.articleId = state.encounter.articleId;
-    }
-    if (
-        e &&
-        state.encounter.treasure &&
-        state.encounter.treasure.treasure &&
-        !(l && state.lairOrigin === 'encounter')
-    ) {
+    if (e && state.encounter.treasure && state.encounter.treasure.treasure) {
         var et = bindRecord('treasure', state.encounter.treasure.treasure, e.treasureId);
         e.treasureId = et.id;
     }
@@ -20040,7 +20025,7 @@ function title(e) {
             : e.kind === 'lair'
               ? e.data.name || 'Логово'
               : e.kind === 'group'
-                ? 'Известный отряд'
+                ? 'Население логова'
                 : 'Сокровища')
     );
 }
@@ -20061,6 +20046,8 @@ function saveSignificant(kind) {
     if (!e) throw new Error('Сначала получите результат.');
     if (kind === 'encounter' && (!e.data.generation || e.data.status === 'no-encounter'))
         throw new Error('Здесь нет встречи для сохранения.');
+    if (kind === 'encounter' && !e.lairId)
+        throw new Error('Обычная встреча без обнаруженного логова остаётся временной и не сохраняется как постоянная запись.');
     e.saved = true;
     if (e.kind === 'encounter' && !e.history) {
         e.history = C.clone(e.data);
@@ -20068,7 +20055,7 @@ function saveSignificant(kind) {
         delete e.history.treasure;
         e.recordedAt = new Date().toISOString();
     }
-    if (e.groupId) record(e.groupId).saved = true;
+    if (e.kind === 'lair' && e.groupId) record(e.groupId).saved = true;
     if (e.treasureId) record(e.treasureId).saved = true;
     return e;
 }
@@ -20100,8 +20087,11 @@ function openRecord(id) {
         renderTreasureTab();
         switchTab('treasure');
     } else {
-        active.groupId = e.id;
-        switchTab('encounter');
+        var owner = campaign.entities.find(function (r) {
+            return r.kind === 'lair' && r.groupId === e.id;
+        });
+        if (!owner) throw new Error('Население относится к логову.');
+        return openRecord(owner.id);
     }
     renderCampaign();
 }
@@ -20129,25 +20119,31 @@ function renderCampaign() {
         if (!target) return;
         var html = '';
         if (e && (kind !== 'encounter' || e.data.generation)) {
-            html +=
-                '<div class="psiu-actions">' +
-                (e.saved
-                    ? '<span class="hint">Сохранённая запись</span>'
-                    : campaignButton(
-                          'save-' + kind,
-                          kind === 'lair'
-                              ? 'Сохранить логово'
-                              : kind === 'encounter'
-                                ? 'Сохранить встречу'
-                                : 'Сохранить сокровища'
-                      )) +
-                campaignButton('link-' + kind, 'Отметить на карте') +
-                '</div>';
-            html +=
-                '<p class="hint">' +
-                esc(associationText(e)) +
-                (e.location ? ' ' + campaignButton('unlink', 'Отвязать', e.id) : '') +
-                '</p>';
+            var temporaryEncounter = kind === 'encounter' && !e.saved && !e.lairId;
+            if (temporaryEncounter) {
+                html +=
+                    '<p class="hint">Временная встреча. Она переживает перезагрузку, но постоянной записью становится только встреча с обнаруженным логовом.</p>';
+            } else {
+                html +=
+                    '<div class="psiu-actions">' +
+                    (e.saved
+                        ? '<span class="hint">Сохранённая запись</span>'
+                        : campaignButton(
+                              'save-' + kind,
+                              kind === 'lair'
+                                  ? 'Сохранить логово'
+                                  : kind === 'encounter'
+                                    ? 'Сохранить встречу'
+                                    : 'Сохранить сокровища'
+                          )) +
+                    campaignButton('link-' + kind, 'Отметить на карте') +
+                    '</div>';
+                html +=
+                    '<p class="hint">' +
+                    esc(associationText(e)) +
+                    (e.location ? ' ' + campaignButton('unlink', 'Отвязать', e.id) : '') +
+                    '</p>';
+            }
             if (e.saved) {
                 html +=
                     '<details class="details"><summary>Заметки и изменения</summary><label>Название <input data-campaign-field="name" data-record="' +
@@ -20184,37 +20180,8 @@ function renderCampaign() {
                         '" value="' +
                         esc(e.date || '') +
                         '"></label>';
-                    html +=
-                        '<label>Известный отряд <select data-campaign-group="' +
-                        e.id +
-                        '"><option value="">Выбрать…</option>' +
-                        campaign.entities
-                            .filter(function (g) {
-                                return g.kind === 'group' && g.saved;
-                            })
-                            .map(function (g) {
-                                return (
-                                    '<option value="' +
-                                    g.id +
-                                    '"' +
-                                    (e.groupId === g.id ? ' selected' : '') +
-                                    '>' +
-                                    esc(title(g)) +
-                                    ' · ' +
-                                    fmt(g.data.total) +
-                                    '</option>'
-                                );
-                            })
-                            .join('') +
-                        '</select></label>';
                     if (e.history && e.history.generation)
-                        html +=
-                            '<p class="hint">При первой встрече: ' +
-                            fmt(e.history.generation.total) +
-                            '. Текущее население: ' +
-                            (e.groupId ? fmt(record(e.groupId).data.total) : 'не отслеживается') +
-                            '.</p>';
-                    if (e.groupId) html += campaignButton('open', 'Открыть отряд', e.groupId);
+                        html += '<p class="hint">При первой встрече: ' + fmt(e.history.generation.total) + '.</p>';
                 }
                 if (e.kind === 'lair' && e.data.population) {
                     html +=
@@ -20271,44 +20238,6 @@ function renderCampaign() {
                 '</details>';
         target.innerHTML = html;
     });
-    var group = record(active.groupId);
-    $('campaignGroup').innerHTML = group
-        ? '<details class="details" open><summary>Известный отряд</summary>' +
-          renderLairPopulation(group.data) +
-          '<label>Название <input data-campaign-field="name" data-record="' +
-          group.id +
-          '" value="' +
-          esc(group.name || '') +
-          '"></label><label>Заметки <textarea data-campaign-field="notes" data-record="' +
-          group.id +
-          '">' +
-          esc(group.notes) +
-          '</textarea></label><p class="hint">' +
-          esc(associationText(group)) +
-          '</p>' +
-          campaignButton('known-encounter', 'Новая встреча с отрядом', group.id) +
-          campaignButton('link-group', 'Переместить отряд') +
-          '<label>Известное место <select data-group-location="' +
-          group.id +
-          '"><option value="">Не указано</option>' +
-          campaign.entities
-              .filter(function (l) {
-                  return l.kind === 'lair' && l.saved;
-              })
-              .map(function (l) {
-                  return (
-                      '<option value="' +
-                      l.id +
-                      '"' +
-                      (group.atLairId === l.id ? ' selected' : '') +
-                      '>' +
-                      esc(title(l)) +
-                      '</option>'
-                  );
-              })
-              .join('') +
-          '</select></label></details>'
-        : '';
     renderMapLinks();
     renderArtifactInventory();
     if (campaignMessage) storageWarning(campaignMessage);
@@ -20324,6 +20253,7 @@ function renderMapLinks() {
         var l = e.location;
         return (
             e.saved &&
+            e.kind !== 'group' &&
             l &&
             l.mapId === campaign.map.id &&
             l.col === selectedHex.col &&
@@ -20358,8 +20288,9 @@ function renderMapLinks() {
         .join('');
 }
 function showAssociation(kind) {
-    var e = kind === 'group' ? record(active.groupId) : saveSignificant(kind);
-    if (!e) throw new Error('Отряд не выбран.');
+    var e = currentRecord(kind);
+    if (!e) throw new Error('Сначала получите результат.');
+    if (!e.saved) e = saveSignificant(kind);
     var panel = $('campaignAssociation');
     panel.hidden = false;
     panel.innerHTML =
@@ -20371,6 +20302,8 @@ function showAssociation(kind) {
     switchTab('map');
 }
 function associate(e, mode, kind) {
+    if (e && e.kind === 'encounter' && !e.lairId && !e.saved)
+        throw new Error('Обычная встреча без обнаруженного логова остаётся временной и не привязывается как постоянная запись.');
     if (!selectedHex) throw new Error('Сначала выберите гекс на карте.');
     var h = selectedHex,
         fine = selectedFine,
@@ -20533,7 +20466,7 @@ function validateCampaignCoordinates(incoming) {
             );
     }
 }
-function knownEncounter(group, lair) {
+function lairVisitEncounter(group, lair) {
     if (!group || !group.data) throw new Error('Неизвестный отряд.');
     var article = (lair && lair.data.articleId) || group.articleId;
     if (!article) throw new Error('Не указана статья отряда.');
@@ -20589,13 +20522,6 @@ function campaignClick(event) {
     if (act.indexOf('save-') === 0) saveSignificant(act.slice(5));
     else if (act.indexOf('link-') === 0) showAssociation(act.slice(5));
     else if (act === 'open') openRecord(e.id);
-    else if (act === 'known-encounter')
-        knownEncounter(
-            e,
-            campaign.entities.find(function (l) {
-                return l.kind === 'lair' && l.groupId === e.id;
-            })
-        );
     else if (act === 'unlink') {
         e.location = null;
     } else if (act === 'associate')
@@ -20643,7 +20569,7 @@ function campaignClick(event) {
         state.lairView = e.data;
         renderLair();
     } else if (act === 'visit') {
-        var visitEvent = knownEncounter(record(e.groupId), e);
+        var visitEvent = lairVisitEncounter(record(e.groupId), e);
         e.visits = (e.visits || []).concat([
             { id: C.id(), encounterId: visitEvent.id, date: new Date().toISOString() }
         ]);
@@ -20689,28 +20615,6 @@ function campaignChange(event) {
         var e = record(t.dataset.record);
         if (!e) return;
         e[t.dataset.campaignField] = t.value;
-    } else if (t.dataset.campaignGroup) {
-        var encounter = record(t.dataset.campaignGroup),
-            group = record(t.value);
-        if (!group || group.kind !== 'group') return;
-        encounter.groupId = group.id;
-        var l = campaign.entities.find(function (r) {
-            return r.kind === 'lair' && r.groupId === group.id;
-        });
-        if (l) {
-            encounter.lairId = l.id;
-            encounter.treasureId = l.treasureId;
-            state.lair = l.data;
-            state.lairView = l.view || l.data;
-            active.lairId = l.id;
-            state.lairOrigin = 'encounter';
-            encounter.data.lair = l.data;
-        }
-    } else if (t.dataset.groupLocation) {
-        var g = record(t.dataset.groupLocation),
-            l = record(t.value);
-        g.atLairId = l ? l.id : null;
-        g.location = l ? C.clone(l.location) : null;
     } else if (t.id === 'campaignName') campaign.name = t.value;
     else if (t.id === 'campaignNotes') campaign.notes = t.value;
     renderCampaign();
@@ -20751,9 +20655,6 @@ function initCampaign() {
         el.id = 'campaign-' + kind;
         $(kind === 'encounter' ? 'encOutput' : kind + 'Output').after(el);
     });
-    var group = document.createElement('div');
-    group.id = 'campaignGroup';
-    $('campaign-encounter').after(group);
     var assoc = document.createElement('div');
     assoc.id = 'campaignAssociation';
     assoc.className = 'psiu-decision';
@@ -20768,7 +20669,7 @@ function initCampaign() {
     document.addEventListener('change', function (event) {
         if (
             event.target.matches(
-                '[data-campaign-field],[data-campaign-group],[data-group-location],#campaignName,#campaignNotes'
+                '[data-campaign-field],#campaignName,#campaignNotes'
             )
         )
             campaignAction(campaignChange)(event);

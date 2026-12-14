@@ -28,9 +28,9 @@ const transfers = {
   'fromParty': (s, r) => L.population.fromParty(s.generation.party),
   'populationFor.encounter': (s, r) => L.populationFor('troll', { encounter: s.generation }, r).population,
   'populationFor.party': (s, r) => L.populationFor('troll', { party: s.generation.party }, r).population,
-  'fromEncounter generation': (s, r) => L.fromEncounter(s.generation, { ...lairOptions(), rng: r }).population,
-  'fromEncounter workflow': (s, r) => L.fromEncounter(s, { ...lairOptions(), rng: r }).population,
-  'encounters.prepareLair': (s, r) => P.encounters.prepareLair(s, { ...lairOptions(), decisions: { mainTrolls: 21 } }, r).population
+  'fromEncounter generation': (s, r) => L.fromEncounter(s.generation, { ...lairOptions(), population: L.population.known(s.generation), rng: r }).population,
+  'fromEncounter workflow': (s, r) => L.fromEncounter(s, { ...lairOptions(), population: L.population.known(s.generation), rng: r }).population,
+  'encounters.prepareLair': (s, r) => P.encounters.prepareLair(s, { ...lairOptions(), population: L.population.known(s.generation), decisions: { mainTrolls: 21 } }, r).population
 };
 test('fixture: actual troll generation gives the existing default ally and completed presence roll', () => {
   const { state, rng } = F.encounter(P), ally = state.generation.parts.find(p => p.key === 'allied-spellcaster');
@@ -89,9 +89,10 @@ test('014: actual ogre special result and completed treasure-presence rolls surv
   const r = P.createRollSource([6, 5]);
   const state = P.encounters.run({ mode: 'manual', articleId: 'ogre', total: 4, skipActivity: true }, r);
   assert.strictEqual(state.generation.result.treasureRoll, 11);
+  const known = L.population.known(state.generation);
   for (const transfer of [
-    (s, rng) => L.fromEncounter(s, { articleId: 'ogre', rng }),
-    (s, rng) => P.encounters.prepareLair(s, {}, rng)
+    (s, rng) => L.fromEncounter(s, { articleId: 'ogre', population: known, rng }),
+    (s, rng) => P.encounters.prepareLair(s, { population: known }, rng)
   ]) {
     const rng = P.createRollSource([]), before = JSON.stringify(state), out = transfer(state, rng);
     assert.deepStrictEqual(plain(out.population.meta.encounter.result), plain(state.generation.result));
@@ -124,9 +125,10 @@ test('014: generated facts, owners, item/artifact IDs persist through actual ada
   const c = C.create(map), { state } = F.encounter(P, true), t = F.treasure(P, C, c, state);
   const e = C.entity(c, 'encounter', state, { treasureId: t.id });
   const source = JSON.stringify(state), sourceLoot = JSON.stringify(t.data);
-  const lair = P.encounters.prepareLair(state, { ...lairOptions(), decisions: { mainTrolls: 21 } }, P.createRollSource(Array(1000).fill(1)));
+  const lair = P.encounters.prepareLair(state, { ...lairOptions(), population: L.population.known(state.generation), treasure: t.data, decisions: { mainTrolls: 21 } }, P.createRollSource(Array(1000).fill(1)));
   assert.strictEqual(lair.status, 'ready');
   assert.deepStrictEqual(plain(lair.treasure), plain(t.data));
+  assert.notStrictEqual(lair.treasure, t.data);
   assert.strictEqual(JSON.stringify(state), source); assert.strictEqual(JSON.stringify(t.data), sourceLoot);
   lair.treasure.entries[0].hoard.coins.gold++;
   assert.strictEqual(JSON.stringify(state), source); assert.strictEqual(JSON.stringify(t.data), sourceLoot);

@@ -2,10 +2,12 @@
 
 // The party and its default ally come from faeTrollBuild via the actual encounter API.
 // Later additions represent facts already recorded by the Referee, not new generation.
-function encounter(P, custom = false) {
-  const rng = P.createRollSource([1]);
-  const state = P.encounters.run({ mode: 'manual', articleId: 'troll', kind: 'small-raid', skipActivity: true,
-    fae: { lords: 2, rankPerLord: 10, lordMagic: [true, false] } }, rng);
+function encounter(P, custom = false, lair = false) {
+  const rng = P.createRollSource(lair ? [1, 1] : [1]);
+  const options = { mode: 'manual', articleId: 'troll', kind: 'small-raid', skipActivity: true,
+    fae: { lords: 2, rankPerLord: 10, lordMagic: [true, false] } };
+  if (lair) options.location = 'lair';
+  const state = P.encounters.run(options, rng);
   const gen = state.generation;
   const ally = gen.parts.find(p => p.key === 'allied-spellcaster');
   ally.equipment = { worn: 'Дорожная одежда', pack: ['Книга', 'Плащ'], itemIds: ['known-cup'] };

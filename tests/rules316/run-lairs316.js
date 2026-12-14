@@ -809,7 +809,7 @@ test('состояние: встреча и логово ссылаются на
   assert.strictEqual(st.population.total, party.total);
   assert.strictEqual(st.generated.population, false);
   const lair = L.finish(st, {}, rng([]));
-  assert.strictEqual(lair.treasure.status, 'not-created');
+  assert.strictEqual(lair.treasure.status, 'aggregate');
   assert.strictEqual(lair.population.roles.filter((x) => x.key === 'king').length, 1);
 });
 

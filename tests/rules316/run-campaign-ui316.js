@@ -135,11 +135,12 @@ async function flush(p) {
 (async () => {
   if (!singleProcess) browser = await pw.chromium.launch(launchOptions);
   try {
-    await test('save encounter reload and reopen without RNG', async (p) => {
+    await test('temporary ordinary encounter reload and reopen without RNG', async (p) => {
       await manual(p, 'Волк', 4);
-      await p.click('[data-campaign="save-encounter"]');
+      assert.strictEqual(await p.locator('[data-campaign="save-encounter"]').count(), 0);
       let a = await restored(p),
         e = a.entities.find((e) => e.kind === 'encounter');
+      assert.strictEqual(e.saved, false);
       await flush(p);
       await p.reload();
       await p.waitForFunction(() => !!window.PSIUCampaignUI);
@@ -765,7 +766,7 @@ async function flush(p) {
       }}
     });
     await test('tengu reinforcement sizes resume through public controls without new rolls',async(p)=>{
-      await manual(p,'Тэнгу',15);await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();
+      await manual(p,'Тэнгу',5);await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();
       await p.fill('#encTenguPopulation','5');await p.evaluate(()=>Math.random=()=>0);await p.locator('[data-act="reinf-tengu"]').click();
       let c=await snap(p),e=c.entities.find(e=>e.kind==='encounter');assert.strictEqual(e.data.reinforcements.totalGroups,1);
       await noRandom(p);await p.locator('[data-reinf-tengu="0"]').fill('11');await p.locator('[data-act="reinf-complete"]').click();

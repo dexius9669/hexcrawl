@@ -52,12 +52,17 @@ async function bounds(input, min, max) {
   assert.strictEqual(await input.getAttribute('max'), max === null ? null : String(max));
 }
 async function saveAndReload(p, kind) {
-  await p.locator('[data-campaign="save-' + kind + '"]').first().click();
   const id = current(await snapshot(p), kind).id;
-  await p.waitForFunction(id => {
-    const raw = localStorage.getItem('psiu316CampaignV1');
-    return raw && JSON.parse(raw).entities.some(e => e.id === id && e.saved);
-  }, id);
+  if (kind === 'encounter') {
+    assert.strictEqual(await p.locator('[data-campaign="save-encounter"]').count(), 0);
+    assert.ok(await p.evaluate(() => PSIUCampaignUI.flush()));
+  } else {
+    await p.locator('[data-campaign="save-' + kind + '"]').first().click();
+    await p.waitForFunction(id => {
+      const raw = localStorage.getItem('psiu316CampaignV1');
+      return raw && JSON.parse(raw).entities.some(e => e.id === id && e.saved);
+    }, id);
+  }
   await p.reload();
   await p.waitForFunction(() => !!window.PSIUCampaignUI);
   await random(p);
@@ -111,7 +116,7 @@ async function saveAndReload(p, kind) {
     assert.deepStrictEqual(done.data.rolls.slice(0, pending.data.rolls.length), pending.data.rolls);
   });
 
-  await test('067 UI: save/reload pending ogre with successful treasure check, then continue', async p => {
+  await test('067 UI: temporary pending ogre survives reload with successful treasure check, then continues', async p => {
     await random(p, [0.99, 0.75]); // 6+5=11, проверка наличия монет
     await manual(p, 'Огр'); await p.click('#encGenerate');
     const before = current(await snapshot(p), 'encounter');
@@ -199,7 +204,7 @@ async function saveAndReload(p, kind) {
     assert.strictEqual(current(await snapshot(p), 'encounter').data.generation.total, 2);
   });
 
-  await test('068 UI: explicit Referee correction to one wolf survives save/reopen', async p => {
+  await test('068 UI: explicit Referee correction to one wolf survives reload as temporary encounter', async p => {
     await manual(p, 'Волк'); await p.fill('#encTotal', '4'); await p.click('#encGenerate');
     await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();
     await p.fill('#encCorrectTotal', '1');
@@ -212,28 +217,35 @@ async function saveAndReload(p, kind) {
     assert.strictEqual(await p.evaluate(() => __calls), 0);
   });
 
-  await test('068 UI: an imported known post-loss group stays at one wolf when encountered again', async p => {
-    await manual(p, 'Волк'); await p.fill('#encTotal', '4'); await p.click('#encGenerate');
-    await p.locator('[data-campaign="save-encounter"]').first().click();
-    const before = current(await snapshot(p), 'encounter');
-    const raw = await p.evaluate(() => {
+  await test('068 UI: saved lair revisit uses recorded post-loss population without RNG', async p => {
+    await tab(p, 'lair');
+    await p.selectOption('#lairPeople', 'goblin');
+    await p.selectOption('#lairType', 'cave');
+    await p.fill('#lairPopulation', '90');
+    await p.click('#lairGenerate');
+    if (await p.locator('#lairPending').count()) {
+      for (const input of await p.locator('#lairPending input[data-decision-id]').all())
+        await input.fill((await input.getAttribute('min')) || '1');
+      await p.locator('#lairPending [data-act="lair-apply"]').last().click();
+    }
+    await p.click('[data-campaign="save-lair"]');
+    const before = current(await snapshot(p), 'lair');
+    await p.locator('#campaign-lair summary:has-text("Заметки и изменения")').click();
+    await p.selectOption('#campaignRole', 'unarmored');
+    await p.selectOption('#campaignChange', 'loss');
+    await p.fill('#campaignCount', '30');
+    await p.click('[data-campaign="population"]');
+    const changed = await p.evaluate(() => {
       const c = PSIUCampaign.decode(PSIUCampaignUI.snapshot());
-      const e = c.entities.find(e => e.id === c.current.encounterId);
-      const group = c.entities.find(g => g.id === e.groupId);
-      // Compatibility fixture: existing Campaign V1 losses, not a population
-      // generation call. The actual workflow under test starts at JSON import.
-      group.data = PSIUCampaign.changePopulation({ population: group.data }, 'wolf', 'loss', 3).population;
-      return PSIUCampaign.encode(c);
+      return PSIUCampaign.find(c, c.current.lairId).data.population.total;
     });
-    await p.setInputFiles('#campaignImportFile', { name: 'known-losses.json', mimeType: 'application/json', buffer: Buffer.from(raw) });
-    await tab(p, 'encounter');
-    await p.locator('#campaign-encounter summary:has-text("Заметки и изменения")').click();
-    await p.locator('#campaign-encounter button[data-record="' + before.groupId + '"]').click();
+    assert.strictEqual(changed, 75);
+    await p.locator('#campaign-lair summary:has-text("Заметки и изменения")').click();
     await random(p);
-    await p.locator('#campaignGroup [data-campaign="known-encounter"]').click();
+    await p.click('[data-campaign="visit"]');
     const known = current(await snapshot(p), 'encounter');
     assert.strictEqual(known.data.generation.kind, 'known');
-    assert.strictEqual(known.data.generation.total, 1);
+    assert.strictEqual(known.data.generation.total, 75);
     assert.strictEqual(known.groupId, before.groupId);
     assert.strictEqual(await p.evaluate(() => __calls), 0);
   });

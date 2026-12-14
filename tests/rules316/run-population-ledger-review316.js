@@ -233,11 +233,12 @@ for (const [name, transfer] of Object.entries(transfers)) {
     }
   });
 }
-test('R02: fromEncounter accepts an actual ordinary summary without substituting a tribe', () => {
+test('R02: fromEncounter uses an explicit known ledger instead of an ordinary party summary', () => {
   const g = P.encounters.generate('lion', {}, P.createRollSource([2, 2]));
   const r = P.createRollSource([]);
-  // Explicit article override exercises the existing transfer API, not a normative tribe correction (II7-013).
-  const st = L.fromEncounter(g, { articleId: 'goblin', lairType: 'cave', rng: r });
-  assert.strictEqual(L.finish(st, {}, r).population.total, 4); assert.strictEqual(r.used(), 0);
+  const known = L.population.known([{ key: 'goblins', label: 'Гоблины', count: 4, creatureId: 'goblin', category: 'rankAndFile' }]);
+  const st = L.fromEncounter(g, { articleId: 'goblin', lairType: 'cave', population: known, rng: r });
+  const out = L.finish(st, {}, r);
+  assert.strictEqual(out.status, 'ready'); assert.strictEqual(out.population.total, 4); assert.strictEqual(r.used(), 0);
 });
 console.log(`\n${passed} passed, ${failed} failed`); process.exitCode = failed ? 1 : 0;
