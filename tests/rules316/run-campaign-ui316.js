@@ -22,8 +22,13 @@ const url = 'file://' + path.resolve(__dirname, '../../DaD_Hexcrawl.html');
 let browser,
   passed = 0,
   failed = 0;
+const singleProcess = process.env.CHROMIUM_SINGLE_PROCESS === '1';
+const launchOptions = { headless: true, executablePath: process.env.CHROMIUM_PATH,
+  args: singleProcess ? ['--no-sandbox', '--no-zygote', '--single-process', '--disable-gpu'] : [] };
 async function test(name, fn, init) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  if (process.env.TEST_FILTER && !new RegExp(process.env.TEST_FILTER, 'i').test(name)) return;
+  const testBrowser = singleProcess ? await pw.chromium.launch(launchOptions) : browser;
+  const context = await testBrowser.newContext({ viewport: { width: 1440, height: 1000 } });
   const p = await context.newPage();
   p.setDefaultTimeout(5000);
   const errors = [];
@@ -47,7 +52,8 @@ async function test(name, fn, init) {
       console.error('UI: ' + (await p.locator('#campaignStatus').innerText()));
     } catch {}
   } finally {
-    await context.close();
+    if (singleProcess) await testBrowser.close();
+    else await context.close();
   }
 }
 async function tab(p, t) {
@@ -127,7 +133,7 @@ async function flush(p) {
   assert.ok(await p.evaluate(() => PSIUCampaignUI.flush()));
 }
 (async () => {
-  browser = await pw.chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
+  if (!singleProcess) browser = await pw.chromium.launch(launchOptions);
   try {
     await test('save encounter reload and reopen without RNG', async (p) => {
       await manual(p, 'Волк', 4);
@@ -563,11 +569,11 @@ async function flush(p) {
     await test('initial population correction retains a serializable lair', async (p) => {
       await goblin(p);
       await p.locator('#lairOutput summary:has-text("Исправить первоначальное население")').click();
-      await p.locator('#lairOutput input[data-lair-role="unarmored"]').fill('60');
+      await p.locator('#lairOutput input[data-lair-role="unarmored"]').fill('75');
       await p.locator('#lairOutput [data-act="lair-correct-population"]').click();
       await flush(p);
       let c = await snap(p);
-      assert.strictEqual(c.entities.find((e) => e.kind === 'group').data.byRole.unarmored, 60);
+      assert.strictEqual(c.entities.find((e) => e.kind === 'group').data.byRole.unarmored, 75);
       assert.ok(!(await p.locator('#campaignStatus').innerText()).includes('Не удалось'));
     });
     await test('invalid quantity preserves partial treasure state', async (p) => {
@@ -774,7 +780,7 @@ async function flush(p) {
       assert.strictEqual(after.army.total,500);assert.strictEqual(after.shadowRoll,before.shadowRoll);assert.strictEqual(after.gatheringDays,before.gatheringDays);assert.strictEqual(await p.evaluate(()=>__calls),0);
     });
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
   }
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exit(1);

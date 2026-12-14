@@ -813,18 +813,24 @@ test('состояние: встреча и логово ссылаются на
   assert.strictEqual(lair.population.roles.filter((x) => x.key === 'king').length, 1);
 });
 
-test('состояние: исправление численности пересчитывает структуру и помечает зависимые данные', () => {
+test('состояние: исправление численности сохраняет факты; удаление помещений требует согласования', () => {
   const { lair } = finishWith('goblin', {
     populationNumber: 90, sideEntrances: [], mainGuard: 10
   }, repeat(20));
+  const before = JSON.stringify(lair);
   const corrected = L.correctPopulation(lair, { unarmored: 42, armored: 10 });
-  assert.strictEqual(corrected.status, 'updated');
-  assert.strictEqual(corrected.lair.structure.tunnelLengthM, 31.2);
-  assert.strictEqual(corrected.lair.structure.chambers, 1);
-  assert.strictEqual(corrected.lair.structure.elements.length, 2);
-  assert.strictEqual(corrected.lair.population.conservation.ok, true);
-  assert.ok(corrected.invalidated.indexOf('guards') >= 0);
-  assert.strictEqual(corrected.lair.magic.status, 'invalidated');
+  assert.strictEqual(corrected.status, 'conflict');
+  assert.ok(corrected.conflicts.some(c => c.field === 'structure.chambers'));
+  assert.strictEqual(JSON.stringify(lair), before);
+  assert.strictEqual(JSON.stringify(corrected.lair), before);
+  const safe = L.correctPopulation(lair, { unarmored: 75 });
+  assert.strictEqual(safe.status, 'updated');
+  assert.strictEqual(safe.lair.structure.tunnelLengthM, 55.8);
+  assert.strictEqual(safe.lair.structure.chambers, 3);
+  assert.deepStrictEqual(safe.lair.structure.elements, lair.structure.elements);
+  assert.deepStrictEqual(safe.lair.population.assigned, lair.population.assigned);
+  assert.deepStrictEqual(safe.lair.magic, lair.magic);
+  assert.deepStrictEqual(safe.lair.treasure, lair.treasure);
 });
 
 test('состояние: JSON сохраняет решения и структуру', () => {

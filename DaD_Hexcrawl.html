@@ -9654,26 +9654,44 @@ var PSIU316 = (function () {
         };
     }
 
+    function lairHasLedger(source) {
+        return source && typeof source === 'object' && !Array.isArray(source) && ['assigned', 'absent', 'casualties', 'conservation', 'unassigned'].some(function (key) { return key in source; });
+    }
+
+    function lairPopulationSource(source) {
+        if (!source || typeof source !== 'object' || lairHasLedger(source)) return source;
+        var nested = source.population;
+        // Numerical/roll summaries cannot supersede parts. A purported ledger is
+        // selected even when malformed, so canonical validation must reject it.
+        if (Array.isArray(nested) || (nested && typeof nested === 'object' && (lairHasLedger(nested) || 'roles' in nested || 'parts' in nested))) return nested;
+        return source;
+    }
+
     function lairPopulation(source, meta) {
-        var parts = source && (source.parts || source.roles) ? (source.parts || source.roles) : source;
+        source = lairPopulationSource(source);
+        var defaults = { source: 'known', rng: false, note: 'Известное население имеет преимущество перед случайной генерацией' };
+        // A recorded ledger is canonical data, not a request to create new roles.
+        if (lairHasLedger(source)) {
+            var restored = lairClone(source);
+            restored.roles = restored.roles || restored.parts;
+            if (restored.meta === undefined) restored.meta = Object.assign(defaults, lairClone(meta || {}));
+            return lairRefreshPopulation(restored);
+        }
+        var parts = source && (source.roles || source.parts) ? (source.roles || source.parts) : source;
         if (!Array.isArray(parts)) throw new Error('Население логова должно быть списком ролей или отрядом с parts');
-        var roles = parts.map(lairRole);
+        var roles = lairClone(parts).map(lairRole);
         var pop = {
             roles: roles,
             total: roles.reduce(function (s, r) { return s + r.count; }, 0),
             assigned: [],
             absent: [],
-            meta: Object.assign({
-                source: 'known',
-                rng: false,
-                note: 'Известное население имеет преимущество перед случайной генерацией'
-            }, meta || {})
+            meta: Object.assign(defaults, lairClone(meta || {}))
         };
         return lairRefreshPopulation(pop);
     }
 
     function lairRoleMap(pop) {
-        var map = {};
+        var map = Object.create(null);
         pop.roles.forEach(function (r) { map[r.key] = r; });
         return map;
     }
@@ -9693,6 +9711,26 @@ var PSIU316 = (function () {
     }
 
     function lairRefreshPopulation(pop) {
+        // Validate canonical facts completely before changing any derived cache.
+        if (!pop || !Array.isArray(pop.roles) || !Array.isArray(pop.assigned) || !Array.isArray(pop.absent)) throw new Error('Повреждён журнал населения');
+        var keys = Object.create(null);
+        pop.roles.forEach(function (role) {
+            if (!role || typeof role.key !== 'string' || !role.key.length || keys[role.key]) throw new Error('Неверная или повторная роль населения');
+            if (!Number.isSafeInteger(role.count) || role.count < 0) throw new Error('Неверная численность роли ' + role.key);
+            keys[role.key] = role;
+        });
+        function validateEntries(entries) {
+            if (!Array.isArray(entries)) throw new Error('Повреждены записи журнала населения');
+            entries.forEach(function (entry) {
+                if (!entry || !Object.prototype.hasOwnProperty.call(keys, entry.roleKey) || !Number.isSafeInteger(entry.count) || entry.count < 0) throw new Error('Неверное распределение населения или ссылка на роль');
+            });
+        }
+        validateEntries(pop.assigned);
+        validateEntries(pop.absent);
+        if (pop.casualties !== undefined) validateEntries(pop.casualties);
+        pop.roles.forEach(function (role) {
+            if (lairRemaining(pop, role.key) < 0) throw new Error('Распределение превышает население роли ' + role.key);
+        });
         var allTotal = pop.roles.reduce(function (s, r) { return s + r.count; }, 0);
         var total = pop.roles.filter(function (r) { return r.includedInTotal !== false; }).reduce(function (s, r) { return s + r.count; }, 0);
         pop.allTotal = allTotal;
@@ -9754,26 +9792,46 @@ var PSIU316 = (function () {
 
     function lairAllocate(pop, posts) {
         var out = lairClone(pop);
+        lairRefreshPopulation(out);
         var allocations = [];
         var shortages = [];
+        var requests = Object.create(null);
         (posts || []).forEach(function (post, index) {
             if (!post || !post.roleKey) throw new Error('Пост охраны должен указывать roleKey');
             var requested = lairWhole(post.count, post.label || post.id || 'Пост');
-            if (requested === 0) return;
-            var free = lairRemaining(out, post.roleKey);
-            var used = Math.min(requested, free);
             var id = post.id || ('post-' + (index + 1));
-            if (used > 0) {
-                out.assigned.push({
-                    id: id,
+            var previous = requests[id];
+            var recorded = out.assigned.filter(function (a) { return (a.postId || a.id) === id; });
+            var existing = recorded[0];
+            var conflictingRequest = previous && (previous.roleKey !== post.roleKey || previous.count !== requested);
+            var matchesExisting = !existing || (existing.roleKey === post.roleKey &&
+                (existing.count === requested || (existing.count < requested && existing.requested === requested)));
+            if (conflictingRequest || recorded.length > 1 || !matchesExisting) {
+                var message = 'Пост ' + id + ': несовместимые назначения или решения об охране';
+                var error = new Error('Конфликт охраны: требуется согласование Рефери. ' + message);
+                error.code = 'guard-allocation-conflict';
+                error.conflicts = [{ code: error.code, postId: id, roleKey: post.roleKey, requested: requested, existing: lairClone(recorded), message: message }];
+                throw error;
+            }
+            if (previous) return;
+            requests[id] = { roleKey: post.roleKey, count: requested };
+            if (requested === 0 && !existing) return;
+            var used = existing ? existing.count : Math.min(requested, lairRemaining(out, post.roleKey));
+            if (!existing && used > 0) {
+                var assignmentId = id;
+                var suffix = 2;
+                while (out.assigned.some(function (a) { return a.id === assignmentId; })) assignmentId = id + '-assignment-' + suffix++;
+                existing = {
+                    id: assignmentId,
                     postId: id,
                     postLabel: post.label || id,
                     roleKey: post.roleKey,
                     count: used,
                     requested: requested
-                });
-                allocations.push({ id: id, postId: id, label: post.label || id, roleKey: post.roleKey, count: used, requested: requested });
+                };
+                out.assigned.push(existing);
             }
+            if (existing) allocations.push(Object.assign({}, existing, { postId: existing.postId || id, label: existing.postLabel || post.label || id }));
             if (used < requested) {
                 shortages.push({
                     id: id,
@@ -9788,6 +9846,10 @@ var PSIU316 = (function () {
         });
         lairRefreshPopulation(out);
         return { population: out, allocations: allocations, shortages: shortages };
+    }
+
+    function lairGuardAssignments(pop) {
+        return pop.assigned.map(function (a) { return Object.assign({}, a, { postId: a.postId || a.id, label: a.postLabel || a.postId || a.id }); });
     }
 
     function lairConservation(pop) {
@@ -10107,7 +10169,10 @@ var PSIU316 = (function () {
 
     function lairPartyPopulation(party, meta) {
         if (!party) throw new Error('Нужен отряд');
-        if (!party.parts) {
+        var source = lairPopulationSource(party);
+        var metaInfo = Object.assign({ source: 'fae-party', rng: false, partyKind: party.kind, partyPeople: party.people }, meta || {});
+        var population = source !== party || lairHasLedger(source) ? lairPopulation(source, metaInfo) : null;
+        if (!population && !Array.isArray(source) && !source.parts && !source.roles) {
             return {
                 status: party.status || 'needs-decision',
                 party: party,
@@ -10117,16 +10182,16 @@ var PSIU316 = (function () {
                 source: party.source || null
             };
         }
-        if (party.status && party.status !== 'ready') {
+        if (party.status && party.status !== 'ready' && party.status !== 'resolved' && !lairHasLedger(source)) {
             return { status: party.status, party: party, decisions: party.decisions || [], issues: party.issues || [], source: party.source || null };
         }
         return {
             status: 'ready',
-            population: lairPopulation(party.parts, Object.assign({ source: 'fae-party', rng: false, partyKind: party.kind, partyPeople: party.people }, meta || {})),
-            party: party,
-            generated: true,
+            population: population || lairPopulation(source, metaInfo),
+            party: lairClone(party),
+            generated: !lairHasLedger(source),
             decisions: [],
-            issues: party.issues || []
+            issues: lairClone(party.issues || [])
         };
     }
 
@@ -10476,19 +10541,19 @@ var PSIU316 = (function () {
 
     function lairPopulationFor(articleId, opts, rng) {
         opts = opts || {};
-        if (opts.encounter && (opts.encounter.parts || opts.encounter.roles)) {
+        if (opts.encounter && (opts.encounter.parts || opts.encounter.roles || opts.encounter.population || lairHasLedger(opts.encounter))) {
             return {
                 status: 'ready',
                 population: lairPopulation(opts.encounter, { source: 'encounter', rng: false, generated: false }),
                 generated: false,
                 decisions: [],
                 issues: [],
-                encounter: opts.encounter,
+                encounter: lairClone(opts.encounter),
                 note: 'Население взято из уже сгенерированной встречи; повторно не бросается'
             };
         }
         if (opts.party) return lairPartyPopulation(opts.party, { source: 'known-party' });
-        if (opts.population && (Array.isArray(opts.population) || opts.population.parts || opts.population.roles)) {
+        if (opts.population !== undefined && opts.population !== null) {
             return {
                 status: 'ready',
                 population: lairPopulation(opts.population, { source: 'known-population', rng: false }),
@@ -10667,14 +10732,12 @@ var PSIU316 = (function () {
             posts.push({ id: 'goblin-main-armored', label: 'Стража главного входа в доспехах', roleKey: 'armored', count: Math.min(Math.floor(mainGuard / 10), pop.byRole['armored'] || 0) });
         }
         var alloc = lairAllocate(pop, posts);
-        var guards = alloc.allocations;
         (state.entrances.sides || []).forEach(function (side) {
             if (side.type !== 'constructed') return;
             var value = decisions && decisions['sideGuard:' + side.id] !== undefined ? lairWhole(decisions['sideGuard:' + side.id], 'Стража бокового входа') : null;
             if (value === null) return;
             var one = lairAllocate(alloc.population, [{ id: side.id + '-guard', label: 'Стража ' + side.label, roleKey: 'unarmored', count: value }]);
             alloc.population = one.population;
-            guards = guards.concat(one.allocations);
         });
         state.population = alloc.population;
         var elements = [];
@@ -10696,7 +10759,7 @@ var PSIU316 = (function () {
             levels: null,
             levelNote: 'Число уровней гоблинского комплекса книгой не задано',
             entrances: state.entrances,
-            guards: guards,
+            guards: lairGuardAssignments(alloc.population),
             guardShortages: alloc.shortages,
             source: 'Пещерные комплексы фэйри. Комплекс гоблинов'
         };
@@ -10756,11 +10819,11 @@ var PSIU316 = (function () {
             throneRoom: {
                 level: 1,
                 dimensions: { minWidthM: 30, minLengthM: 60, status: 'referee', note: 'Не менее 30 × 60 м' },
-                guards: alloc.allocations.filter(function (a) { return a.id.indexOf('throne') >= 0; }),
+                guards: lairGuardAssignments(alloc.population).filter(function (a) { return a.postId.indexOf('throne') >= 0; }),
                 guardRule: '12 мастеров рун и 60 дварфов либо меньший отряд при ограниченном населении'
             },
             entrances: state.entrances,
-            guards: alloc.allocations,
+            guards: lairGuardAssignments(alloc.population),
             guardShortages: alloc.shortages,
             sideEntranceLevels: (state.entrances.sides || []).map(function (side) {
                 return { sideId: side.id, level: levels === 1 ? 1 : { status: 'referee', note: 'Точное распределение уровней книгой не задано' } };
@@ -10813,9 +10876,9 @@ var PSIU316 = (function () {
             deeperLevels: 'Покои владык, короля и кладовые',
             throneRoom: null,
             entrances: state.entrances,
-            guards: alloc.allocations,
+            guards: lairGuardAssignments(alloc.population),
             guardShortages: alloc.shortages,
-            hoardGuard: alloc.allocations.filter(function (a) { return a.id === 'troll-hoard-guard'; })[0] || null,
+            hoardGuard: lairGuardAssignments(alloc.population).filter(function (a) { return a.postId === 'troll-hoard-guard'; })[0] || null,
             sideEntranceLevels: (state.entrances.sides || []).map(function (side) {
                 return { sideId: side.id, level: levels === 1 ? 1 : { status: 'referee', note: 'Случайное распределение уровней книгой не задано' } };
             }),
@@ -11981,13 +12044,22 @@ var PSIU316 = (function () {
         if (popRes.status !== 'ready') {
             return lairPending(state, popRes.missing || check.missing, { issues: (popRes.issues || []).concat(check.errors) });
         }
-        state.population = popRes.population;
-        if (popRes.guardDetails) state.guardDetails = popRes.guardDetails;
+        var structureState = Object.assign({}, state, { population: popRes.population, guardDetails: popRes.guardDetails || state.guardDetails });
         if (!state.structure) {
-            state.structure = lairBuildStructure(state.articleId, state, values, rng || createRollSource([]));
+            try {
+                structureState.structure = lairBuildStructure(state.articleId, structureState, values, rng || createRollSource([]));
+            } catch (error) {
+                if (error.code !== 'guard-allocation-conflict') throw error;
+                return Object.assign(lairPending(state, state.decisions, { issues: error.conflicts }), {
+                    status: 'conflict', conflicts: error.conflicts, note: error.message
+                });
+            }
+            state.structure = structureState.structure;
             state.generated.structure = true;
             if (state.structure.guardShortages && state.structure.guardShortages.length) state.issues = state.issues.concat(state.structure.guardShortages);
         }
+        state.population = structureState.population;
+        if (popRes.guardDetails) state.guardDetails = popRes.guardDetails;
         if (!state.magic) {
             state.magic = lairBuildMagic(state, values, rng || createRollSource([]));
             state.generated.magic = true;
@@ -12039,68 +12111,86 @@ var PSIU316 = (function () {
         var list = Array.isArray(corrections) ? corrections : Object.keys(corrections || {}).map(function (key) {
             return { roleKey: key, count: corrections[key] };
         });
-        out.population.assigned = [];
-        out.population.absent = [];
         list.forEach(function (c) {
             var role = out.population.roles.filter(function (r) { return r.key === (c.roleKey || c.key); })[0];
             if (!role) throw new Error('Неизвестная роль: ' + (c.roleKey || c.key));
             role.count = lairWhole(c.count, role.label);
         });
+        // Assignments and absences are accepted facts, not derived allocations.
         lairRefreshPopulation(out.population);
         var recalculated = [];
-        var invalidated = [];
-        if (out.structure && out.structure.kind === 'goblin-cave-complex') {
-            var goblins = (out.population.byRole['unarmored'] || 0) + (out.population.byRole['armored'] || 0);
-            out.structure.populationBasis = goblins;
-            out.structure.tunnelLengthM = Math.round(goblins * 0.6 * 10) / 10;
-            out.structure.wallLimitM = out.structure.tunnelLengthM;
-            out.structure.chambers = Math.floor(goblins / 30);
-            out.structure.elements = [{ id: 'throne-room', kind: 'throne-room', label: 'Тронный зал', separate: true, wallLength: { status: 'referee' } }];
-            for (var gc = 0; gc < out.structure.chambers; gc++) {
-                out.structure.elements.push({ id: 'chamber-' + (gc + 1), kind: 'chamber', label: 'Помещение ' + (gc + 1), wallLength: { status: 'referee' } });
-            }
-            recalculated.push('structure.tunnelLengthM', 'structure.chambers', 'structure.elements');
-            out.structure.guards = [];
-            invalidated.push('guards', 'magic', 'treasure');
-        } else if (out.structure && (out.structure.kind === 'dwarf-cave-complex' || out.structure.kind === 'troll-cave-complex')) {
-            var count = out.population.roles.filter(function (r) { return r.creatureId && (r.creatureId.indexOf('dwarf') === 0 || r.creatureId.indexOf('troll') === 0); }).reduce(function (s, r) { return s + r.count; }, 0);
-            out.structure.populationBasis = count;
-            if (out.structure.kind === 'dwarf-cave-complex') {
-                out.structure.levelCount = Math.ceil(count / 100);
-                out.structure.levels = [];
-                for (var dl = 1; dl <= out.structure.levelCount; dl++) {
-                    out.structure.levels.push({ index: dl, role: dl === 1 ? 'upper' : 'lower', chambers: out.structure.chambersPerLevel, chamberCapacity: [1, 10], throneRoom: dl === 1, mainPassages: dl === 1, dwellings: dl > 1, mines: dl > 1 });
-                }
-                recalculated.push('structure.levelCount', 'structure.levels');
-            } else {
-                out.structure.levelCount = Math.ceil(count / 300);
-                out.structure.levels = out.structure.levelCount;
-                recalculated.push('structure.levelCount', 'structure.levels');
-            }
-            out.structure.guards = [];
-            invalidated.push('guards', 'magic', 'treasure');
-        } else if (out.structure && out.structure.kind === 'dark-elf-cave-complex') {
+        var conflicts = [];
+        var structure = out.structure;
+        function conflict(field, current, proposed, message) {
+            conflicts.push({ code: 'population-structure-conflict', field: field, current: current, proposed: proposed, message: message });
+        }
+        if (structure && (structure.kind === 'goblin-cave-complex' || structure.kind === 'dark-elf-cave-complex')) {
             var total = out.population.total;
-            out.structure.populationBasis = total;
-            out.structure.tunnelLengthM = Math.round(total * 0.6 * 10) / 10;
-            out.structure.wallLimitM = out.structure.tunnelLengthM;
-            out.structure.chambers = Math.floor(total / 30);
-            out.structure.elements = [{ id: 'central-hall', kind: 'central-hall', label: 'Центральный зал', separate: true, note: 'Без короля и тронного зала свартальвов' }];
-            for (var dc = 0; dc < out.structure.chambers; dc++) {
-                out.structure.elements.push({ id: 'chamber-' + (dc + 1), kind: 'chamber', label: 'Помещение ' + (dc + 1), wallLength: { status: 'referee' } });
+            if (structure.kind === 'goblin-cave-complex') {
+                total = out.population.roles.filter(function (r) { return r.creatureId === 'goblin' && r.key !== 'king' && r.key !== 'goblins'; }).reduce(function (s, r) { return s + r.count; }, 0);
+                if (!total) total = (out.population.byRole.unarmored || 0) + (out.population.byRole.armored || 0);
             }
-            recalculated.push('structure.tunnelLengthM', 'structure.chambers', 'structure.elements');
-            out.structure.guards = [];
-            invalidated.push('guards', 'magic', 'treasure');
+            var chambers = Math.floor(total / 30);
+            var tunnels = Math.round(total * 0.6 * 10) / 10;
+            var elements = structure.elements || [];
+            var recordedChambers = Math.max(structure.chambers || 0, elements.filter(function (e) { return e.kind === 'chamber'; }).length);
+            if (chambers < recordedChambers) conflict('structure.chambers', recordedChambers, chambers, 'Исправление удалило бы существующие помещения');
+            var knownWalls = elements.reduce(function (sum, e) { return sum + (typeof e.longestWallM === 'number' ? e.longestWallM : 0); }, 0);
+            if (knownWalls > tunnels) conflict('structure.wallLimitM', knownWalls, tunnels, 'Известные стены превышают новую длину тоннелей');
+            structure.populationBasis = total;
+            structure.tunnelLengthM = tunnels;
+            structure.wallLimitM = tunnels;
+            structure.chambers = chambers;
+            // Append missing rooms only; existing IDs, dimensions, notes and references survive.
+            for (var c = recordedChambers; c < chambers; c++) {
+                var index = c + 1;
+                while (elements.some(function (e) { return e.id === 'chamber-' + index; })) index++;
+                elements.push({ id: 'chamber-' + index, kind: 'chamber', label: 'Помещение ' + index, wallLength: { status: 'referee' } });
+            }
+            structure.elements = elements;
+            recalculated.push('structure.populationBasis', 'structure.tunnelLengthM', 'structure.wallLimitM', 'structure.chambers');
+            if (chambers > recordedChambers) recalculated.push('structure.elements');
+        } else if (structure && (structure.kind === 'dwarf-cave-complex' || structure.kind === 'troll-cave-complex')) {
+            var dwarf = structure.kind === 'dwarf-cave-complex';
+            var count = out.population.roles.filter(function (r) { return dwarf ? r.creatureId === 'dwarf' : ['troll', 'troll-lord', 'troll-king'].indexOf(r.creatureId) >= 0; }).reduce(function (s, r) { return s + r.count; }, 0);
+            var levels = Math.ceil(count / (dwarf ? 100 : 300));
+            var recordedLevels = Math.max(structure.levelCount || 0, Array.isArray(structure.levels) ? structure.levels.length : (structure.levels || 0));
+            if (levels < recordedLevels) conflict('structure.levelCount', recordedLevels, levels, 'Исправление удалило бы существующие уровни');
+            (structure.sideEntranceLevels || []).concat(structure.communalCaves || [], structure.throneRoom ? [structure.throneRoom] : []).forEach(function (place) {
+                if (typeof place.level === 'number' && place.level > levels) conflict('structure.level', place.level, levels, 'Известное место или боковой вход относится к прежнему уровню');
+            });
+            structure.populationBasis = count;
+            structure.levelCount = levels;
+            if (dwarf) {
+                for (var dl = recordedLevels + 1; dl <= levels; dl++) {
+                    structure.levels.push({ index: dl, role: dl === 1 ? 'upper' : 'lower', chambers: structure.chambersPerLevel, chamberCapacity: [1, 10], throneRoom: dl === 1, mainPassages: dl === 1, dwellings: dl > 1, mines: dl > 1 });
+                }
+            } else structure.levels = levels;
+            recalculated.push('structure.populationBasis', 'structure.levelCount', 'structure.levels');
         }
-        if (invalidated.length) {
-            out.magic = { status: 'invalidated', note: 'Распределение охраны и узоров зависит от прежней численности', reason: 'population-corrected' };
-            if (out.treasure) out.treasure = Object.assign({}, out.treasure, { invalidated: true, note: 'Добыча, зависящая от прежней численности, требует пересмотра' });
-            out.issues = (out.issues || []).concat([{ code: 'population-corrected', message: 'Зависимые данные явно помечены как недействительные', invalidated: invalidated.slice() }]);
-        }
-        out.invalidated = (out.invalidated || []).concat(invalidated);
+        // Recorded doors and their Rune checks cannot disappear with a revised role count.
+        var previousDoors = lairDoorElements(lair);
+        var nextDoors = lairDoorElements(out).map(function (door) { return door.id; });
+        previousDoors.forEach(function (door) {
+            if (nextDoors.indexOf(door.id) < 0 && ((lair.checks && lair.checks['door:' + door.id]) || (lair.magic && lair.magic.patterns || []).some(function (p) { return p.focus === door.id || p.entranceId === door.id; }))) {
+                conflict('magic.door', door.id, null, 'Известная дверь с охранной Руной требует согласования');
+            }
+        });
+        var masterRoles = out.baseId === 'dwarf' ? { 'rune-master': ['rune-masters'], 'rune-lord': ['rune-lords'], king: ['king'] } :
+            (out.baseId === 'troll' ? { lord: ['troll-lords', 'troll-lord-magi'], king: ['troll-king'] } : {});
+        Object.keys(masterRoles).forEach(function (role) {
+            var recorded = (out.magic && out.magic.masters || []).filter(function (m) { return m.role === role; }).length;
+            var available = masterRoles[role].reduce(function (sum, key) { return sum + (out.population.byRole[key] || 0); }, 0);
+            if (recorded > available) conflict('magic.masters.' + role, recorded, available, 'Известных хранителей Рун больше исправленной численности');
+        });
+        if (conflicts.length) return {
+            status: 'conflict', lair: lairClone(lair), conflicts: conflicts,
+            note: 'Конфликт исправления населения: требуется согласование Рефери. Существующие факты сохранены.',
+            recalculated: [], invalidated: []
+        };
+        out.reinforcements = out.population.unassigned.filter(function (u) { return u.includedInTotal !== false; }).map(function (u) { return { roleKey: u.roleKey, label: u.label, count: u.count }; });
         out.recalculated = (out.recalculated || []).concat(recalculated);
-        return { status: 'updated', lair: out, recalculated: recalculated, invalidated: invalidated };
+        return { status: 'updated', lair: out, recalculated: recalculated, invalidated: [] };
     }
 
     function lairSetSideEntranceLevel(lair, sideId, level) {
@@ -12128,6 +12218,8 @@ var PSIU316 = (function () {
     function lairDeserialize(json) {
         var out = JSON.parse(json);
         if (out.version !== VERSION) throw new Error('Неподдерживаемая версия логова: ' + out.version);
+        // Campaign references are resolved by PSIUCampaign; standalone saves own the ledger here.
+        if (out.population && !out.population.$entity) out.population = lairPopulation(out.population);
         return out;
     }
 
@@ -16535,6 +16627,9 @@ var PSIUCampaign = (function (P) {
         });
         // Resolve each serialized subtree once; inserted roots are already registered.
         resolve(c, 0);
+        c.entities.forEach(function (e) {
+            if (e.kind === 'group') P.lairs.population.refresh(e.data);
+        });
         return validate(c);
     }
     function read(storage) {
@@ -22373,6 +22468,9 @@ function prepareLairFromEncounter(open) {
         source: st.generation.source,
         treasure: st.treasure && st.treasure.treasure ? st.treasure.treasure : null
     };
+    var knownRecord = currentRecord('encounter');
+    var knownGroup = knownRecord && record(knownRecord.groupId);
+    if (knownGroup) encounter.population = knownGroup.data;
     var full = P.lairs.fromEncounter(encounter, { articleId: articleId, mode: 'visit', rng: source() });
     var view = P.lairs.finish(full, {}, source());
     if (view.status === 'needs-decision' || view.status === 'invalid') {
@@ -22554,6 +22652,8 @@ function onLairClick(event) {
             placeInHex();
         }
     } catch (error) {
+        // The campaign transaction must retain the correction's explicit refusal/conflict.
+        if (button.getAttribute('data-act') === 'lair-correct-population') throw error;
         showError('lairOutput', error);
     } finally {
         state.busy = false;
@@ -22602,7 +22702,7 @@ function correctLairPopulation() {
     });
     if (!Object.keys(values).length) throw new Error('Нет ролей для исправления.');
     var result = P.lairs.correctPopulation(full, values);
-    if (result.invalidated && result.invalidated.includes('magic') && full.magic) { result.lair.magic = full.magic; result.lair.magic.needsReconciliation = true; }
+    if (result.status === 'conflict') throw new Error(result.note + ' ' + result.conflicts.map(function (c) { return c.message; }).join('; '));
     state.lair = result.lair;
     state.lairView = result.lair;
     syncLairToEncounter();
@@ -22660,7 +22760,7 @@ function renderLair() {
     var name = view.name || full.name || 'Логово';
     var typeName = (view.type && view.type.name) || (full.type && full.type.name) || '';
     var html = resultShell(esc(name), esc(typeName + (view.support ? ' · ' + supportLabel(view.support) : '')), '');
-    if (view.status === 'needs-decision' || view.status === 'invalid') {
+    if (view.status === 'needs-decision' || view.status === 'invalid' || view.status === 'conflict') {
         var specs = normalizeNeeds(view.missing || view.decisions || full.decisions || [], { kind: 'lair' });
         html += '<div class="psiu-decision" id="lairPending"><h4>Решения по логову</h4>';
         if (view.note) html += '<p class="psiu-result-note">' + esc(view.note) + '</p>';
@@ -22889,7 +22989,7 @@ function renderLairIssues(lair) {
 function renderLairCorrections(lair) {
     if (!lair.population || !lair.population.roles) return '';
     var html = '<details class="details"><summary>Исправить первоначальное население</summary>';
-    html += '<p class="hint">Исправление пересчитывает зависимости и явно помечает охрану, магию и добычу как требующие пересмотра.</p>';
+    html += '<p class="hint">Назначения и отсутствия сохраняются. При конфликте с устройством логова потребуется согласование Рефери.</p>';
     html += '<div class="psiu-fields">' + lair.population.roles.map(function (role) {
         return '<label class="field"><span>' + esc(role.label) + '</span><input type="number" min="0" max="1000000" inputmode="numeric" data-lair-role="' + esc(role.key) + '" data-role-label="' + esc(role.label) + '" value="' + role.count + '"></label>';
     }).join('') + '</div>';
