@@ -2295,7 +2295,7 @@ var PSIU316 = (function () {
 
     // Очередь граней — единственный источник случайности для нормативных расчётов.
     // Без аргумента используется Math.random, но тесты всегда передают очередь.
-    function createRollSource(faces, recordedFace) {
+    function createRollSource(faces) {
         var queue = Array.isArray(faces) ? faces.slice() : null;
         var used = 0;
         var log = [];
@@ -2305,9 +2305,6 @@ var PSIU316 = (function () {
             if (queue) {
                 if (!queue.length) throw new Error('Источник бросков исчерпан: нужен к' + sides + ' (' + (purpose || 'без назначения') + ')');
                 face = queue.shift();
-                assertFace(face, sides);
-            } else if (recordedFace) {
-                face = recordedFace(sides, purpose);
                 assertFace(face, sides);
             } else {
                 face = Math.floor(Math.random() * sides) + 1;
@@ -8217,17 +8214,12 @@ var PSIU316 = (function () {
         var masters = 0;
         var guardDetails = [];
         for (var i = 0; i < guardParties; i++) {
-            var guard = i === 0 ? opts.knownGuard : null;
-            if (!guard) {
-                var guardOptions = { kind: 'guard' };
-                if (opts.indexGuardRolls) guardOptions.masters = rng.d6('к6 мастеров рун стражи ' + (i + 1));
-                guard = faeDwarfBuild(faeDwarfStart(guardOptions, rng), {});
-            }
+            var guard = faeDwarfBuild(faeDwarfStart({ kind: 'guard' }, rng), {});
             guardDetails.push(guard);
             rank += guard.rankAndFile;
             masters += guard.magi.filter(function (m) { return m.caste === 'dwarf-rune-master'; }).reduce(function (s, m) { return s + m.count; }, 0);
         }
-        var great = opts.knownGreatArmy || faeDwarfBuild(faeDwarfStart({ kind: 'great-army' }, rng), {});
+        var great = faeDwarfBuild(faeDwarfStart({ kind: 'great-army' }, rng), {});
         rank += great.rankAndFile;
         masters += great.magi.filter(function (m) { return m.caste === 'dwarf-rune-master'; }).reduce(function (s, m) { return s + m.count; }, 0);
         var lords = great.magi.filter(function (m) { return m.caste === 'dwarf-rune-lord'; }).reduce(function (s, m) { return s + m.count; }, 0);
@@ -10263,8 +10255,7 @@ var PSIU316 = (function () {
         if (people === 'goblin') {
             party = FAE_POPULATIONS.goblin({ population: opts.populationNumber, bugbears: opts.bugbears, opponents: opts.opponents }, rng);
         } else if (people === 'dwarf') {
-            party = FAE_POPULATIONS.dwarf({ guardParties: opts.guardParties, knownGuard: opts.knownGuard,
-                knownGreatArmy: opts.knownGreatArmy, indexGuardRolls: opts.indexGuardRolls }, rng);
+            party = FAE_POPULATIONS.dwarf({ guardParties: opts.guardParties }, rng);
         } else if (people === 'troll') {
             party = FAE_POPULATIONS.trollLair({
                 largeLair: opts.largeLair,
@@ -10274,8 +10265,7 @@ var PSIU316 = (function () {
                 lords: opts.lords,
                 rankAndFile: opts.rankAndFile,
                 king: opts.king,
-                lairOgres: opts.lairOgres,
-                alliedSpellcaster: opts.alliedSpellcaster
+                lairOgres: opts.lairOgres
             }, rng);
             if (party.status === 'ready') {
                 var built = faeFinishParty(party, {});
@@ -10379,7 +10369,7 @@ var PSIU316 = (function () {
             return out;
         }
         if (base === 'ifrit') {
-            var ifrit = opts.ifrit || bestiaryIfrit({ trapped: opts.trapped, trapMultiplier: opts.trapMultiplier, withLair: true }, rng);
+            var ifrit = bestiaryIfrit({ trapped: opts.trapped, trapMultiplier: opts.trapMultiplier, withLair: true }, rng);
             out.rolled.trapped = ifrit.trapped;
             out.rolled.multiplier = ifrit.multiplier;
             out.rolled.permanentSpells = ifrit.permanentSpells ? ifrit.permanentSpells.count : null;
@@ -10521,6 +10511,8 @@ var PSIU316 = (function () {
         if (base === 'ogre') {
             var ogres = knownNumber(opts.populationNumber, 'Огры');
             var females = knownNumber(opts.females, 'Самки огров');
+            if (ogres !== null) out.rolled.ogres = ogres;
+            if (females !== null) out.rolled.ogreFemales = females;
             if (ogres === null) decision('ogres', 'Численность огров в логове', OGRE_POPULATIONS.lair.min, OGRE_POPULATIONS.lair.max);
             if (females === null) decision('ogreFemales', 'Самки огров', 1, 10);
             out.population = ogres === null ? null : lairPopulation([
@@ -10590,57 +10582,27 @@ var PSIU316 = (function () {
 
     function lairPopulationFor(articleId, opts, rng) {
         opts = opts || {};
-        var source = opts.encounter ? (opts.encounter.generation || opts.encounter) : opts.party;
-        if (opts.population !== undefined && opts.population !== null) {
-            var membership = lairDecisionValue(opts, 'populationMembership');
-            var sameLedger = source && lairPopulationSource(opts.partyPopulation || source) === lairPopulationSource(opts.population);
-            if (source && (membership === 1 || membership === 2) && !sameLedger) {
-                var error = new Error('Для известного полного населения нужно указать, какие записанные обитатели составили встреченный отряд.');
-                error.code = 'population-membership-conflict';
-                throw error;
-            }
-            var complete = lairPopulation(opts.population, { source: 'known-population', rng: false });
+        if (opts.encounter && (opts.encounter.parts || opts.encounter.roles || opts.encounter.population || lairHasLedger(opts.encounter))) {
             return {
                 status: 'ready',
-                population: sameLedger ? lairPopulationFacts(complete, source) : complete,
+                population: lairPopulation(opts.encounter, { source: 'encounter', rng: false, generated: false }),
                 generated: false,
-                scope: 'complete',
-                separateParty: Boolean(source && !sameLedger),
-                decisions: source && membership !== undefined ? [lairMembershipDecision()] : [],
+                decisions: [],
+                issues: [],
+                encounter: lairClone(opts.encounter),
+                note: 'Население взято из уже сгенерированной встречи; повторно не бросается'
+            };
+        }
+        if (opts.party) return lairPartyPopulation(opts.party, { source: 'known-party' });
+        if (opts.population !== undefined && opts.population !== null) {
+            return {
+                status: 'ready',
+                population: lairPopulation(opts.population, { source: 'known-population', rng: false }),
+                generated: false,
+                decisions: [],
                 issues: []
             };
         }
-        if (source) {
-            var party = opts.partyPopulation == null ? lairPartyPopulation(source, { source: opts.encounter ? 'encounter' : 'known-party' }) : {
-                status: 'ready',
-                population: lairPopulationFacts(lairPopulation(opts.partyPopulation), source),
-                decisions: [], issues: []
-            };
-            if (party.status !== 'ready' || !party.population) {
-                var unresolved = new Error('Сначала определите состав встреченного отряда.');
-                unresolved.code = 'unresolved-encounter-party';
-                throw unresolved;
-            }
-            var partyFacts = party.population.meta && party.population.meta.party;
-            var faeParty = source.party || source;
-            var base = lairBaseId(articleId);
-            // Some encounter branches already execute the article's full lair procedure.
-            var native = (faeParty.people === base && (
-                (base === 'goblin' && faeParty.kind === 'lair' && ((partyFacts && partyFacts.rolled) || party.population.byRole.king === 1)) ||
-                (base === 'dark-elf' && faeParty.kind === 'lair' && partyFacts && partyFacts.rolled) ||
-                (base === 'dwarf' && faeParty.kind === 'tribe') ||
-                (base === 'troll' && partyFacts && (partyFacts.source === 'Приложение I. Тролль. Логово' || partyFacts.rolled && partyFacts.rolled.largeLair))
-            )) || (base === 'griffin' && source.result && source.result.inNest === true);
-            if (native && !party.population.roles.some(function (role) { return role.category === 'allies' || role.category === 'mounts'; })) {
-                return Object.assign(party, { scope: 'complete', generated: false, griffin: base === 'griffin' ? source.result : null });
-            }
-            // The roster is ready for transfer; scope and decisions describe what is still unknown about the site.
-            return { status: 'ready', scope: 'party', native: Boolean(native), population: party.population, decisions: [lairMembershipDecision()], issues: party.issues };
-        }
-        return lairGeneratePopulation(articleId, opts, rng);
-    }
-
-    function lairGeneratePopulation(articleId, opts, rng) {
         var cls = lairClass(articleId);
         if (cls.population.indexOf('fae:') === 0) return lairFaePopulation(articleId, opts, rng);
         if (cls.population.indexOf('special:') === 0) {
@@ -10801,22 +10763,21 @@ var PSIU316 = (function () {
     function lairGoblinStructure(state, decisions) {
         var pop = state.population;
         var goblins = pop.roles.filter(function (r) { return r.creatureId === 'goblin' && r.key !== 'king' && r.key !== 'goblins'; }).reduce(function (s, r) { return s + r.count; }, 0);
-        if (!goblins) goblins = lairSlotCount(pop, 'unarmored') + lairSlotCount(pop, 'armored');
+        if (!goblins) goblins = (pop.byRole['unarmored'] || 0) + (pop.byRole['armored'] || 0);
         var tunnels = Math.round(goblins * 0.6 * 10) / 10;
         var chambers = Math.floor(goblins / 30);
         var posts = [];
         var mainGuard = decisions && decisions.mainGuard !== undefined ? lairWhole(decisions.mainGuard, 'Стража главного входа') : null;
         if (mainGuard !== null) {
-            var armoredGuard = Math.min(Math.floor(mainGuard / 10), lairSlotCount(pop, 'armored'));
-            posts.push({ id: 'goblin-main-guard', label: 'Стража главного входа', roleKey: 'unarmored', count: mainGuard - armoredGuard });
-            posts.push({ id: 'goblin-main-armored', label: 'Стража главного входа в доспехах', roleKey: 'armored', count: armoredGuard });
+            posts.push({ id: 'goblin-main-guard', label: 'Стража главного входа', roleKey: 'unarmored', count: mainGuard - Math.min(Math.floor(mainGuard / 10), pop.byRole['armored'] || 0) });
+            posts.push({ id: 'goblin-main-armored', label: 'Стража главного входа в доспехах', roleKey: 'armored', count: Math.min(Math.floor(mainGuard / 10), pop.byRole['armored'] || 0) });
         }
-        var alloc = lairAllocatePopulationPosts(pop, posts);
+        var alloc = lairAllocate(pop, posts);
         (state.entrances.sides || []).forEach(function (side) {
             if (side.type !== 'constructed') return;
             var value = decisions && decisions['sideGuard:' + side.id] !== undefined ? lairWhole(decisions['sideGuard:' + side.id], 'Стража бокового входа') : null;
             if (value === null) return;
-            var one = lairAllocatePopulationPosts(alloc.population, [{ id: side.id + '-guard', label: 'Стража ' + side.label, roleKey: 'unarmored', count: value }]);
+            var one = lairAllocate(alloc.population, [{ id: side.id + '-guard', label: 'Стража ' + side.label, roleKey: 'unarmored', count: value }]);
             alloc.population = one.population;
         });
         state.population = alloc.population;
@@ -10872,7 +10833,7 @@ var PSIU316 = (function () {
                 }
             }
         });
-        var alloc = lairAllocatePopulationPosts(pop, posts);
+        var alloc = lairAllocate(pop, posts);
         state.population = alloc.population;
         var levelList = [];
         for (var l = 1; l <= levels; l++) {
@@ -10932,8 +10893,8 @@ var PSIU316 = (function () {
                 posts.push({ id: side.id + '-ogres', label: 'Огры ' + side.label, roleKey: 'ogres', count: 2 });
             }
         });
-        posts.push({ id: 'troll-hoard-guard', label: 'Стража общего клада', roleKey: lairSlotCount(pop, 'troll-king') ? 'troll-king' : 'troll-lords', count: 1 });
-        var alloc = lairAllocatePopulationPosts(pop, posts);
+        posts.push({ id: 'troll-hoard-guard', label: 'Стража общего клада', roleKey: pop.byRole['troll-king'] ? 'troll-king' : 'troll-lords', count: 1 });
+        var alloc = lairAllocate(pop, posts);
         state.population = alloc.population;
         var communal = [{
             id: 'main-communal-cave',
@@ -11023,16 +10984,6 @@ var PSIU316 = (function () {
         return { id: id, label: label, kind: 'count', min: min, max: max, note: note || null, required: true };
     }
 
-    function lairPopulationChoice(id, label, choices) {
-        return Object.assign(lairDecision(id, label, 0, choices.length - 1), { choices: choices });
-    }
-
-    function lairMembershipDecision() {
-        return lairPopulationChoice('populationMembership', 'Связь встреченного отряда с логовом', [
-            'Отряд из другого места', 'Отряд входит в население', 'Отряд составляет всё население'
-        ]);
-    }
-
     function lairDecisionValue(opts, id) {
         if (opts.decisions && opts.decisions[id] !== undefined) return opts.decisions[id];
         if (opts[id] !== undefined) return opts[id];
@@ -11112,49 +11063,8 @@ var PSIU316 = (function () {
             decisions: state.decisions,
             rolled: state.rolled,
             population: state.population || null,
-            populationScope: state.populationScope,
             note: 'Известные броски сохранены; продолжение не повторяет завершённые проверки'
         }, extra || {});
-    }
-
-    function lairRecordPopulationPlan(state, info) {
-        state.popInfo = {
-            status: info.status,
-            source: info.source || null,
-            generated: Boolean(info.generated),
-            party: info.population ? null : (info.party || null),
-            needsBuild: Boolean(info.party && !info.population),
-            reason: info.reason || null,
-            lairKind: info.lairKind || null,
-            rolled: info.rolled || null,
-            spells: info.spells || null,
-            gems: info.gems || null,
-            hoardCount: info.hoardCount === undefined ? null : info.hoardCount,
-            ifrit: info.ifrit || null,
-            roc: info.roc || null,
-            griffin: info.griffin || null,
-            companions: info.companions || null,
-            features: info.features || null,
-            dragon: info.dragon || null
-        };
-        Object.assign(state.rolled, info.rolled || {});
-        state.issues = state.issues.concat(info.issues || []);
-        state.unresolved = state.unresolved.concat(info.unresolved || []);
-        state.guardDetails = info.guardDetails || (info.party && info.party.guardDetails) || state.guardDetails;
-    }
-
-    function lairPopulationOptions(opts) {
-        var known = {};
-        ('populationNumber bugbears guardParties opponents largeLair kind tribeSum tribeExtra lords rankAndFile king lairOgres ' +
-            'int griffins captives lairKind djinn hoards ordinaryDjinn permanentSpells trapped trapMultiplier naga baseRakshasa ' +
-            'men women children groveCheck satyrCheck nymphCheck dryads oaks nymphs griffin number terrain nest roc ' +
-            'sex eggs newborns fledged grown females sheep beasts count trollLair dragon ageStep size ' +
-            'castlePopulation ghouls lycanthropes ogres ogreFemales tenguWarriors trau rankPerLord').split(' ').forEach(function (key) {
-            if (opts[key] !== undefined) known[key] = lairClone(opts[key]);
-        });
-        known.decisions = lairClone(opts.decisions || {});
-        if (opts.encounter || opts.treasure !== undefined) known.treasure = null;
-        return known;
     }
 
     function lairStart(articleId, opts, rng) {
@@ -11230,16 +11140,33 @@ var PSIU316 = (function () {
         }
 
         var popInfo = lairPopulationFor(articleId, opts, rng);
-        lairRecordPopulationPlan(state, popInfo);
+        state.popInfo = {
+            status: popInfo.status,
+            source: popInfo.source || null,
+            generated: Boolean(popInfo.generated),
+            party: popInfo.population ? null : (popInfo.party || null),
+            needsBuild: Boolean(popInfo.party && !popInfo.population),
+            reason: popInfo.reason || null,
+            lairKind: popInfo.lairKind || null,
+            rolled: popInfo.rolled || null,
+            spells: popInfo.spells || null,
+            gems: popInfo.gems || null,
+            hoardCount: popInfo.hoardCount === undefined ? null : popInfo.hoardCount,
+            ifrit: popInfo.ifrit || null,
+            roc: popInfo.roc || null,
+            griffin: popInfo.griffin || null,
+            companions: popInfo.companions || null,
+            features: popInfo.features || null,
+            dragon: popInfo.dragon || null
+        };
         state.population = popInfo.population || null;
-        state.populationScope = popInfo.scope || (popInfo.status === 'ready' && popInfo.population ? 'complete' : 'undetermined');
-        if (state.populationScope === 'party') {
-            state.partyRoleKeys = state.population.roles.map(function (role) { return role.key; });
-            state.populationOptions = lairPopulationOptions(opts);
-            state.populationOptions.native = popInfo.native;
-        }
         state.generated.population = Boolean(popInfo.generated && popInfo.population);
+        state.rolled = Object.assign(state.rolled, popInfo.rolled || {});
         (popInfo.decisions || []).forEach(retainDecision);
+        (popInfo.issues || []).forEach(function (i) { state.issues.push(i); });
+        (popInfo.unresolved || []).forEach(function (u) { state.unresolved.push(u); });
+        if (popInfo.guardDetails) state.guardDetails = popInfo.guardDetails;
+        if (popInfo.party && popInfo.party.guardDetails) state.guardDetails = popInfo.party.guardDetails;
 
         var clsTypes = cls.types || [];
         if (state.lairType === 'cave-complex') {
@@ -11255,7 +11182,12 @@ var PSIU316 = (function () {
                 });
             } else if (base === 'dwarf') {
                 retainDecision(lairDecision('chambersPerLevel', 'Помещений на уровне', 21, 30));
-                if (!state.partyRoleKeys) lairDwarfSideDecisions(state).forEach(retainDecision);
+                (state.entrances.sides || []).forEach(function (side, index) {
+                    if (side.type !== 'constructed') return;
+                    if (state.guardDetails && state.guardDetails[index]) return;
+                    var id = 'sideGuardMasters:' + side.id;
+                    retainDecision(lairDecision(id, 'Мастера рун ' + side.label, 1, 6, 'Отряд стражи: к6 мастеров, при каждом 5 дварфов'));
+                });
             } else if (base === 'troll') {
                 state.rolled.mainLords = opts.mainLords !== undefined ? lairWhole(opts.mainLords, 'Владыки главного входа') : rng.d6('к6 владык главного входа');
                 retainDecision(lairDecision('mainTrolls', 'Тролли главного входа', 21, 30));
@@ -11268,20 +11200,8 @@ var PSIU316 = (function () {
                 });
             }
         }
-        var encounterTreasure = opts.encounter && opts.encounter.treasure;
-        if (opts.encounter && opts.encounter.generation && encounterTreasure) encounterTreasure = encounterTreasure.treasure;
-        if (opts.treasure !== undefined && (!encounterTreasure || opts.treasure !== encounterTreasure)) {
-            state.knownTreasure = opts.treasure;
-            if (opts.encounter) state.treasureOrigin = 'lair';
-        } else if (opts.encounter) {
-            if (encounterTreasure !== undefined) state.knownTreasure = encounterTreasure;
-            state.encounterLinked = true;
-            state.treasureOrigin = 'encounter';
-        }
-        if (popInfo.separateParty) {
-            state.separateParty = true;
-            lairSeparateTreasure(state);
-        }
+        if (opts.treasure !== undefined) state.knownTreasure = opts.treasure;
+        else if (opts.encounter) state.encounterLinked = true;
         if (opts.traps) state.traps = opts.traps;
         if (opts.defenders) state.defenders = opts.defenders;
         if (opts.maintainers) state.maintainers = opts.maintainers;
@@ -11300,7 +11220,7 @@ var PSIU316 = (function () {
             throw error;
         }
         state.values = initialValues;
-        if (opts.mode === 'visit' && state.populationScope !== 'party') state.status = 'known';
+        if (opts.mode === 'visit') state.status = 'known';
         state.rolls = rng.log().slice(before);
         return state;
     }
@@ -11309,9 +11229,9 @@ var PSIU316 = (function () {
         var base = state.baseId;
         var popInfo = state.popInfo || {};
         function value(id) {
-            var n = values[id] === undefined && popInfo.reconcile && popInfo.rolled ? popInfo.rolled[id] : values[id];
-            if (n === undefined) throw new Error('Нет решения: ' + id);
-            return lairWhole(n, id);
+            if (values[id] !== undefined) return lairWhole(values[id], id);
+            if (popInfo.rolled && popInfo.rolled[id] !== undefined) return lairWhole(popInfo.rolled[id], id);
+            throw new Error('Нет решения: ' + id);
         }
         if (base === 'elf' || base === 'fairy') {
             var count = value('castlePopulation');
@@ -11360,7 +11280,7 @@ var PSIU316 = (function () {
             };
         }
         if (base === 'trau') {
-            return { status: 'ready', population: lairPopulation([{ key: 'trau', label: 'Трау', count: value(values.trau === undefined ? 'population' : 'trau'), creatureId: 'trau', category: 'rankAndFile' }], { source: 'trau-cave' }), decisions: [], issues: [] };
+            return { status: 'ready', population: lairPopulation([{ key: 'trau', label: 'Трау', count: value('trau'), creatureId: 'trau', category: 'rankAndFile' }], { source: 'trau-cave' }), decisions: [], issues: [] };
         }
         if (base === 'dragon') {
             var dragon = createDragonForEncounter(state.articleId === 'dragon-great' ? 'dragon-great' : 'dragon', { ageStep: value('ageStep') }, rng || createRollSource([]));
@@ -11429,581 +11349,15 @@ var PSIU316 = (function () {
         return { status: 'invalid', issues: [{ code: 'no-population', message: 'Население логова не определено' }] };
     }
 
-    function lairResidentRole(state, role) {
-        return role.creatureId === state.baseId || role.creatureId === state.articleId || LAIR_VARIANT_OF[role.creatureId] === state.baseId;
-    }
-
-    function lairDwarfSideDecisions(state) {
-        if (!state.entrances) return [];
-        return state.entrances.sides.flatMap(function (side, index) {
-            if (side.type !== 'constructed' || (state.guardDetails && state.guardDetails[index])) return [];
-            return [lairDecision('sideGuardMasters:' + side.id, 'Мастера рун ' + side.label, 1, 6, 'Отряд стражи: к6 мастеров, при каждом 5 дварфов')];
-        });
-    }
-
-    function lairRosterSlot(state, role, proposed) {
-        var type = role.creatureId;
-        if (state.baseId === 'dwarf') {
-            if (type !== 'dwarf') return null;
-            var caste = role.magic && role.magic.caste;
-            return { 'dwarf-rune-master': 'rune-masters', 'dwarf-rune-lord': 'rune-lords', 'dwarf-king': 'king' }[caste] ||
-                (['dwarves', 'rune-masters', 'rune-lords', 'king'].includes(role.key) ? role.key :
-                    (role.category === 'rankAndFile' ? 'dwarves' : null));
-        }
-        if (state.baseId === 'troll' && type === 'troll-lord') return 'troll-lords';
-        if (state.baseId === 'goblin' && type === 'goblin') {
-            if (role.key === 'king' || (role.magic && role.magic.caste === 'goblin-king')) return 'king';
-            return { none: 'unarmored', leather: 'armored' }[role.armor] || null;
-        }
-        if (state.baseId === 'ogre' && type === 'ogre') {
-            return role.key === 'ogresses' || role.sex === 'female' ? 'ogresses' : 'ogres';
-        }
-        if (state.baseId === 'dark-elf' && type === 'dark-elf') {
-            return ['chain', 'leather'].includes(role.armor) ? role.armor : null;
-        }
-        if (state.baseId === 'centaur' && role.key === 'centaur') return 'men';
-        var candidates = proposed.roles.filter(function (candidate) {
-            return candidate.creatureId === type || (lairResidentRole(state, role) && lairResidentRole(state, candidate));
-        });
-        var exact = candidates.find(function (candidate) { return candidate.key === role.key; });
-        if (exact) return exact.key;
-        if (candidates.length === 1) return candidates[0].key;
-        var byCategory = candidates.filter(function (candidate) { return candidate.category === role.category; });
-        return byCategory.length === 1 ? byCategory[0].key : null;
-    }
-
-    function lairRolesInSlot(pop, slot) {
-        var slots = pop.meta && pop.meta.lairSlots;
-        return pop.roles.filter(function (role) {
-            return (slots && Object.prototype.hasOwnProperty.call(slots, role.key) ? slots[role.key] : role.key) === slot;
-        });
-    }
-
-    function lairSlotCount(pop, slot) {
-        return lairRolesInSlot(pop, slot).reduce(function (n, role) { return n + role.count; }, 0);
-    }
-
-    function lairAllocatePopulationPosts(pop, posts) {
-        if (!pop.meta || !pop.meta.lairSlots) return lairAllocate(pop, posts);
-        var shortages = [];
-        posts.forEach(function (post) {
-            var roles = lairRolesInSlot(pop, post.roleKey);
-            var recorded = pop.assigned.find(function (entry) { return (entry.postId || entry.id) === post.id; });
-            if (recorded || roles.length < 2) {
-                var previous = recorded && roles.find(function (role) { return role.key === recorded.roleKey; });
-                var target = previous || roles[0];
-                var allocation = lairAllocate(pop, [Object.assign({}, post, { roleKey: target ? target.key : post.roleKey })]);
-                pop = allocation.population;
-                shortages = shortages.concat(allocation.shortages);
-                return;
-            }
-            var remaining = post.count;
-            var requests = [];
-            roles.forEach(function (role) {
-                var take = Math.min(remaining, lairRemaining(pop, role.key));
-                if (!take) return;
-                requests.push(Object.assign({}, post, { id: requests.length ? post.id + ':' + role.key : post.id, roleKey: role.key, count: take }));
-                remaining -= take;
-            });
-            if (remaining) shortages.push({ id: post.id, label: post.label, roleKey: post.roleKey, requested: post.count, allocated: post.count - remaining, shortfall: remaining });
-            pop = lairAllocate(pop, requests).population;
-        });
-        return { population: pop, shortages: shortages };
-    }
-
-    function lairPopulationConflict(state, issues, missing) {
-        var decisions = lairConflictDecisionSpecs(state);
-        if (decisions.length) missing = decisions;
-        else if (state.popInfo && state.popInfo.scopeConflicts) missing = state.decisions.filter(lairMembershipDecisionSpec);
-        return Object.assign(lairPending(state, missing || [], { issues: issues }), {
-            status: 'conflict', conflicts: issues,
-            note: 'Известные обитатели не помещаются в предложенный состав. Уточните принадлежность отряда или численность.'
-        });
-    }
-
-    function lairMembershipDetail(spec) {
-        return /^(resident:|chain:|dwarfComponent$)/.test(spec.id);
-    }
-
-    function lairMembershipDecisionSpec(spec) {
-        return spec.id === 'populationMembership' || lairMembershipDetail(spec);
-    }
-
-    function lairConflictDecisionSpecs(state) {
-        var seen = Object.create(null);
-        var specs = [];
-        function add(spec) {
-            if (!spec || seen[spec.id]) return;
-            seen[spec.id] = true;
-            specs.push(spec);
-        }
-        (state.decisions || []).forEach(function (spec) {
-            if (lairMembershipDecisionSpec(spec)) add(spec);
-        });
-        ((state.popInfo && state.popInfo.populationDecisionIds) || []).forEach(function (id) {
-            add((state.decisions || []).filter(function (spec) { return spec.id === id; })[0]);
-        });
-        return specs;
-    }
-
-    function lairUniqueConflictIssues(issues) {
-        var seen = Object.create(null);
-        var out = [];
-        (issues || []).forEach(function (issue) {
-            var key = JSON.stringify(issue);
-            if (seen[key]) return;
-            seen[key] = true;
-            out.push(lairClone(issue));
-        });
-        return out;
-    }
-
-    function lairExcludedPartyDelta(before, after, separateBefore) {
-        if (!before || !after || before === after) return null;
-        var afterKeys = new Set(after.roles.map(function (role) { return role.key; }));
-        var excluded = new Set(before.roles.filter(function (role) { return !afterKeys.has(role.key); })
-            .map(function (role) { return role.key; }));
-        if (!excluded.size) return null;
-        var delta = {
-            separateParty: separateBefore === undefined ? null : Boolean(separateBefore),
-            hadSeparateParty: separateBefore !== undefined,
-            roles: [], assigned: [], absent: [], casualties: []
-        };
-        before.roles.forEach(function (role, index) {
-            if (excluded.has(role.key)) delta.roles.push({ index: index, role: lairClone(role) });
-        });
-        ['assigned', 'absent', 'casualties'].forEach(function (list) {
-            (before[list] || []).forEach(function (entry, index) {
-                if (excluded.has(entry.roleKey)) delta[list].push({ index: index, entry: lairClone(entry) });
-            });
-        });
-        return delta;
-    }
-
-    function lairRestoreExcludedParty(state) {
-        var delta = state.popInfo && state.popInfo.excludedParty;
-        if (!delta) return false;
-        delete state.popInfo.excludedParty;
-        if (state.population) {
-            var pop = lairClone(state.population);
-            function restoreList(current, entries, field) {
-                if (!entries || !entries.length) return current;
-                var byIndex = Object.create(null);
-                entries.forEach(function (item) { byIndex[item.index] = item; });
-                var total = current.length + entries.length;
-                var out = new Array(total);
-                var cursor = 0;
-                for (var i = 0; i < total; i++) {
-                    if (Object.prototype.hasOwnProperty.call(byIndex, i)) {
-                        out[i] = lairClone(field === 'role' ? byIndex[i].role : byIndex[i].entry);
-                    } else out[i] = current[cursor++];
-                }
-                return out;
-            }
-            pop.roles = restoreList(pop.roles || [], delta.roles, 'role');
-            ['assigned', 'absent', 'casualties'].forEach(function (list) {
-                if (!delta[list] || !delta[list].length) return;
-                pop[list] = restoreList(pop[list] || [], delta[list], 'entry');
-            });
-            lairRefreshPopulation(pop);
-            state.population = pop;
-        }
-        if (delta.hadSeparateParty) state.separateParty = delta.separateParty;
-        else delete state.separateParty;
-        return true;
-    }
-
-    function lairRecordPopulationConflict(state, issues) {
-        if (!state.popInfo) state.popInfo = {};
-        lairRestoreExcludedParty(state);
-        state.popInfo.scopeConflicts = lairUniqueConflictIssues(issues);
-        return lairPopulationConflict(state, state.popInfo.scopeConflicts);
-    }
-
-    function lairDropPendingPopulationDecisions(state, values) {
-        var ids = (state.popInfo && state.popInfo.populationDecisionIds) || [];
-        if (!ids.length) return;
-        state.decisions = (state.decisions || []).filter(function (spec) { return ids.indexOf(spec.id) < 0; });
-        ids.forEach(function (id) { delete values[id]; });
-        delete state.popInfo.populationDecisionIds;
-    }
-
-    function lairTreasureBelongsToExcludedRole(treasure, keys) {
-        if (!treasure || !keys.size) return false;
-        var seen = new Set();
-        function owns(value) {
-            if (!value || typeof value !== 'object' || seen.has(value)) return false;
-            seen.add(value);
-            return keys.has(value.ownerRoleKey) || Object.keys(value).some(function (key) {
-                return key !== 'history' && key !== 'state' && owns(value[key]);
-            });
-        }
-        return (treasure.entries || []).some(function (entry) { return keys.has(entry.roleKey); }) || owns(treasure);
-    }
-
-    function lairNeedsOwnTreasure(state, values) {
-        if (state.treasureOrigin === 'lair' || !state.encounterLinked) return false;
-        if (values.populationMembership === 0) return true;
-        var excluded = new Set((state.partyRoleKeys || []).filter(function (key) { return values['resident:' + key] === 0; }));
-        return lairTreasureBelongsToExcludedRole(state.treasure || state.knownTreasure, excluded);
-    }
-
-    function lairSeparateTreasure(state) {
-        if (state.treasureOrigin === 'lair') return;
-        state.treasureOrigin = 'lair';
-        state.encounterLinked = false;
-        state.knownTreasure = null;
-        state.treasure = null;
-        state.generated.treasure = false;
-    }
-
-    function lairRestoreTreasureOwnership(state, encounterTreasure) {
-        // A legacy link is repaired only when both records point to the very same collection.
-        if (state.treasureOrigin !== undefined || !state.separateParty || !encounterTreasure ||
-            state.treasure !== encounterTreasure || !lairNeedsOwnTreasure(state, state.values || {})) return false;
-        lairSeparateTreasure(state);
-        if (state.status === 'ready' && ['elf-castle', 'fairy-castle'].includes(lairClass(state.articleId).treasure)) {
-            state.treasure = lairTreasuryPending();
-        }
-        return true;
-    }
-
-    function lairReconcileRoster(state, proposed, values) {
-        if (!state.population) return { population: proposed };
-        var known = state.population;
-        var remainder = Object.assign(Object.create(null), proposed.byRole);
-        var proposedRoles = lairRoleMap(proposed);
-        var slots = Object.assign(Object.create(null), known.meta && known.meta.lairSlots);
-        var failures = [];
-        var generic = ['castle-population-referee', 'referee-population'].includes(proposed.meta.source);
-        function claim(role, slot, count) {
-            if (!count) return;
-            var available = remainder[slot] || 0;
-            if (!slot || count < 0 || count > available) {
-                failures.push({ code: 'population-membership-conflict', roleKey: role.key, count: count, available: available,
-                    message: role.label + ' — известно ' + count + ', по составу доступно ' + available });
-            } else if ((role.includedInTotal !== false) !== (proposedRoles[slot].includedInTotal !== false)) {
-                failures.push({ code: 'population-membership-conflict', roleKey: role.key,
-                    message: role.label + ': отдельный учёт роли расходится с известным составом' });
-            } else {
-                remainder[slot] -= count;
-            }
-        }
-        var component;
-        if (state.baseId === 'dwarf' && state.popInfo.dwarfComponent) {
-            var details = state.popInfo.dwarfComponent === 'guard' ? state.guardDetails[0] : state.popInfo.greatArmy;
-            component = Object.create(null);
-            if (details) {
-                component.dwarves = details.rankAndFile;
-                details.magi.forEach(function (mage) { component[lairRosterSlot(state, mage, proposed)] = mage.count; });
-            }
-        }
-        known.roles.forEach(function (role) {
-            if (generic && role.includedInTotal === false) return;
-            if (state.baseId === 'dark-elf' && values['chain:' + role.key] !== undefined) {
-                var chain = values['chain:' + role.key];
-                claim(role, 'chain', chain);
-                claim(role, 'leather', role.count - chain);
-                return;
-            }
-            var slot = generic ? proposed.roles[0].key : lairRosterSlot(state, role, proposed);
-            if (component && role.count > (component[slot] || 0)) {
-                failures.push({ code: 'dwarf-component-conflict', roleKey: role.key,
-                    message: role.label + ': выбранная часть племени не вмещает известный отряд' });
-                return;
-            }
-            if (component) component[slot] = (component[slot] || 0) - role.count;
-            claim(role, slot, role.count);
-            if (slot && slot !== role.key) slots[role.key] = slot;
-        });
-        if (failures.length) return { conflicts: failures };
-        var out = lairClone(known);
-        var used = new Set(state.partyRoleKeys);
-        proposed.roles.forEach(function (role) {
-            var count = remainder[role.key];
-            if (!count) return;
-            var key = role.key;
-            var index = 1;
-            while (used.has(key)) key = role.key + '-remaining-' + index++;
-            used.add(key);
-            if (key !== role.key) slots[key] = role.key;
-            out.roles.push(Object.assign({}, role, { key: key, count: count }));
-        });
-        if (Object.keys(slots).length) {
-            out.meta = out.meta || {};
-            out.meta.lairSlots = slots;
-        }
-        return { population: lairRefreshPopulation(out) };
-    }
-
-    function lairSelectResidents(state, values) {
-        var known = state.population;
-        var excluded = new Set(known.roles.filter(function (role) { return values['resident:' + role.key] === 0; })
-            .map(function (role) { return role.key; }));
-        if (!excluded.size) return;
-        state.separateParty = true;
-        var residents = lairClone(known);
-        residents.roles = residents.roles.filter(function (role) { return !excluded.has(role.key); });
-        ['assigned', 'absent', 'casualties'].forEach(function (list) {
-            if (residents[list]) residents[list] = residents[list].filter(function (entry) { return !excluded.has(entry.roleKey); });
-        });
-        state.population = lairRefreshPopulation(residents);
-    }
-
-    function lairDwarfComponent(known, kind) {
-        // The known component already has its people. Supply only the figures the tribe generator needs.
-        var part = { rankAndFile: 0, magi: [] };
-        var totals = { dwarves: 0, 'rune-masters': 0, 'rune-lords': 0, king: 0 };
-        known.roles.forEach(function (role) {
-            var slot = lairRosterSlot({ baseId: 'dwarf' }, role);
-            if (slot) totals[slot] += role.count;
-        });
-        var guard = kind === 'guard';
-        var rolled = known.meta.party.rolled || {};
-        var masters = rolled.masters === undefined ? 6 : rolled.masters;
-        var lords = rolled.lords === undefined ? (guard ? 0 : 6) : rolled.lords;
-        if (totals.dwarves > (rolled.rankAndFile === undefined ? (guard ? 30 : 1200) : rolled.rankAndFile) ||
-            totals['rune-masters'] > masters || totals['rune-lords'] > lords || totals.king > (guard ? 0 : 1)) return null;
-        part.rankAndFile = totals.dwarves;
-        part.magi = [
-            { key: 'rune-masters', creatureId: 'dwarf', caste: 'dwarf-rune-master', count: totals['rune-masters'] },
-            { key: 'rune-lords', creatureId: 'dwarf', caste: 'dwarf-rune-lord', count: totals['rune-lords'] },
-            { key: 'king', creatureId: 'dwarf', caste: 'dwarf-king', count: totals.king }
-        ].filter(function (mage) { return mage.count > 0; });
-        return part;
-    }
-
-    function lairScopedPopulationPlan(state, values, rng) {
-        var opts = Object.assign({}, state.populationOptions);
-        if (lairNeedsOwnTreasure(state, values)) delete opts.treasure;
-        var known = state.population;
-        var meta = (known && known.meta) || {};
-        var partyKind = meta.party && meta.party.kind;
-        var base = state.baseId;
-        if (base === 'dwarf') {
-            opts.indexGuardRolls = true;
-            if (opts.guardParties !== undefined && (opts.guardParties < 1 || opts.guardParties > 6)) {
-                return { conflicts: [{ code: 'dwarf-component-conflict', message: 'В племени должно быть от одного до шести отрядов стражи' }] };
-            }
-            if (partyKind === 'guard' || partyKind === 'great-army') {
-                var component = lairDwarfComponent(known, partyKind);
-                if (!component) return { conflicts: [{ code: 'dwarf-component-conflict', message: 'Численность отряда расходится с известным составом племени' }] };
-                opts[partyKind === 'guard' ? 'knownGuard' : 'knownGreatArmy'] = component;
-            }
-        }
-        if (base === 'troll') {
-            opts.alliedSpellcaster = false; // The outside raid's ally is an encounter fact.
-            if (known && known.roles.some(function (role) { return role.creatureId === 'troll-king' && role.count > 0; })) opts.king = true;
-        }
-        var result = meta.encounter && meta.encounter.result;
-        if (base === 'anakim' && result) {
-            if (result.int != null && opts.int === undefined) opts.int = result.int;
-            if (result.location === 'castle') {
-                if (result.griffins != null && opts.griffins === undefined) opts.griffins = result.griffins;
-                if (result.captives != null && opts.captives === undefined) opts.captives = result.captives;
-            }
-        }
-        if (base === 'ifrit' && result) {
-            if (result.trapped !== undefined) opts.trapped = result.trapped;
-            if (result.multiplier != null) opts.trapMultiplier = result.multiplier;
-            if (result.permanentSpells && Number.isSafeInteger(result.permanentSpells.count)) opts.ifrit = result;
-        }
-        if (base === 'dragon' && known) {
-            var dragon = known.roles.find(function (role) { return role.dragon; });
-            if (dragon) opts.dragon = dragon.dragon;
-        }
-        if (base === 'trau' && opts.count === undefined && !opts.trollLair) {
-            return { status: 'needs-decision', decisions: [lairDecision('population', 'Полное население пещеры трау', 1, null)] };
-        }
-        if (base === 'griffin' && result && !result.inNest && opts.number === undefined) {
-            opts.number = result.number;
-            if (opts.terrain === undefined) opts.terrain = result.terrain;
-        }
-        var plan = lairGeneratePopulation(state.articleId, opts, rng);
-        if (base === 'ogre') {
-            if (opts.populationNumber != null) plan.rolled.ogres = opts.populationNumber;
-            if (opts.females != null) plan.rolled.ogreFemales = opts.females;
-            if (plan.status === 'ready') {
-                plan.population.roles[0].count -= plan.population.roles[1].count;
-                lairRefreshPopulation(plan.population);
-            }
-        }
-        return plan;
-    }
-
-    function lairRollPopulationPlan(state, values, rng) {
-        // Replay only the site's recorded population dice. A new component can draw from the live source.
-        if (state.populationRollStart === undefined) state.populationRollStart = state.rolls.length;
-        var recorded = new Map();
-        var legacyGuardIndex = state.populationOptions.legacyGuardIndex;
-        function key(sides, purpose) { return JSON.stringify([sides, purpose || null]); }
-        state.rolls.slice(state.populationRollStart).forEach(function (roll) {
-            var purpose = roll.purpose;
-            if (legacyGuardIndex && purpose === 'к6 мастеров рун стражи') purpose += ' ' + legacyGuardIndex++;
-            var id = key(roll.sides, purpose);
-            if (!recorded.has(id)) recorded.set(id, []);
-            recorded.get(id).push(roll.face);
-        });
-        var before = rng.log().length;
-        var source = createRollSource(undefined, function (sides, purpose) {
-            var faces = recorded.get(key(sides, purpose));
-            return faces && faces.length ? faces.shift() : rng.dN(sides, purpose);
-        });
-        source.artifacts = rng.artifacts;
-        var plan = lairScopedPopulationPlan(state, values, source);
-        state.rolls = state.rolls.concat(rng.log().slice(before));
-        return plan;
-    }
-
-    function lairAdvancePopulationScope(state, values, rng, retryConflict) {
-        if (state.populationScope === 'party' && values.populationMembership !== undefined) {
-            var membership = values.populationMembership;
-            if (membership !== 1) {
-                state.decisions.filter(lairMembershipDetail).forEach(function (spec) { delete values[spec.id]; });
-                state.decisions = state.decisions.filter(function (spec) { return !lairMembershipDetail(spec); });
-            }
-            var specs = state.decisions;
-            function requireDecision(spec) {
-                if (!specs.some(function (d) { return d.id === spec.id; })) specs.push(spec);
-                var prefilled = lairDecisionValue(state.populationOptions, spec.id);
-                if (values[spec.id] === undefined && prefilled !== undefined) values[spec.id] = prefilled;
-            }
-            if (membership === 2) {
-                if (state.baseId === 'dwarf') lairDwarfSideDecisions(state).forEach(requireDecision);
-                lairDropPendingPopulationDecisions(state, values);
-                lairSetCompletePopulation(state, state.population, false);
-                return null;
-            }
-            var known = membership === 1 ? state.population : null;
-            var native = state.populationOptions && state.populationOptions.native;
-            if (known) {
-                known.roles.forEach(function (role) {
-                    if (native ? role.category === 'allies' || role.category === 'mounts' : !lairResidentRole(state, role)) {
-                        requireDecision(lairPopulationChoice('resident:' + role.key, role.label,
-                            ['Встречены вместе с отрядом', 'Обитают в логове']));
-                    }
-                    if (state.baseId === 'dark-elf' && role.creatureId === 'dark-elf' && !['chain', 'leather'].includes(role.armor)) {
-                        requireDecision(lairDecision('chain:' + role.key, role.label + ' в кольчугах', 0, role.count));
-                    }
-                });
-                var kind = known.meta && known.meta.party && known.meta.party.kind;
-                if (state.baseId === 'dwarf' && !native && !['guard', 'great-army'].includes(kind)) {
-                    requireDecision(lairPopulationChoice('dwarfComponent', 'К какой части племени относится отряд', ['Один отряд стражи', 'Великое войско']));
-                }
-            }
-            var populationDecisions = specs.filter(lairMembershipDetail);
-            var membershipCheck = lairValidateDecisions({ ...state, decisions: populationDecisions }, values);
-            if (membershipCheck.errors.length) return Object.assign(lairPending(state, populationDecisions, { issues: membershipCheck.errors }), { status: 'invalid' });
-            if (membershipCheck.missing.length) return null;
-            var recordedParty = state.population;
-            var wasSeparate = state.separateParty;
-            function unresolvedComposition(issues) {
-                // A failed proposal does not remove any role from the still-observed party.
-                state.population = recordedParty;
-                if (wasSeparate === undefined) delete state.separateParty;
-                else state.separateParty = wasSeparate;
-                if (state.popInfo) delete state.popInfo.excludedParty;
-                return lairRecordPopulationConflict(state, issues);
-            }
-            if (known) lairSelectResidents(state, values);
-            else {
-                state.separateParty = true;
-                state.population = null;
-            }
-            var excludedParty = known ? lairExcludedPartyDelta(recordedParty, state.population, wasSeparate) : null;
-            if (known && native) {
-                lairDropPendingPopulationDecisions(state, values);
-                lairSetCompletePopulation(state, state.population, false);
-                return null;
-            }
-            state.populationScope = state.population ? 'partial' : 'undetermined';
-            var plan = lairRollPopulationPlan(state, values, rng);
-            if (plan.conflicts) return unresolvedComposition(plan.conflicts);
-            if (state.baseId === 'dwarf' && plan.party) {
-                var summaries = plan.party.guardDetails || [];
-                plan.guardDetails = summaries.map(function (guard) { return { rankAndFile: guard.rankAndFile, magi: guard.magi }; });
-            }
-            lairRecordPopulationPlan(state, plan);
-            (plan.decisions || []).forEach(requireDecision);
-            if (state.baseId === 'dwarf') lairDwarfSideDecisions(state).forEach(requireDecision);
-            state.popInfo.reconcile = true;
-            state.popInfo.populationDecisionIds = (plan.decisions || []).map(function (d) { return d.id; });
-            if (state.baseId === 'dwarf' && known && plan.party) {
-                state.popInfo.dwarfComponent = kind === 'guard' || kind === 'great-army' ? kind : (values.dwarfComponent === 0 ? 'guard' : 'great-army');
-                if (state.popInfo.dwarfComponent === 'great-army') state.popInfo.greatArmy = {
-                    rankAndFile: plan.party.greatArmy.rankAndFile, magi: plan.party.greatArmy.magi
-                };
-            }
-            if (plan.population && plan.status === 'ready') {
-                var assembled = lairReconcileRoster(state, plan.population, values);
-                if (assembled.conflicts) return unresolvedComposition(assembled.conflicts);
-                lairSetCompletePopulation(state, assembled.population, plan.generated);
-            }
-            if (excludedParty && state.population && state.populationScope !== 'complete') state.popInfo.excludedParty = excludedParty;
-            if (values.populationMembership === 0 && lairNeedsOwnTreasure(state, values)) lairSeparateTreasure(state);
-        }
-        if (!state.popInfo) state.popInfo = {};
-        var hadConflict = Boolean(state.popInfo.scopeConflicts);
-        if (hadConflict && (!state.popInfo.reconcile || !retryConflict)) {
-            return lairPopulationConflict(state, state.popInfo.scopeConflicts);
-        }
-        if (!state.popInfo.reconcile) return null;
-        var planSpecs = state.decisions.filter(function (spec) {
-            return (state.popInfo.populationDecisionIds || []).includes(spec.id);
-        });
-        var check = lairValidateDecisions({ ...state, decisions: planSpecs }, values);
-        if (check.errors.length) return Object.assign(lairPending(state, planSpecs, { issues: check.errors }), { status: 'invalid' });
-        if (check.missing.length) {
-            if (hadConflict) return lairPopulationConflict(state, state.popInfo.scopeConflicts);
-            return null;
-        }
-        if (hadConflict) {
-            var observed = state.population;
-            var separateBefore = state.separateParty;
-            if (values.populationMembership === 1 && observed) {
-                lairSelectResidents(state, values);
-                var reexcluded = lairExcludedPartyDelta(observed, state.population, separateBefore);
-                if (reexcluded) state.popInfo.excludedParty = reexcluded;
-            }
-            delete state.popInfo.scopeConflicts;
-        }
-        var candidate = lairResolvePopulation({ ...state, population: null }, values, rng);
-        if (candidate.status !== 'ready') return lairPending(state, candidate.missing || planSpecs, { issues: candidate.issues || [] });
-        if (state.baseId === 'ogre') {
-            candidate.population.roles[0].count -= candidate.population.roles[1].count;
-            lairRefreshPopulation(candidate.population);
-        }
-        var result = lairReconcileRoster(state, candidate.population, values);
-        if (result.conflicts) return lairRecordPopulationConflict(state, result.conflicts);
-        if (state.partyRoleKeys && lairNeedsOwnTreasure(state, values)) lairSeparateTreasure(state);
-        lairSetCompletePopulation(state, result.population, candidate.generated);
-        return null;
-    }
-
-    function lairSetCompletePopulation(state, population, generated) {
-        if (!state.popInfo) state.popInfo = {};
-        state.population = population;
-        state.populationScope = 'complete';
-        state.generated.population = Boolean(generated);
-        state.popInfo.status = 'ready';
-        delete state.popInfo.party;
-        delete state.popInfo.needsBuild;
-        delete state.popInfo.reconcile;
-        delete state.popInfo.greatArmy;
-        delete state.popInfo.scopeConflicts;
-        delete state.popInfo.excludedParty;
-        delete state.populationOptions;
-    }
-
     function lairMastersFromPopulation(state) {
         var pop = state.population;
         if (!pop) return { masters: [], note: 'Население не определено' };
         var masters = [];
         var base = lairBaseId(state.articleId);
         if (base === 'dwarf') {
-            var masterCount = lairSlotCount(pop, 'rune-masters');
-            var lordCount = lairSlotCount(pop, 'rune-lords');
-            var kingCount = lairSlotCount(pop, 'king');
+            var masterCount = (pop.byRole['rune-masters'] || 0);
+            var lordCount = (pop.byRole['rune-lords'] || 0);
+            var kingCount = (pop.byRole['king'] || 0);
             var i;
             for (i = 0; i < masterCount; i++) {
                 masters.push(lairCreateMaster({
@@ -12024,8 +11378,8 @@ var PSIU316 = (function () {
                 }));
             }
         } else if (base === 'troll') {
-            var lords = lairSlotCount(pop, 'troll-lords') + lairSlotCount(pop, 'troll-lord-magi');
-            var trollKing = lairSlotCount(pop, 'troll-king');
+            var lords = (pop.byRole['troll-lords'] || 0) + (pop.byRole['troll-lord-magi'] || 0);
+            var trollKing = pop.byRole['troll-king'] || 0;
             var known = state.trollRunes || [];
             for (var t = 0; t < lords; t++) {
                 masters.push(lairCreateMaster({
@@ -12241,9 +11595,9 @@ var PSIU316 = (function () {
             out.push({ id: 'throne-room-door', label: 'Дверь тронного зала' });
         } else if (structure.kind === 'troll-cave-complex') {
             out.push({ id: 'main-communal-door', label: 'Вход в общую пещеру' });
-            var lords = state.population ? lairSlotCount(state.population, 'troll-lords') : 0;
+            var lords = (state.population && state.population.byRole['troll-lords']) || 0;
             for (var i = 0; i < lords; i++) out.push({ id: 'lord-' + (i + 1) + '-door', label: 'Дверь покоев владыки ' + (i + 1) });
-            if (state.population && lairSlotCount(state.population, 'troll-king')) out.push({ id: 'king-door', label: 'Дверь покоев короля' });
+            if (state.population && state.population.byRole['troll-king']) out.push({ id: 'king-door', label: 'Дверь покоев короля' });
             out.push({ id: 'hoard-door', label: 'Дверь кладовой' });
         }
         return out;
@@ -12462,20 +11816,10 @@ var PSIU316 = (function () {
         return Object.assign({ id: id, category: category, status: 'aggregate' }, fields || {});
     }
 
-    function lairTreasuryPending() {
-        return { status: 'needs-decision', final: false, entries: [],
-            missing: [{ id: 'treasuryRolls', label: 'Число бросков казны эльфийского замка', kind: 'count', min: 0, max: null }],
-            note: 'Книга не задаёт число бросков; известное число должен дать Рефери' };
-    }
-
     function lairBuildTreasure(state, values, rng) {
         if (state.treasure && (state.treasure.final || (state.treasure.entries || []).some(function (entry) { return entry.hoard || entry.profileResolution; })
             || (state.treasure.communal && state.treasure.communal.hoard))) return state.treasure;
         var cls = lairClass(state.articleId);
-        if (state.encounterLinked && !state.knownTreasure) {
-            state.treasure = { status: 'not-created', final: true, entries: [], note: 'Добыча относится к уже сгенерированной встрече; второй сбор не создаётся' };
-            return state.treasure;
-        }
         var known = state.knownTreasure;
         if (known) {
             if (known.entries) {
@@ -12493,17 +11837,17 @@ var PSIU316 = (function () {
         if (cls.treasure === 'goblin') {
             var gobMultiplier = 2;
             add(lairTreasureEntry('goblin-unarmored', 'individual', {
-                owner: 'Гоблины без доспехов', roleKey: 'unarmored', count: lairSlotCount(pop, 'unarmored'),
+                owner: 'Гоблины без доспехов', roleKey: 'unarmored', count: pop.byRole['unarmored'] || 0,
                 profile: { coins: [{ metal: 'bronze', dice: 'd6', min: 1, max: 6 }] }, multiplier: gobMultiplier, carried: true, storage: 'при себе',
                 source: 'Приложение I. Гоблин. Добыча; в логове количество удваивается'
             }));
             add(lairTreasureEntry('goblin-armored', 'individual', {
-                owner: 'Гоблины в кожаных доспехах', roleKey: 'armored', count: lairSlotCount(pop, 'armored'),
+                owner: 'Гоблины в кожаных доспехах', roleKey: 'armored', count: pop.byRole['armored'] || 0,
                 profile: { coins: [{ metal: 'bronze', min: 10, max: 100 }] }, multiplier: gobMultiplier, carried: true, storage: 'при себе',
                 source: 'Приложение I. Гоблин. Добыча; в логове количество удваивается'
             }));
             add(lairTreasureEntry('goblin-king', 'individual', {
-                owner: 'Гоблинский король', roleKey: 'king', count: lairSlotCount(pop, 'king'),
+                owner: 'Гоблинский король', roleKey: 'king', count: pop.byRole['king'] || 0,
                 profile: FAE_TREASURE.goblin.king, multiplier: gobMultiplier, carried: true, storage: 'при короле',
                 source: 'Приложение I. Гоблин. Добыча короля; в логове количество удваивается'
             }));
@@ -12515,7 +11859,7 @@ var PSIU316 = (function () {
             Object.keys(profiles).forEach(function (caste) {
                 var roleKey = caste === 'dwarf' ? 'dwarves' : (caste === 'dwarf-rune-master' ? 'rune-masters' : (caste === 'dwarf-rune-lord' ? 'rune-lords' : 'king'));
                 add(lairTreasureEntry('dwarf-' + caste, 'individual', {
-                    owner: caste, roleKey: roleKey, count: lairSlotCount(pop, roleKey),
+                    owner: caste, roleKey: roleKey, count: pop.byRole[roleKey] || 0,
                     profile: profiles[caste].lair || profiles[caste],
                     stored: true, storage: caste === 'dwarf-king' ? 'тронный зал и тайники' : 'личные покои',
                     valueMultipliersApplyTo: 'items',
@@ -12526,17 +11870,17 @@ var PSIU316 = (function () {
             return state.treasure;
         }
         if (cls.treasure === 'troll') {
-            add(lairTreasureEntry('troll-rank', 'individual', { owner: 'Рядовые тролли', roleKey: 'trolls', count: lairSlotCount(pop, 'trolls'), profile: FAE_TREASURE.troll.rank, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
-            add(lairTreasureEntry('ogre-rank', 'individual', { owner: 'Огры', roleKey: 'ogres', count: lairSlotCount(pop, 'ogres'), profile: FAE_TREASURE.troll.ogre, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
-            add(lairTreasureEntry('trau-rank', 'individual', { owner: 'Трау', roleKey: 'trau', count: lairSlotCount(pop, 'trau'), profile: FAE_TREASURE.troll.trau, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
+            add(lairTreasureEntry('troll-rank', 'individual', { owner: 'Рядовые тролли', roleKey: 'trolls', count: pop.byRole['trolls'] || 0, profile: FAE_TREASURE.troll.rank, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
+            add(lairTreasureEntry('ogre-rank', 'individual', { owner: 'Огры', roleKey: 'ogres', count: pop.byRole['ogres'] || 0, profile: FAE_TREASURE.troll.ogre, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
+            add(lairTreasureEntry('trau-rank', 'individual', { owner: 'Трау', roleKey: 'trau', count: pop.byRole['trau'] || 0, profile: FAE_TREASURE.troll.trau, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
             add(lairTreasureEntry('troll-lords', 'additional', {
-                owner: 'Владыки', roleKey: 'troll-lords', count: lairSlotCount(pop, 'troll-lords'),
+                owner: 'Владыки', roleKey: 'troll-lords', count: pop.byRole['troll-lords'] || 0,
                 outsideProfile: FAE_TREASURE.troll.lord.outside, lairExtraProfile: FAE_TREASURE.troll.lord.lairExtra,
                 additionalInLair: true, stored: true, storage: 'покои и тайники',
                 carriedBy: 'rank-troll', onBehalfOf: 'lord', jewelryWornByOwner: true
             }));
             add(lairTreasureEntry('troll-king', 'additional', {
-                owner: 'Король троллей', roleKey: 'troll-king', count: lairSlotCount(pop, 'troll-king'),
+                owner: 'Король троллей', roleKey: 'troll-king', count: pop.byRole['troll-king'] || 0,
                 outsideProfile: FAE_TREASURE.troll.king.outside, lairExtraProfile: FAE_TREASURE.troll.king.lairExtra,
                 additionalInLair: true, stored: true, storage: 'покои и тайники',
                 carriedBy: 'trau-or-ogre', onBehalfOf: 'king', jewelryWornByOwner: true
@@ -12570,7 +11914,7 @@ var PSIU316 = (function () {
             return state.treasure;
         }
         if (cls.treasure === 'hoard:ghoul') {
-            var ghouls = lairSlotCount(pop, 'ghouls');
+            var ghouls = pop.byRole['ghouls'] || 0;
             state.treasure = { status: 'resolved', final: true, entries: [
                 { id: 'ghoul-hoard', category: 'communal', hoard: ghoulHoard({ ghouls: ghouls, state: state.artifactState }, rng), source: 'Приложение I. Гуль. Сокровища', note: 'Клад включает к6 бронзовых за каждого гуля' }
             ] };
@@ -12581,7 +11925,7 @@ var PSIU316 = (function () {
             var djinnLairKind = info.lairKind || (state.startOptions && state.startOptions.lairKind) || null;
             var hoards = [];
             if (djinnLairKind === 'castle') {
-                var ordinary = lairSlotCount(pop, 'djinns');
+                var ordinary = pop.byRole['djinns'] || 0;
                 for (var o = 0; o < ordinary; o++) hoards.push(djinnHoard({ state: state.artifactState }, rng));
                 hoards.push(djinnHoard({ lord: true, state: state.artifactState }, rng));
             } else {
@@ -12601,7 +11945,7 @@ var PSIU316 = (function () {
             return state.treasure;
         }
         if (cls.treasure === 'hoard:naga') {
-            var nagas = lairSlotCount(pop, 'nagas');
+            var nagas = pop.byRole['nagas'] || 0;
             var nagaHoards = [];
             for (var n = 0; n < nagas; n++) nagaHoards.push(nagaHoard({ state: state.artifactState }, rng));
             state.treasure = { status: 'resolved', final: true, entries: [
@@ -12663,24 +12007,24 @@ var PSIU316 = (function () {
             return state.treasure;
         }
         if (cls.treasure === 'special:ogre') {
-            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('ogre-money', 'individual', { owner: 'Огры', roleKey: 'ogres', count: lairSlotCount(pop, 'ogres'), profile: FAE_TREASURE.troll.ogre, note: 'Отдельная проверка 11–12 (2к6) для каждого огра' })] };
+            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('ogre-money', 'individual', { owner: 'Огры', roleKey: 'ogres', count: pop.byRole['ogres'] || 0, profile: FAE_TREASURE.troll.ogre, note: 'Отдельная проверка 11–12 (2к6) для каждого огра' })] };
             return state.treasure;
         }
         if (cls.treasure === 'special:trau') {
-            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('trau-gems', 'individual', { owner: 'Трау', roleKey: 'trau', count: lairSlotCount(pop, 'trau'), profile: FAE_TREASURE.troll.trau, note: 'Отдельная проверка 11–12 (2к6) для каждого трау' })] };
+            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('trau-gems', 'individual', { owner: 'Трау', roleKey: 'trau', count: pop.byRole['trau'] || 0, profile: FAE_TREASURE.troll.trau, note: 'Отдельная проверка 11–12 (2к6) для каждого трау' })] };
             return state.treasure;
         }
         if (cls.treasure === 'special:cyclops') {
             var cycCaches = [rollCache({ state: state.artifactState }, rng), rollCache({ state: state.artifactState }, rng)];
-            state.treasure = { status: 'resolved', final: true, entries: cycCaches.map(function (cache, i) { return { id: 'cyclops-cache-' + (i + 1), category: 'stored', cache: cache, source: 'Приложение I. Циклоп. Сокровища' }; }).concat([{ id: 'cyclops-flock', category: 'separate', status: 'aggregate', count: lairSlotCount(pop, 'sheep'), valueSilverEach: 3, note: 'Овцы по 3 серебряных' }]) };
+            state.treasure = { status: 'resolved', final: true, entries: cycCaches.map(function (cache, i) { return { id: 'cyclops-cache-' + (i + 1), category: 'stored', cache: cache, source: 'Приложение I. Циклоп. Сокровища' }; }).concat([{ id: 'cyclops-flock', category: 'separate', status: 'aggregate', count: pop.byRole['sheep'] || 0, valueSilverEach: 3, note: 'Овцы по 3 серебряных' }]) };
             return state.treasure;
         }
         if (cls.treasure === 'special:lycanthrope') {
-            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('lycanthrope-money', 'stored', { owner: 'Ликантропы', roleKey: 'lycanthropes', count: lairSlotCount(pop, 'lycanthropes'), profile: { coins: [{ metal: 'bronze', min: 10, max: 100 }] }, note: 'В логове по 10–100 бронзовых на каждого оборотня' })] };
+            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('lycanthrope-money', 'stored', { owner: 'Ликантропы', roleKey: 'lycanthropes', count: pop.byRole['lycanthropes'] || 0, profile: { coins: [{ metal: 'bronze', min: 10, max: 100 }] }, note: 'В логове по 10–100 бронзовых на каждого оборотня' })] };
             return state.treasure;
         }
         if (cls.treasure === 'special:naga') {
-            var nagasSpecial = lairSlotCount(pop, 'nagas');
+            var nagasSpecial = pop.byRole['nagas'] || 0;
             var nagaSpecialHoards = [];
             for (var ns = 0; ns < nagasSpecial; ns++) nagaSpecialHoards.push(nagaHoard({ state: state.artifactState }, rng));
             state.treasure = { status: 'resolved', final: true, entries: [
@@ -12691,7 +12035,7 @@ var PSIU316 = (function () {
         if (cls.treasure === 'elf-castle' || cls.treasure === 'fairy-castle') {
             var suppliedRolls = values.treasuryRolls !== undefined ? values.treasuryRolls : state.treasuryRolls;
             if (suppliedRolls === undefined || suppliedRolls === null) {
-                state.treasure = lairTreasuryPending();
+                state.treasure = { status: 'needs-decision', final: false, entries: [], missing: [{ id: 'treasuryRolls', label: 'Число бросков казны эльфийского замка', kind: 'count', min: 0, max: null }], note: 'Книга не задаёт число бросков; известное число должен дать Рефери' };
                 return state.treasure;
             }
             var multiplier = cls.treasure === 'fairy-castle' ? 2 : 1;
@@ -12714,30 +12058,13 @@ var PSIU316 = (function () {
         var previousValues = state.values || {};
         var values = lairMergeDecisions(state, decisions);
         var check = lairValidateDecisions(state, values, decisions);
-        function invalidDecisions() {
-            var retry = state.partyRoleKeys ? state.decisions.filter(function (spec) {
-                return values[spec.id] === undefined || check.errors.some(function (issue) { return issue.id === spec.id; });
-            }) : check.missing;
-            return Object.assign(lairPending(state, retry, { issues: check.errors }), { status: 'invalid' });
-        }
-        if (check.errors.length) return invalidDecisions();
+        if (check.errors.length) return Object.assign(lairPending(state, check.missing, { issues: check.errors }), { status: 'invalid' });
         var declared = {};
         (state.decisions || []).forEach(function (d) { declared[d.id] = true; });
         var changed = Object.keys(values).filter(function (k) {
             return declared[k] && previousValues[k] !== undefined && JSON.stringify(previousValues[k]) !== JSON.stringify(values[k]);
         });
-        if (state.treasureOrigin === 'lair' && state.treasure && state.treasure.baseRolls !== undefined &&
-            values.treasuryRolls !== undefined && values.treasuryRolls !== state.treasure.baseRolls) changed.push('treasuryRolls');
-        var revisingMembership = state.partyRoleKeys && state.populationScope !== 'complete' && state.popInfo && state.popInfo.scopeConflicts &&
-            state.decisions.some(function (spec) { return lairMembershipDecisionSpec(spec) && changed.includes(spec.id); });
-        var retryingConflict = Boolean(!revisingMembership && state.partyRoleKeys && state.populationScope !== 'complete' &&
-            state.popInfo && state.popInfo.scopeConflicts &&
-            changed.some(function (id) { return (state.popInfo.populationDecisionIds || []).includes(id); }));
-        var lockedPopulation = state.partyRoleKeys && state.populationScope !== 'party' && changed.some(function (id) {
-            return (!revisingMembership && lairMembershipDecisionSpec({ id: id })) ||
-                (state.populationScope === 'complete' && (state.popInfo.populationDecisionIds || []).includes(id));
-        });
-        if ((state.status === 'ready' && changed.length) || lockedPopulation) {
+        if (state.status === 'ready' && changed.length) {
             return {
                 status: 'locked',
                 articleId: state.articleId,
@@ -12745,36 +12072,6 @@ var PSIU316 = (function () {
                 changed: changed,
                 note: 'Готовое логово не пересобирается; для изменения численности используйте correctPopulation'
             };
-        }
-        if (revisingMembership) {
-            lairRestoreExcludedParty(state);
-            var known = state.population && lairRoleMap(state.population);
-            var missingRole = state.partyRoleKeys.some(function (key) {
-                return (!known || !known[key]) && (values.populationMembership === 2 || values['resident:' + key] === 1);
-            });
-            if (missingRole) return lairRecordPopulationConflict(state, (state.popInfo.scopeConflicts || []).concat([
-                { code: 'missing-encounter-role', message: 'В сохранённой записи нет всех ролей, необходимых для этого решения.' }
-            ]));
-            if (!state.populationOptions) {
-                // Earlier conflict saves kept the site's dice log but dropped the preparation options.
-                var previousParty = state.population && state.population.meta && state.population.meta.party;
-                var previousGuard = state.popInfo.dwarfComponent === 'guard' || (previousParty && previousParty.kind === 'guard');
-                state.populationOptions = { decisions: {}, legacyGuardIndex: previousGuard ? 2 : 1 };
-                state.populationRollStart = 0;
-            }
-            state.guardDetails = null;
-            state.populationScope = 'party';
-            delete state.popInfo.scopeConflicts;
-            delete state.popInfo.excludedParty;
-        }
-        if (state.partyRoleKeys && state.populationScope !== 'complete') {
-            var scoped = lairAdvancePopulationScope(state, values, rng || createRollSource([]), retryingConflict);
-            if (scoped) {
-                if (state.popInfo.scopeConflicts) state.values = values;
-                return scoped;
-            }
-            check = lairValidateDecisions(state, values);
-            if (check.errors.length) return invalidDecisions();
         }
         if (check.missing.length) {
             state.values = values;
@@ -12804,26 +12101,18 @@ var PSIU316 = (function () {
             state.popInfo.party = null;
             state.popInfo.needsBuild = false;
         }
-        if (state.partyRoleKeys && state.populationScope === 'complete' && lairNeedsOwnTreasure(state, values)) {
-            lairSeparateTreasure(state);
-        }
         if (!state.magic) {
             state.magic = lairBuildMagic(state, values, rng || createRollSource([]));
             state.generated.magic = true;
         }
-        var resolveOwnTreasury = state.treasureOrigin === 'lair' && state.treasure && state.treasure.status === 'needs-decision' &&
-            state.treasure.missing && state.treasure.missing.some(function (spec) { return spec.id === 'treasuryRolls'; }) &&
-            values.treasuryRolls !== undefined;
-        if (!state.treasure || resolveOwnTreasury) {
+        if (!state.treasure) {
             state.treasure = lairBuildTreasure(state, values, rng || createRollSource([])) || { status: 'none', final: true, entries: [] };
             state.generated.treasure = state.treasure.status !== 'needs-decision';
-            if (resolveOwnTreasury) state.unresolved = (state.unresolved || []).filter(function (issue) { return issue.code !== 'treasure-unresolved'; });
         }
         state.values = values;
         if (state.removedTreasure && state.treasure) state.treasure.removed = state.removedTreasure;
         state.reinforcements = (state.population.unassigned || []).filter(function (u) { return u.includedInTotal !== false; }).map(function (u) { return { roleKey: u.roleKey, label: u.label, count: u.count }; });
         state.status = 'ready';
-        if (state.populationScope) state.populationScope = 'complete';
         if (state.treasure && state.treasure.status === 'needs-decision') {
             state.generated.treasure = false;
             state.unresolved = (state.unresolved || []).concat([{ code: 'treasure-unresolved', message: state.treasure.note || 'Добыча требует решения Рефери' }]);
@@ -12835,7 +12124,42 @@ var PSIU316 = (function () {
 
     function lairCreate(articleId, opts, rng) {
         var state = lairStart(articleId, opts, rng);
-        return lairFinish(state, state.partyRoleKeys ? {} : (opts && opts.decisions) || {}, rng);
+        return lairFinish(state, (opts && opts.decisions) || {}, rng);
+    }
+
+    function lairEncounterHasExplicitPopulation(generation) {
+        if (!generation) return false;
+        if (Array.isArray(generation) || lairHasLedger(generation) || Array.isArray(generation.roles)) return true;
+        var source = lairPopulationSource(generation);
+        return Boolean(source && source !== generation);
+    }
+
+    function lairEncounterNativePopulation(articleId, generation) {
+        if (!generation) return false;
+        var party = generation.party || generation;
+        if (!party) return false;
+        var base;
+        try { base = lairBaseId(articleId); } catch (error) { return false; }
+        if (party.people !== base) return false;
+        if (base === 'goblin' || base === 'dark-elf') return party.kind === 'lair';
+        if (base === 'dwarf') return party.kind === 'tribe';
+        if (base === 'troll') {
+            var source = String(party.source || generation.source || '');
+            return party.kind === 'lair' || /Логово/.test(source) || Boolean(party.options && party.options.location === 'lair');
+        }
+        return false;
+    }
+
+    function lairEncounterInLair(encounter, generation) {
+        if (encounter && encounter.input) {
+            if (encounter.input.location === 'lair' || encounter.input.inLair === true) return true;
+            if (encounter.input.context && encounter.input.context.lair === true) return true;
+        }
+        if (generation) {
+            if (generation.location === 'lair') return true;
+            if (generation.result && generation.result.location === 'lair') return true;
+        }
+        return false;
     }
 
     function lairFromEncounter(encounter, opts) {
@@ -12845,32 +12169,26 @@ var PSIU316 = (function () {
         var articleId = opts.articleId || encounter.articleId || generation.articleId || generation.people || generation.creatureId || generation.id;
         if (!articleId) throw new Error('Встреча не указывает статью');
         var previous = encounter.lair && (encounter.lair.state || encounter.lair);
-        if (previous && previous.kind === 'lair' && previous.articleId === articleId && (opts.population == null || opts.population === previous.population)) {
-            var reopened = lairDeserialize(lairSerialize(previous));
-            if (encounter.treasure && encounter.treasure.status !== 'from-lair' && encounter.treasure.treasure === previous.treasure) {
-                lairRestoreTreasureOwnership(reopened, reopened.treasure);
-            }
-            if (reopened.population && reopened.partyRoleKeys && !reopened.separateParty) lairPopulationFacts(reopened.population, generation);
-            return reopened;
+        if (previous && previous.kind === 'lair' && previous.articleId === articleId && opts.population === undefined) {
+            return lairDeserialize(lairSerialize(previous));
         }
-        var source = Object.assign({}, generation);
-        var encounterTreasure = encounter.generation ? encounter.treasure && encounter.treasure.treasure : generation.treasure;
-        var treasure = opts.treasure !== undefined ? opts.treasure : encounterTreasure;
-        // A fae party's treasure descriptor is metadata, not a second loot collection.
-        if (opts.treasure === undefined && !encounter.generation && generation.people && generation.kind &&
-            !generation.articleId && !generation.id && treasure && !treasure.entries && !treasure.type && !treasure.kind) treasure = null;
-        delete source.treasure;
-        var copy = Object.assign({}, opts, { encounter: source, mode: opts.mode || 'visit' });
-        if (opts.population === generation) copy.partyPopulation = opts.population;
-        if (treasure) copy.treasure = lairClone(treasure);
-        var rng = opts.rng || createRollSource([]);
+        var copy = Object.assign({}, opts, { mode: opts.mode || 'visit' });
         delete copy.rng;
+        delete copy.encounter;
+        if (opts.population === undefined &&
+            (lairEncounterHasExplicitPopulation(generation) || lairEncounterNativePopulation(articleId, generation))) {
+            copy.population = generation;
+        }
+        if (opts.population === undefined && copy.population === undefined && opts.populationNumber === undefined &&
+            lairEncounterInLair(encounter, generation) && Number.isSafeInteger(generation.total) && generation.total > 0) {
+            copy.populationNumber = generation.total;
+        }
+        var rng = opts.rng || createRollSource([]);
         var state = lairStart(articleId, copy, rng);
         if (state.status === 'not-applicable') return state;
-        state.treasureOrigin = opts.treasure === undefined || (treasure && treasure === encounterTreasure) ? 'encounter' : 'lair';
-        state.encounterLinked = state.treasureOrigin === 'encounter';
-        if (treasure) state.treasure = state.knownTreasure = copy.treasure;
-        if (state.separateParty) lairSeparateTreasure(state);
+        state.encounterLinked = true;
+        if (opts.treasure !== undefined) state.treasure = state.knownTreasure = lairClone(opts.treasure);
+        if (copy.population !== undefined) state.generated.population = false;
         return state;
     }
 
@@ -12902,7 +12220,7 @@ var PSIU316 = (function () {
             var total = out.population.total;
             if (structure.kind === 'goblin-cave-complex') {
                 total = out.population.roles.filter(function (r) { return r.creatureId === 'goblin' && r.key !== 'king' && r.key !== 'goblins'; }).reduce(function (s, r) { return s + r.count; }, 0);
-                if (!total) total = lairSlotCount(out.population, 'unarmored') + lairSlotCount(out.population, 'armored');
+                if (!total) total = (out.population.byRole.unarmored || 0) + (out.population.byRole.armored || 0);
             }
             var chambers = Math.floor(total / 30);
             var tunnels = Math.round(total * 0.6 * 10) / 10;
@@ -12954,7 +12272,7 @@ var PSIU316 = (function () {
             (out.baseId === 'troll' ? { lord: ['troll-lords', 'troll-lord-magi'], king: ['troll-king'] } : {});
         Object.keys(masterRoles).forEach(function (role) {
             var recorded = (out.magic && out.magic.masters || []).filter(function (m) { return m.role === role; }).length;
-            var available = masterRoles[role].reduce(function (sum, key) { return sum + lairSlotCount(out.population, key); }, 0);
+            var available = masterRoles[role].reduce(function (sum, key) { return sum + (out.population.byRole[key] || 0); }, 0);
             if (recorded > available) conflict('magic.masters.' + role, recorded, available, 'Известных хранителей Рун больше исправленной численности');
         });
         if (conflicts.length) return {
@@ -16224,22 +15542,20 @@ var PSIU316 = (function () {
                 if (out.input.lair && !out.lair) {
                     var lairResult = encounterPrepareLair(out, out.input.lair, rng);
                     out.lair = lairResult;
-                    if (lairResult && ['needs-decision', 'invalid', 'conflict'].includes(lairResult.status)) {
-                        encounterPause(out, 'referee', 'lair', lairResult.missing || lairResult.decisions || [], { lair: lairResult });
+                    if (lairResult && (lairResult.status === 'needs-decision' || lairResult.status === 'invalid')) {
+                        encounterPause(out, 'referee', 'lair', lairResult.decisions || [], { lair: lairResult });
                         return encounterCapture(out, rng, before);
                     }
-                } else if (out.lair && ['needs-decision', 'invalid', 'conflict'].includes(out.lair.status)) {
-                    var draftLair = out.lair.state || out.lair;
-                    var lairDecisions = draftLair.partyRoleKeys ? patch && patch.decisions : out.decisions;
-                    if (!lairDecisions || !Object.keys(lairDecisions).length) {
-                        encounterPause(out, 'referee', 'lair', out.lair.missing || out.lair.decisions || [], { lair: out.lair });
+                } else if (out.lair && (out.lair.status === 'needs-decision' || out.lair.status === 'invalid')) {
+                    if (!out.decisions || !Object.keys(out.decisions).length) {
+                        encounterPause(out, 'referee', 'lair', out.lair.decisions || [], { lair: out.lair });
                         return encounterCapture(out, rng, before);
                     }
-                    var resumed = lairFinish(draftLair, lairDecisions, rng);
-                    if (['needs-decision', 'invalid', 'conflict'].includes(resumed.status)) resumed.state = out.lair.state || out.lair;
+                    var resumed = lairFinish(out.lair.state || out.lair, out.decisions, rng);
+                    if (resumed.status === 'needs-decision' || resumed.status === 'invalid') resumed.state = out.lair.state || out.lair;
                     out.lair = resumed;
-                    if (['needs-decision', 'invalid', 'conflict'].includes(resumed.status)) {
-                        encounterPause(out, 'referee', 'lair', resumed.missing || resumed.decisions || [], { lair: resumed });
+                    if (resumed.status === 'needs-decision' || resumed.status === 'invalid') {
+                        encounterPause(out, 'referee', 'lair', resumed.decisions || [], { lair: resumed });
                         return encounterCapture(out, rng, before);
                     }
                 }
@@ -16247,11 +15563,10 @@ var PSIU316 = (function () {
                 continue;
             }
             if (stage === 'treasure') {
-                if (out.treasure && ['needs-decision', 'invalid', 'conflict'].includes(out.treasure.status)
+                if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid')
                     && out.treasure.state && out.decisions && Object.keys(out.decisions).length) {
-                    var decisionsForTreasure = out.treasure.state.partyRoleKeys ? (patch && patch.decisions) || {} : out.decisions;
-                    var resumedTreasure = lairFinish(out.treasure.state, decisionsForTreasure, rng);
-                    if (['needs-decision', 'invalid', 'conflict'].includes(resumedTreasure.status)) {
+                    var resumedTreasure = lairFinish(out.treasure.state, out.decisions, rng);
+                    if (resumedTreasure.status === 'needs-decision' || resumedTreasure.status === 'invalid') {
                         resumedTreasure.state = out.treasure.state;
                         out.treasure = resumedTreasure;
                     } else {
@@ -16259,18 +15574,18 @@ var PSIU316 = (function () {
                     }
                 }
                 if (out.input.treasure && !out.treasure) {
-                    if (out.lair && out.lair.treasureOrigin !== 'lair' && out.lair.treasure && out.lair.treasure.status !== 'not-created' && out.lair.treasure.status !== 'none') {
+                    if (out.lair && out.lair.treasure && out.lair.treasure.status !== 'not-created' && out.lair.treasure.status !== 'none') {
                         out.treasure = { status: 'from-lair', treasure: out.lair.treasure, rng: false, note: 'Добыча уже собрана логовом; второй сбор не создаётся' };
                     } else {
                         out.treasure = encounterPrepareTreasure(out, out.input.treasure, rng);
                     }
-                    if (out.treasure && ['needs-decision', 'invalid', 'conflict', 'locked'].includes(out.treasure.status)) {
-                        encounterPause(out, 'referee', 'treasure', out.treasure.missing || out.treasure.decisions || [], { treasure: out.treasure });
+                    if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid' || out.treasure.status === 'locked')) {
+                        encounterPause(out, 'referee', 'treasure', out.treasure.decisions || [], { treasure: out.treasure });
                         return encounterCapture(out, rng, before);
                     }
                 }
-                if (out.treasure && ['needs-decision', 'invalid', 'conflict', 'locked'].includes(out.treasure.status)) {
-                    encounterPause(out, 'referee', 'treasure', out.treasure.missing || out.treasure.decisions || [], { treasure: out.treasure });
+                if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid' || out.treasure.status === 'locked')) {
+                    encounterPause(out, 'referee', 'treasure', out.treasure.decisions || [], { treasure: out.treasure });
                     return encounterCapture(out, rng, before);
                 }
                 var finalStatus = out.contact && out.contact.status === 'direct' ? 'direct' : 'completed';
@@ -16452,14 +15767,13 @@ var PSIU316 = (function () {
     function encounterPrepareLair(state, options, rng) {
         if (!state || !state.generation) throw new Error('Логово готовится после генерации отряда');
         var opts = typeof options === 'object' && options ? ii5Clone(options) : {};
-        if (options && state.treasure && options.treasure === state.treasure.treasure) opts.treasure = options.treasure;
         var articleId = state.articleId;
         var lairOptions = Object.assign({}, opts, { articleId: articleId, mode: opts.mode || 'visit', rng: rng || createRollSource([]) });
         var lairState = lairFromEncounter(state, lairOptions);
         if (lairState.status === 'not-applicable') return lairState;
-        var decisions = lairState.partyRoleKeys && !state.lair ? {} : opts.decisions || {};
+        var decisions = opts.decisions || state.decisions || {};
         var finished = lairFinish(lairState, decisions, lairOptions.rng);
-        if (finished.status === 'needs-decision' || finished.status === 'invalid' || finished.status === 'conflict') finished.state = lairState;
+        if (finished.status === 'needs-decision' || finished.status === 'invalid') finished.state = lairState;
         return finished;
     }
 
@@ -16470,7 +15784,7 @@ var PSIU316 = (function () {
         clone.treasure = null;
         clone.generated.treasure = false;
         var finished = lairFinish(clone, decisions || {}, rng || createRollSource([]));
-        if (['needs-decision', 'invalid', 'conflict', 'locked'].includes(finished.status)) {
+        if (finished.status === 'needs-decision' || finished.status === 'invalid' || finished.status === 'locked') {
             finished.state = clone;
             return finished;
         }
@@ -16479,15 +15793,14 @@ var PSIU316 = (function () {
 
     function encounterPrepareTreasure(state, options, rng) {
         var opts = typeof options === 'object' && options ? options : {};
-        if (state.treasure && (state.treasure.treasure || state.treasure.status === 'from-lair')) return state.treasure;
-        if (state.lair && state.lair.treasureOrigin !== 'lair' && state.lair.treasure && state.lair.treasure.status !== 'not-created' && state.lair.treasure.status !== 'none') {
+        if (state.treasure && state.treasure.status === 'from-lair') return state.treasure;
+        if (state.lair && state.lair.treasure && state.lair.treasure.status !== 'not-created' && state.lair.treasure.status !== 'none') {
             return { status: 'from-lair', treasure: state.lair.treasure, rng: false, note: 'Добыча уже собрана логовом; второй сбор не создаётся' };
         }
-        if (state.lair && ['needs-decision', 'invalid', 'conflict'].includes(state.lair.status) && !state.lair.state) return state.lair;
+        if (state.lair && state.lair.status === 'needs-decision' && !state.lair.state) return state.lair;
         var lair = state.lair ? (state.lair.state || state.lair) : encounterPrepareLair(state, Object.assign({}, opts, { mode: 'visit' }), rng);
         if (lair.status === 'not-applicable') return { status: 'not-applicable', note: lair.note, rng: false };
-        if (lair.treasureOrigin === 'lair') return { status: 'not-applicable', note: 'Добыча этого логова учитывается отдельно от встречи', rng: false };
-        if (['needs-decision', 'invalid', 'conflict', 'locked'].includes(lair.status)) return lair;
+        if (lair.status === 'needs-decision' || lair.status === 'invalid' || lair.status === 'locked') return lair;
         if (lair.treasure && lair.treasure.status !== 'not-created' && lair.treasure.status !== 'none') {
             return { status: 'prepared', treasure: lair.treasure, lair: lair, rng: false, note: 'Добыча уже собрана логовом' };
         }
@@ -16683,8 +15996,7 @@ var PSIU316 = (function () {
                 patternFromTable: lairPatternFromTable
             },
             treasure: {
-                fromCounts: lairHoardFromCounts,
-                restoreOwnership: lairRestoreTreasureOwnership
+                fromCounts: lairHoardFromCounts
             },
             start: lairStart,
             finish: lairFinish,
@@ -17278,38 +16590,6 @@ var PSIUCampaign = (function (P) {
                         'Встреча ссылается на другое логово.'
                     );
             }
-            if (e.populationOrigin !== undefined) {
-                var origin = e.populationOrigin;
-                requireThat(
-                    origin && typeof origin === 'object' && !Array.isArray(origin) &&
-                        ['encounter', 'provisional', 'shared', 'independent'].includes(origin.kind),
-                    'Повреждено происхождение населения.'
-                );
-                function originRef(value, kind) {
-                    if (value == null) return null;
-                    requireThat(
-                        typeof value === 'string' && entities.has(value) && entities.get(value).kind === kind,
-                        'Отсутствует связанная запись происхождения населения.'
-                    );
-                    return entities.get(value);
-                }
-                if (origin.encounterId != null) originRef(origin.encounterId, 'encounter');
-                if (origin.lairId != null) originRef(origin.lairId, 'lair');
-                if (origin.groupId != null) originRef(origin.groupId, 'group');
-                if (origin.provisionalGroupId != null) originRef(origin.provisionalGroupId, 'group');
-                if (origin.sourceGroupId != null) originRef(origin.sourceGroupId, 'group');
-                if (e.kind === 'lair') {
-                    if (origin.kind === 'shared')
-                        requireThat(e.groupId === origin.groupId, 'Общее население логова не совпадает с владельцем.');
-                    if (origin.kind === 'provisional')
-                        requireThat(
-                            e.groupId === origin.provisionalGroupId && origin.groupId && origin.provisionalGroupId,
-                            'Временное население логова не совпадает с происхождением.'
-                        );
-                    if (origin.kind === 'independent')
-                        requireThat(!e.groupId || e.groupId === origin.groupId, 'Самостоятельное население логова не совпадает с владельцем.');
-                }
-            }
         });
         c.artifacts.instances.forEach(function (i) {
             location(i.location);
@@ -17434,21 +16714,7 @@ var PSIUCampaign = (function (P) {
         c.entities.forEach(function (e) {
             if (e.kind === 'group') P.lairs.population.refresh(e.data);
         });
-        validate(c);
-        c.entities.forEach(function (e) {
-            if (e.kind === 'lair' && e.encounterId && e.treasureId) {
-                var encounter = roots.get(e.encounterId);
-                if (encounter && encounter.lair === e.data && encounter.treasure && encounter.treasure.status !== 'from-lair' &&
-                    P.lairs.treasure.restoreOwnership(e.data, encounter.treasure.treasure)) {
-                    delete e.treasureId;
-                    if (e.data.status === 'ready') {
-                        e.view = e.data;
-                        if (c.current && c.current.lairId === e.id) c.current.lairView = e.data;
-                    }
-                }
-            }
-        });
-        return c;
+        return validate(c);
     }
     function read(storage) {
         var warnings = [],
@@ -20574,396 +19840,28 @@ function bindRecord(kind, data, preferred) {
     e.data = data;
     return e;
 }
-function sharesLairTreasure(lair, encounter) {
-    return lair.data.treasureOrigin !== 'lair' && encounter &&
-        (encounter.id === lair.encounterId || (lair.groupId && lair.groupId === encounter.groupId) ||
-            (lair.treasureId && lair.treasureId === encounter.treasureId));
-}
-// Population ownership contract:
-// encounter groups originate from generated encounters; shared lairs use that
-// same canonical ledger; provisional lairs exist only for unresolved partial
-// populations and may reconcile only when both sides carry matching explicit
-// provenance; independent lairs own a separate stable ledger.
-function populationOrigin(kind, fields) {
-    var out = { kind: kind };
-    Object.keys(fields || {}).forEach(function (key) {
-        if (fields[key] !== undefined && fields[key] !== null) out[key] = fields[key];
-    });
-    return out;
-}
-function mergeReconciledGroup(target, source) {
-    if (!target || !source || target === source) return;
-    ['name', 'notes', 'articleId', 'recordedAt', 'history', 'visits', 'atLairId', 'locationKind'].forEach(function (key) {
-        if ((target[key] === undefined || target[key] === null || target[key] === '') &&
-            source[key] !== undefined && source[key] !== null && source[key] !== '') {
-            target[key] = typeof source[key] === 'object' ? C.clone(source[key]) : source[key];
-        }
-    });
-    if (!target.location && source.location) target.location = C.clone(source.location);
-    if (source.saved) target.saved = true;
-    if (source.status && source.status !== 'current' && (!target.status || target.status === 'current'))
-        target.status = source.status;
-}
-function replaceEntityReferences(fromId, toId) {
-    if (!fromId || !toId || fromId === toId) return;
-    campaign.entities.forEach(function (r) {
-        ['groupId', 'lairId', 'treasureId', 'encounterId', 'atLairId'].forEach(function (key) {
-            if (r[key] === fromId) r[key] = toId;
-        });
-        if (r.populationOrigin) {
-            ['groupId', 'provisionalGroupId', 'sourceGroupId'].forEach(function (key) {
-                if (r.populationOrigin[key] === fromId) r.populationOrigin[key] = toId;
-            });
-        }
-    });
-    if (campaign.current && campaign.current.groupId === fromId) campaign.current.groupId = toId;
-    if (active && active.groupId === fromId) active.groupId = toId;
-}
-function ownPopulationReferences(groupId, ownerLair) {
-    var refs = [];
-    campaign.entities.forEach(function (r) {
-        if (r === ownerLair) return;
-        var fields = ['groupId', 'lairId', 'treasureId', 'encounterId', 'atLairId'];
-        if (fields.some(function (key) { return r[key] === groupId; })) refs.push(r);
-        if (r.populationOrigin && ['groupId', 'provisionalGroupId', 'sourceGroupId'].some(function (key) {
-            return r.populationOrigin[key] === groupId;
-        })) refs.push(r);
-    });
-    return refs;
-}
-function authorizedProvisionalReconciliation(lair, origin, group, anchor) {
-    if (!origin || origin.kind !== 'provisional' || !group || !anchor) return false;
-    if (group.kind !== 'group' || anchor.kind !== 'group' || group === anchor) return false;
-    if (lair.groupId !== group.id || origin.provisionalGroupId !== group.id || origin.groupId !== anchor.id) return false;
-    var groupOrigin = group.populationOrigin;
-    if (!groupOrigin || groupOrigin.kind !== 'provisional') return false;
-    if (groupOrigin.lairId !== lair.id || groupOrigin.sourceGroupId !== anchor.id) return false;
-    if (origin.encounterId && groupOrigin.encounterId && origin.encounterId !== groupOrigin.encounterId) return false;
-    return true;
-}
-function resolveLairPopulationOwnership(lair, encounter, encounterLinked, lairExisted) {
-    if (!state.lair) return;
-    var origin = lair.populationOrigin;
-    var population = state.lair.population;
-    var scope = state.lair.populationScope;
-    var separate = Boolean(state.lair.separateParty);
-    var partyEvent = record(lair.encounterId) || (encounterLinked ? encounter : null);
-    if (partyEvent && partyEvent.kind !== 'encounter') partyEvent = null;
-    var partyGroup = partyEvent && partyEvent.groupId ? record(partyEvent.groupId) : null;
-    if (partyGroup && partyGroup.kind !== 'group') partyGroup = null;
-    var articleId = state.lair.articleId;
-
-    function setOrigin(next) {
-        if (next) lair.populationOrigin = next;
-        else delete lair.populationOrigin;
-    }
-    function syncView(group) {
-        state.lair.population = group.data;
-        if (lair.view && lair.view.population) lair.view.population = group.data;
-        if (state.lairView && state.lairView.population) state.lairView.population = group.data;
-    }
-    function bindExisting(group) {
-        if (!group || group.kind !== 'group') throw new Error('Неизвестный владелец населения логова.');
-        group.data = population;
-        if (articleId) group.articleId = articleId;
-        syncView(group);
-        return group;
-    }
-    function newGroup(kind, fields) {
-        var group = C.entity(campaign, 'group', population, {});
-        if (articleId) group.articleId = articleId;
-        group.populationOrigin = populationOrigin(kind, fields);
-        lair.groupId = group.id;
-        syncView(group);
-        return group;
-    }
-    function makeEncounter(anchor, encounterId) {
-        bindExisting(anchor);
-        delete lair.groupId;
-        setOrigin(populationOrigin('encounter', { encounterId: encounterId, groupId: anchor.id }));
-        return anchor;
-    }
-    function makeShared(anchor, encounterId) {
-        bindExisting(anchor);
-        lair.groupId = anchor.id;
-        setOrigin(populationOrigin('shared', { encounterId: encounterId, groupId: anchor.id }));
-        return anchor;
-    }
-    function makeProvisional(anchor, encounterId) {
-        var group = newGroup('provisional', {
-            lairId: lair.id, sourceGroupId: anchor.id, encounterId: encounterId
-        });
-        setOrigin(populationOrigin('provisional', {
-            encounterId: encounterId, groupId: anchor.id, provisionalGroupId: group.id
-        }));
-        return group;
-    }
-    function makeIndependent() {
-        var group = newGroup('independent', { lairId: lair.id });
-        setOrigin(populationOrigin('independent', { groupId: group.id }));
-        return group;
-    }
-    function promoteIndependent(group) {
-        bindExisting(group);
-        lair.groupId = group.id;
-        group.populationOrigin = populationOrigin('independent', { lairId: lair.id });
-        setOrigin(populationOrigin('independent', { groupId: group.id }));
-        return group;
-    }
-    function reconcileProvisional(group, anchor, encounterId) {
-        mergeReconciledGroup(anchor, group);
-        campaign.entities = campaign.entities.filter(function (r) { return r !== group; });
-        replaceEntityReferences(group.id, anchor.id);
-        bindExisting(anchor);
-        lair.groupId = anchor.id;
-        setOrigin(populationOrigin('shared', { encounterId: encounterId, groupId: anchor.id }));
-        return anchor;
-    }
-
-    if (!population) {
-        if (origin && (origin.kind === 'encounter' || origin.kind === 'shared') && separate) {
-            lair.groupId = null;
-            setOrigin(populationOrigin('independent', {}));
-        } else if (!lairExisted && origin) {
-            // New lair without a determined population keeps its existing link.
-        }
-        return;
-    }
-
-    if (!origin && !lairExisted) {
-        var initialEncounterId = (partyEvent && partyEvent.id) || lair.encounterId || null;
-        if (state.lair.partyRoleKeys && partyGroup) {
-            if (separate && scope === 'complete') makeIndependent(initialEncounterId);
-            else if (separate) makeProvisional(partyGroup, initialEncounterId);
-            else if (scope === 'party') makeEncounter(partyGroup, initialEncounterId);
-            else makeShared(partyGroup, initialEncounterId);
-            return;
-        }
-        if (partyGroup && !separate) {
-            if (scope === 'party') makeEncounter(partyGroup, initialEncounterId);
-            else makeShared(partyGroup, initialEncounterId);
-            return;
-        }
-        makeIndependent(initialEncounterId);
-        return;
-    }
-
-    if (!origin) {
-        // Legacy records without provenance are never merged or deleted.
-        var currentGroup = lair.groupId ? record(lair.groupId) : null;
-        if (currentGroup && currentGroup.kind === 'group') {
-            if (separate && partyGroup && currentGroup.id === partyGroup.id) {
-                var legacyEncounterId = lair.encounterId || (partyEvent && partyEvent.id) || null;
-                if (scope === 'complete') makeIndependent(legacyEncounterId);
-                else makeProvisional(currentGroup, legacyEncounterId);
-            } else {
-                bindExisting(currentGroup);
-            }
-            return;
-        }
-        if (scope === 'party' && partyGroup && population === partyGroup.data) {
-            makeEncounter(partyGroup, lair.encounterId || (partyEvent && partyEvent.id) || null);
-            return;
-        }
-        var legacyId = (partyEvent && partyEvent.id) || null;
-        if (separate && partyGroup && scope === 'complete') makeIndependent(legacyId);
-        else if (separate && partyGroup) makeProvisional(partyGroup, legacyId);
-        else makeIndependent(legacyId);
-        return;
-    }
-
-    var originEncounterId = origin.encounterId || lair.encounterId || null;
-    var anchor = origin.groupId ? record(origin.groupId) : null;
-    if (anchor && anchor.kind !== 'group') anchor = null;
-
-    if (origin.kind === 'encounter') {
-        if (!anchor) {
-            if (lair.groupId) {
-                var fallbackEncounterGroup = record(lair.groupId);
-                if (fallbackEncounterGroup && fallbackEncounterGroup.kind === 'group') bindExisting(fallbackEncounterGroup);
-            } else makeIndependent(originEncounterId);
-            return;
-        }
-        if (separate) {
-            if (scope === 'complete') makeIndependent(originEncounterId);
-            else makeProvisional(anchor, originEncounterId);
-            return;
-        }
-        if (scope === 'party') {
-            makeEncounter(anchor, originEncounterId);
-            return;
-        }
-        makeShared(anchor, originEncounterId);
-        return;
-    }
-
-    if (origin.kind === 'shared') {
-        if (!anchor) {
-            var fallbackShared = lair.groupId ? record(lair.groupId) : null;
-            if (fallbackShared && fallbackShared.kind === 'group') {
-                bindExisting(fallbackShared);
-                lair.groupId = fallbackShared.id;
-                setOrigin(populationOrigin('shared', { encounterId: originEncounterId, groupId: fallbackShared.id }));
-            } else makeIndependent(originEncounterId);
-            return;
-        }
-        if (separate) {
-            if (scope === 'complete') makeIndependent(originEncounterId);
-            else makeProvisional(anchor, originEncounterId);
-            return;
-        }
-        makeShared(anchor, originEncounterId);
-        return;
-    }
-
-    if (origin.kind === 'provisional') {
-        var provisional = origin.provisionalGroupId ? record(origin.provisionalGroupId) : null;
-        if (!provisional && lair.groupId) provisional = record(lair.groupId);
-        if (separate) {
-            if (scope === 'complete') {
-                if (provisional && provisional.kind === 'group') promoteIndependent(provisional);
-                else makeIndependent(originEncounterId);
-            } else if (provisional && provisional.kind === 'group') {
-                bindExisting(provisional);
-                lair.groupId = provisional.id;
-            } else if (anchor) {
-                makeProvisional(anchor, originEncounterId);
-            } else {
-                makeIndependent(originEncounterId);
-            }
-            return;
-        }
-        if (anchor && provisional && provisional.kind === 'group' &&
-            authorizedProvisionalReconciliation(lair, origin, provisional, anchor)) {
-            if (!ownPopulationReferences(provisional.id, lair).length) {
-                reconcileProvisional(provisional, anchor, originEncounterId);
-            } else {
-                // Another canonical record still owns this group; preserve it.
-                promoteIndependent(provisional);
-            }
-            return;
-        }
-        // Ambiguous or partially attested provisional records stay intact.
-        if (provisional && provisional.kind === 'group') {
-            bindExisting(provisional);
-            lair.groupId = provisional.id;
-        } else if (lair.groupId) {
-            var existingProvisional = record(lair.groupId);
-            if (existingProvisional && existingProvisional.kind === 'group') bindExisting(existingProvisional);
-        } else if (anchor) makeProvisional(anchor, originEncounterId);
-        else makeIndependent(originEncounterId);
-        return;
-    }
-
-    if (origin.kind === 'independent') {
-        var independent = origin.groupId ? record(origin.groupId) : null;
-        if (!independent && lair.groupId) independent = record(lair.groupId);
-        if (!independent || independent.kind !== 'group') {
-            makeIndependent(originEncounterId);
-            return;
-        }
-        bindExisting(independent);
-        lair.groupId = independent.id;
-        setOrigin(populationOrigin('independent', { groupId: independent.id }));
-        return;
-    }
-
-    // Unknown provenance is treated conservatively as legacy ownership.
-    var knownOwner = lair.groupId ? record(lair.groupId) : null;
-    if (knownOwner && knownOwner.kind === 'group') bindExisting(knownOwner);
-    else makeIndependent(originEncounterId);
-}
-function reassignEncounterGroup(encounter, group) {
-    if (!encounter || encounter.kind !== 'encounter') throw new Error('Неизвестная встреча.');
-    if (!group || group.kind !== 'group') throw new Error('Неизвестный отряд.');
-    if (group.populationOrigin && group.populationOrigin.kind === 'provisional') {
-        throw new Error('Нельзя назначить встрече временное население логова.');
-    }
-    if (encounter.groupId !== group.id) {
-        campaign.entities.forEach(function (lair) {
-            if (lair.kind !== 'lair') return;
-            var origin = lair.populationOrigin;
-            if (origin) {
-                if (origin.kind === 'independent') return;
-                var boundEncounter = origin.encounterId || lair.encounterId;
-                if (boundEncounter === encounter.id) {
-                    var anchorId = origin.groupId;
-                    if (anchorId ? anchorId !== group.id : Boolean(encounter.groupId && encounter.groupId !== group.id)) {
-                        throw new Error('Нельзя переназначить встречу: её логово связано с каноническим населением другого отряда.');
-                    }
-                }
-                return;
-            }
-            var legacyBound = lair.encounterId === encounter.id ||
-                (encounter.lairId === lair.id && lair.groupId && lair.groupId === encounter.groupId);
-            if (!legacyBound) return;
-            if (lair.groupId === group.id) return;
-            if (lair.groupId && lair.groupId !== encounter.groupId) {
-                throw new Error('Нельзя переназначить встречу: неоднозначное прежнее владение населением логова.');
-            }
-            if (!lair.groupId || lair.groupId === encounter.groupId) {
-                throw new Error('Нельзя переназначить встречу: её логово связано с каноническим населением другого отряда.');
-            }
-        });
-    }
-    encounter.groupId = group.id;
-    var linked = campaign.entities.find(function (r) {
-        return r.kind === 'lair' && r.groupId === group.id;
-    });
-    if (linked) {
-        encounter.lairId = linked.id;
-        if (!encounter.treasureId && sharesLairTreasure(linked, encounter)) encounter.treasureId = linked.treasureId;
-        state.lair = linked.data;
-        state.lairView = linked.view || linked.data;
-        active.lairId = linked.id;
-        state.lairOrigin = 'encounter';
-        encounter.data.lair = linked.data;
-    }
-    return linked;
-}
 function captureCampaign() {
     campaign.map.data = serializeMapState();
     var e = bindRecord('encounter', state.encounter, active.encounterId);
     if (e) {
         active.encounterId = e.id;
     }
-    if (e && state.encounter.generation && Number.isSafeInteger(state.encounter.generation.total) && !e.groupId) {
-        var gen = state.encounter.generation;
-        var parts = gen.parts || [{ key: 'members', label: 'Обитатели', count: gen.total || 0, creatureId: state.encounter.articleId }];
-        var party = C.entity(campaign, 'group', P.lairs.population.known(Object.assign({}, gen, { parts: parts })));
-        e.groupId = party.id;
-        party.articleId = state.encounter.articleId;
-        party.populationOrigin = populationOrigin('encounter', { encounterId: e.id });
-    }
-    var existingLairRecord = record(active.lairId) || C.owned(campaign, state.lair);
     var l = bindRecord('lair', state.lair, active.lairId);
     if (l) {
         active.lairId = l.id;
         l.view = state.lairView;
-        var encounterLinked = state.lairOrigin === 'encounter' && e;
-        if (encounterLinked) {
+        if (state.lairOrigin === 'encounter' && e) {
             e.lairId = l.id;
             state.encounter.lair = state.lair;
-            if (state.lair.partyRoleKeys && !l.encounterId && !l.groupId) l.encounterId = e.id;
         }
-        resolveLairPopulationOwnership(l, e, encounterLinked, Boolean(existingLairRecord));
-        var partyEvent = record(l.encounterId) || (encounterLinked ? e : null);
-        if (partyEvent && partyEvent.kind !== 'encounter') partyEvent = null;
-        var sharesTreasure = sharesLairTreasure(l, partyEvent);
-        if (state.lair.treasureOrigin === 'lair' && !state.lair.knownTreasure && partyEvent &&
-            partyEvent.id === l.encounterId && l.treasureId === partyEvent.treasureId) l.treasureId = null;
-        if (
-            encounterLinked && sharesLairTreasure(l, e) &&
-            (!l.treasureId || l.treasureId === e.treasureId) &&
-            state.encounter.treasure &&
-            state.encounter.treasure.treasure &&
-            state.lair.treasure &&
-            ['not-created', 'none'].includes(state.lair.treasure.status)
-        )
-            state.lair.treasure = state.encounter.treasure.treasure;
+        if (state.lair.population) {
+            var g = bindRecord('group', state.lair.population, l.groupId);
+            l.groupId = g.id;
+            g.articleId = state.lair.articleId;
+            state.lair.population = g.data;
+        }
         if (state.lair.treasure) {
-            var t = bindRecord('treasure', state.lair.treasure,
-                l.treasureId || (sharesTreasure && partyEvent && partyEvent.treasureId));
+            var t = bindRecord('treasure', state.lair.treasure, l.treasureId);
             l.treasureId = t.id;
             campaign.entities
                 .filter(function (r) {
@@ -20971,21 +19869,11 @@ function captureCampaign() {
                 })
                 .forEach(function (r) {
                     r.data.lair = l.data;
-                    if (!sharesLairTreasure(l, r) || (r.treasureId && r.treasureId !== t.id)) return;
-                    r.treasureId = t.id;
-                    if (r.data.treasure) {
-                        r.data.treasure.treasure = t.data;
-                        if (r.data.treasure.lair) r.data.treasure.lair = l.data;
-                    }
+                    if (r.data.treasure && r.data.treasure.lair) r.data.treasure.lair = l.data;
                 });
         }
     }
-    if (
-        e &&
-        state.encounter.treasure &&
-        state.encounter.treasure.treasure &&
-        (!l || !l.treasureId || e.treasureId !== l.treasureId)
-    ) {
+    if (e && state.encounter.treasure && state.encounter.treasure.treasure) {
         var et = bindRecord('treasure', state.encounter.treasure.treasure, e.treasureId);
         e.treasureId = et.id;
     }
@@ -21137,7 +20025,7 @@ function title(e) {
             : e.kind === 'lair'
               ? e.data.name || 'Логово'
               : e.kind === 'group'
-                ? 'Известный отряд'
+                ? 'Население логова'
                 : 'Сокровища')
     );
 }
@@ -21165,7 +20053,7 @@ function saveSignificant(kind) {
         delete e.history.treasure;
         e.recordedAt = new Date().toISOString();
     }
-    if (e.groupId) record(e.groupId).saved = true;
+    if (e.kind === 'lair' && e.groupId) record(e.groupId).saved = true;
     if (e.treasureId) record(e.treasureId).saved = true;
     return e;
 }
@@ -21197,8 +20085,11 @@ function openRecord(id) {
         renderTreasureTab();
         switchTab('treasure');
     } else {
-        active.groupId = e.id;
-        switchTab('encounter');
+        var owner = campaign.entities.find(function (r) {
+            return r.kind === 'lair' && r.groupId === e.id;
+        });
+        if (!owner) throw new Error('Население относится к логову.');
+        return openRecord(owner.id);
     }
     renderCampaign();
 }
@@ -21281,40 +20172,10 @@ function renderCampaign() {
                         '" value="' +
                         esc(e.date || '') +
                         '"></label>';
-                    html +=
-                        '<label>Известный отряд <select data-campaign-group="' +
-                        e.id +
-                        '"><option value="">Выбрать…</option>' +
-                        campaign.entities
-                            .filter(function (g) {
-                                return g.kind === 'group' && g.saved &&
-                                    !(g.populationOrigin && g.populationOrigin.kind === 'provisional');
-                            })
-                            .map(function (g) {
-                                return (
-                                    '<option value="' +
-                                    g.id +
-                                    '"' +
-                                    (e.groupId === g.id ? ' selected' : '') +
-                                    '>' +
-                                    esc(title(g)) +
-                                    ' · ' +
-                                    fmt(g.data.total) +
-                                    '</option>'
-                                );
-                            })
-                            .join('') +
-                        '</select></label>';
                     if (e.history && e.history.generation)
-                        html +=
-                            '<p class="hint">При первой встрече: ' +
-                            fmt(e.history.generation.total) +
-                            '. Текущее население: ' +
-                            (e.groupId ? fmt(record(e.groupId).data.total) : 'не отслеживается') +
-                            '.</p>';
-                    if (e.groupId) html += campaignButton('open', 'Открыть отряд', e.groupId);
+                        html += '<p class="hint">При первой встрече: ' + fmt(e.history.generation.total) + '.</p>';
                 }
-                if (e.kind === 'lair' && e.data.population && e.data.status === 'ready') {
+                if (e.kind === 'lair' && e.data.population) {
                     html +=
                         '<div class="psiu-fields"><label>Кто <select id="campaignRole">' +
                         e.data.population.roles
@@ -21369,44 +20230,6 @@ function renderCampaign() {
                 '</details>';
         target.innerHTML = html;
     });
-    var group = record(active.groupId);
-    $('campaignGroup').innerHTML = group
-        ? '<details class="details" open><summary>Известный отряд</summary>' +
-          renderLairPopulation(group.data) +
-          '<label>Название <input data-campaign-field="name" data-record="' +
-          group.id +
-          '" value="' +
-          esc(group.name || '') +
-          '"></label><label>Заметки <textarea data-campaign-field="notes" data-record="' +
-          group.id +
-          '">' +
-          esc(group.notes) +
-          '</textarea></label><p class="hint">' +
-          esc(associationText(group)) +
-          '</p>' +
-          campaignButton('known-encounter', 'Новая встреча с отрядом', group.id) +
-          campaignButton('link-group', 'Переместить отряд') +
-          '<label>Известное место <select data-group-location="' +
-          group.id +
-          '"><option value="">Не указано</option>' +
-          campaign.entities
-              .filter(function (l) {
-                  return l.kind === 'lair' && l.saved;
-              })
-              .map(function (l) {
-                  return (
-                      '<option value="' +
-                      l.id +
-                      '"' +
-                      (group.atLairId === l.id ? ' selected' : '') +
-                      '>' +
-                      esc(title(l)) +
-                      '</option>'
-                  );
-              })
-              .join('') +
-          '</select></label></details>'
-        : '';
     renderMapLinks();
     renderArtifactInventory();
     if (campaignMessage) storageWarning(campaignMessage);
@@ -21422,6 +20245,7 @@ function renderMapLinks() {
         var l = e.location;
         return (
             e.saved &&
+            e.kind !== 'group' &&
             l &&
             l.mapId === campaign.map.id &&
             l.col === selectedHex.col &&
@@ -21456,8 +20280,8 @@ function renderMapLinks() {
         .join('');
 }
 function showAssociation(kind) {
-    var e = kind === 'group' ? record(active.groupId) : saveSignificant(kind);
-    if (!e) throw new Error('Отряд не выбран.');
+    var e = saveSignificant(kind);
+    if (!e) throw new Error('Сначала получите результат.');
     var panel = $('campaignAssociation');
     panel.hidden = false;
     panel.innerHTML =
@@ -21631,7 +20455,7 @@ function validateCampaignCoordinates(incoming) {
             );
     }
 }
-function knownEncounter(group, lair) {
+function lairVisitEncounter(group, lair) {
     if (!group || !group.data) throw new Error('Неизвестный отряд.');
     var article = (lair && lair.data.articleId) || group.articleId;
     if (!article) throw new Error('Не указана статья отряда.');
@@ -21687,13 +20511,6 @@ function campaignClick(event) {
     if (act.indexOf('save-') === 0) saveSignificant(act.slice(5));
     else if (act.indexOf('link-') === 0) showAssociation(act.slice(5));
     else if (act === 'open') openRecord(e.id);
-    else if (act === 'known-encounter')
-        knownEncounter(
-            e,
-            campaign.entities.find(function (l) {
-                return l.kind === 'lair' && l.groupId === e.id;
-            })
-        );
     else if (act === 'unlink') {
         e.location = null;
     } else if (act === 'associate')
@@ -21741,7 +20558,7 @@ function campaignClick(event) {
         state.lairView = e.data;
         renderLair();
     } else if (act === 'visit') {
-        var visitEvent = knownEncounter(record(e.groupId), e);
+        var visitEvent = lairVisitEncounter(record(e.groupId), e);
         e.visits = (e.visits || []).concat([
             { id: C.id(), encounterId: visitEvent.id, date: new Date().toISOString() }
         ]);
@@ -21787,16 +20604,6 @@ function campaignChange(event) {
         var e = record(t.dataset.record);
         if (!e) return;
         e[t.dataset.campaignField] = t.value;
-    } else if (t.dataset.campaignGroup) {
-        var encounter = record(t.dataset.campaignGroup),
-            group = record(t.value);
-        if (!group || group.kind !== 'group') return;
-        reassignEncounterGroup(encounter, group);
-    } else if (t.dataset.groupLocation) {
-        var g = record(t.dataset.groupLocation),
-            l = record(t.value);
-        g.atLairId = l ? l.id : null;
-        g.location = l ? C.clone(l.location) : null;
     } else if (t.id === 'campaignName') campaign.name = t.value;
     else if (t.id === 'campaignNotes') campaign.notes = t.value;
     renderCampaign();
@@ -21837,9 +20644,6 @@ function initCampaign() {
         el.id = 'campaign-' + kind;
         $(kind === 'encounter' ? 'encOutput' : kind + 'Output').after(el);
     });
-    var group = document.createElement('div');
-    group.id = 'campaignGroup';
-    $('campaign-encounter').after(group);
     var assoc = document.createElement('div');
     assoc.id = 'campaignAssociation';
     assoc.className = 'psiu-decision';
@@ -21854,7 +20658,7 @@ function initCampaign() {
     document.addEventListener('change', function (event) {
         if (
             event.target.matches(
-                '[data-campaign-field],[data-campaign-group],[data-group-location],#campaignName,#campaignNotes'
+                '[data-campaign-field],#campaignName,#campaignNotes'
             )
         )
             campaignAction(campaignChange)(event);
@@ -22998,7 +21802,6 @@ function normalizeNeeds(needs, pending) {
             min: need.min === undefined ? (need.kind === 'count' ? 1 : undefined) : need.min,
             max: need.max === undefined ? null : need.max,
             note: need.note || null,
-            choices: need.choices,
             kind: need.kind || 'count'
         });
     });
@@ -23032,12 +21835,6 @@ function encounterDecisionSpecs(st) {
 }
 
 function renderDecisionField(spec) {
-    if (spec.choices) {
-        return '<label class="field"><span>' + esc(spec.label) + '</span><select data-decision-id="' + esc(spec.id) + '">' +
-            '<option value="">Выбрать…</option>' + spec.choices.map(function (label, i) {
-                return '<option value="' + i + '">' + esc(label) + '</option>';
-            }).join('') + '</select></label>';
-    }
     if (spec.options) {
         return '<label class="field"><span>' + esc(spec.label) + '</span><select data-decision-id="' + esc(spec.id) + '">' +
             spec.options.map(function (id) { return '<option value="' + esc(id) + '">' + esc(FORM_LABELS[id] || id) + '</option>'; }).join('') +
@@ -23228,8 +22025,7 @@ function renderReinforcementActions(st) {
     } else if (article === 'elf' && !st.reinforcements) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-elf">Выделить эльфийский отряд</button></div>';
     }
-    if (state.lair && state.lairOrigin === 'encounter' && state.lair.population &&
-        (!state.lair.populationScope || state.lair.populationScope === 'complete')) {
+    if (state.lair && state.lairOrigin === 'encounter' && state.lair.population) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-lair">Резерв логова</button></div>';
     }
     html += '<div class="psiu-fields"><label class="field"><span>Своя группа: численность</span><input type="number" id="encReinfCount" min="1" max="100000" inputmode="numeric" placeholder="не добавлять"></label>' +
@@ -23533,7 +22329,17 @@ function applyPending() {
         throw new Error('Укажите доступные силы подкрепления.');
     }
     var specs = encounterDecisionSpecs(st);
-    var decisions = readDecisionValues($('encPending'), specs, pending.kind === 'lair' || pending.kind === 'treasure');
+    var decisions = {};
+    specs.forEach(function (spec) {
+        var el = document.querySelector('[data-decision-id="' + cssEscape(spec.id) + '"]');
+        if (!el) return;
+        if (spec.options) {
+            decisions[spec.id] = el.value;
+            return;
+        }
+        var value = readNumber(el, spec.label, spec.min === undefined ? 1 : spec.min, spec.max === null ? undefined : spec.max, false);
+        decisions[spec.id] = value;
+    });
     if (!Object.keys(decisions).length) throw new Error('Укажите решение Рефери.');
     continueEncounter({ decisions: decisions });
 }
@@ -23597,23 +22403,16 @@ function prepareLairFromEncounter(open) {
     }
     var knownRecord = currentRecord('encounter');
     var knownGroup = knownRecord && record(knownRecord.groupId);
-    var linked = knownGroup && record(knownGroup.atLairId);
-    if (linked) {
-        active.lairId = linked.id;
-        state.lair = linked.data;
-        state.lairView = linked.view || linked.data;
-        state.lairOrigin = 'encounter';
-        renderEncounter();
-        renderLair();
-        if (open) switchTab('lair');
-        return;
-    }
     var full = P.lairs.fromEncounter(st, { articleId: articleId, mode: 'visit',
-        partyPopulation: knownGroup ? knownGroup.data : undefined, rng: source() });
+        population: knownGroup ? knownGroup.data : undefined, rng: source() });
     var view = P.lairs.finish(full, {}, source());
-    active.lairId = null;
-    state.lair = full;
-    state.lairView = view;
+    if (view.status === 'needs-decision' || view.status === 'invalid') {
+        state.lair = full;
+        state.lairView = view;
+    } else {
+        state.lair = full;
+        state.lairView = view;
+    }
     state.lairOrigin = 'encounter';
     renderEncounter();
     renderLair();
@@ -23627,17 +22426,16 @@ function switchTab(name) {
 
 function renderLairCompact(lair) {
     if (!lair) return '';
-    var view = lair;
+    var view = lair.status === 'needs-decision' ? lair : lair;
     var name = view.name || (view.articleId && BY_ID[view.articleId] ? BY_ID[view.articleId].name : 'Логово');
     var type = view.type && view.type.name ? view.type.name : '';
     var html = '<div class="psiu-lead">' + esc(name) + (type ? '<small>' + esc(type) + '</small>' : '') + '</div>';
     if (view.population) {
-        html += '<div class="psiu-role"><span>' + esc(lairPopulationLabel(view.populationScope)) + ' · <b>' + fmt(view.population.total) + '</b></span></div>';
+        html += '<div class="psiu-role"><span><b>' + fmt(view.population.total) + '</b> ' + plural(view.population.total, 'обитатель', 'обитателя', 'обитателей') + '</span></div>';
         if (view.population.roles) html += renderParts(view.population.roles.map(function (role) {
             return { label: role.label, count: role.count, category: role.category || 'rankAndFile', includedInTotal: role.includedInTotal };
         }));
     }
-    if (view.populationScope && view.populationScope !== 'complete') html += '<p class="hint">Полное население не определено.</p>';
     if (view.status === 'needs-decision' && view.missing && view.missing.length) {
         html += '<p class="psiu-warning">Осталось решений: ' + view.missing.length + '.</p>';
     } else if (view.note) {
@@ -23646,16 +22444,11 @@ function renderLairCompact(lair) {
     return html;
 }
 
-function readDecisionValues(container, specs, optional) {
+function readDecisionValues(container, specs) {
     var values = {};
     specs.forEach(function (spec) {
         var el = container.querySelector('[data-decision-id="' + cssEscape(spec.id) + '"]');
         if (!el) return;
-        if ((optional || spec.choices) && el.value === '') return;
-        if (spec.choices) {
-            values[spec.id] = Number(el.value);
-            return;
-        }
         if (spec.options) {
             values[spec.id] = el.value;
             return;
@@ -23822,8 +22615,8 @@ function onLairChange(event) {
 function applyLairDecisions() {
     var full = state.lair;
     if (!full) return;
-    var specs = lairDecisionSpecs(full, state.lairView);
-    var values = readDecisionValues($('lairOutput'), specs, Boolean(full.partyRoleKeys));
+    var specs = normalizeNeeds((state.lairView && (state.lairView.missing || state.lairView.decisions)) || full.decisions || [], { kind: 'lair' });
+    var values = readDecisionValues($('lairOutput'), specs);
     if (!Object.keys(values).length) throw new Error('Укажите решения Рефери.');
     var view = P.lairs.finish(full, values, source());
     state.lair = full;
@@ -23900,26 +22693,23 @@ function renderLair() {
     var name = view.name || full.name || 'Логово';
     var typeName = (view.type && view.type.name) || (full.type && full.type.name) || '';
     var html = resultShell(esc(name), esc(typeName + (view.support ? ' · ' + supportLabel(view.support) : '')), '');
-    if (view.status === 'needs-decision' || view.status === 'invalid' || view.status === 'conflict' || view.status === 'locked') {
-        var specs = lairDecisionSpecs(full, view);
+    if (view.status === 'needs-decision' || view.status === 'invalid' || view.status === 'conflict') {
+        var specs = normalizeNeeds(view.missing || view.decisions || full.decisions || [], { kind: 'lair' });
         html += '<div class="psiu-decision" id="lairPending"><h4>Решения по логову</h4>';
         if (view.note) html += '<p class="psiu-result-note">' + esc(view.note) + '</p>';
-        if (view.issues && view.issues.length) html += '<ul>' + view.issues.map(function (issue) { return '<li>' + esc(issue.message) + '</li>'; }).join('') + '</ul>';
-        if (specs.length) html += '<div class="psiu-fields">' + specs.map(renderDecisionField).join('') + '</div>' +
-            '<div class="psiu-actions"><button class="action" type="button" data-act="lair-apply">Продолжить</button></div>';
-        html += '</div>';
-        if (full.population) html += renderLairPopulation(full.population, full.popInfo && full.popInfo.scopeConflicts ? 'party' : full.populationScope);
-        if (full.populationScope && full.populationScope !== 'complete') html += '<p class="hint">Полное население не определено.</p>';
+        html += '<div class="psiu-fields">' + specs.map(renderDecisionField).join('') + '</div>';
+        html += '<div class="psiu-actions"><button class="action" type="button" data-act="lair-apply">Продолжить</button></div></div>';
+        if (view.population) html += renderLairPopulation(view.population);
         html += renderDiceLog((full.rolls || []).concat(view.rolls || []), 'логово');
         out.innerHTML = html;
         return;
     }
-    html += renderLairPopulation(view.population, full.populationScope);
+    html += renderLairPopulation(view.population);
     html += renderLairEntrances(view);
     html += renderLairStructure(view);
     html += renderLairGuards(view);
     html += renderLairMagic(view);
-    html += renderLairTreasure(full);
+    html += renderLairTreasure(view);
     html += renderLairIssues(view);
     html += renderLairCorrections(view);
     if (state.lairOrigin === 'encounter') {
@@ -23933,14 +22723,10 @@ function supportLabel(support) {
     return { explicit: 'по статье', described: 'описано', referee: 'решение Рефери', 'not-applicable': 'вариант' }[support] || '';
 }
 
-function lairPopulationLabel(scope) {
-    return { party: 'Известный отряд', partial: 'Известные обитатели', complete: 'Полное население' }[scope] || 'Население';
-}
-
-function renderLairPopulation(pop, scope) {
+function renderLairPopulation(pop) {
     if (!pop) return '';
-    var html = '<div class="enc-step"><div class="enc-label">' + lairPopulationLabel(scope) + '</div><div class="enc-val">';
-    html += '<div class="psiu-role"><span><b>' + fmt(pop.total) + '</b> ' + (scope === 'party' ? plural(pop.total, 'участник', 'участника', 'участников') : plural(pop.total, 'обитатель', 'обитателя', 'обитателей')) + '</span>' +
+    var html = '<div class="enc-step"><div class="enc-label">Население</div><div class="enc-val">';
+    html += '<div class="psiu-role"><span><b>' + fmt(pop.total) + '</b> ' + plural(pop.total, 'обитатель', 'обитателя', 'обитателей') + '</span>' +
         (pop.allTotal !== undefined && pop.allTotal !== pop.total ? tag('всего с отдельными: ' + fmt(pop.allTotal)) : '') + '</div>';
     html += renderParts((pop.roles || []).map(function (role) {
         return { label: role.label, count: role.count, category: role.category || 'rankAndFile', includedInTotal: role.includedInTotal, armor: role.armor, magic: role.magic, pn: role.pn };
@@ -24115,35 +22901,7 @@ function renderLairMagic(lair) {
 
 function renderLairTreasure(lair) {
     if (!lair.treasure) return '';
-    var decisions = lairTreasuryDecisions(lair);
-    var controls = decisions.length ? '<div class="psiu-decision" id="lairTreasury"><div class="psiu-fields">' +
-        decisions.map(renderDecisionField).join('') + '</div><div class="psiu-actions">' +
-        '<button class="action" type="button" data-act="lair-apply">Определить казну</button></div></div>' : '';
-    return '<div class="enc-step"><div class="enc-label">Добыча</div><div class="enc-val">' + renderTreasure(lair.treasure, 'lair') + controls + '</div></div>';
-}
-
-function lairTreasuryDecisions(lair) {
-    if (lair.treasureOrigin !== 'lair' || !lair.treasure || lair.treasure.status !== 'needs-decision') return [];
-    return (lair.treasure.missing || []).filter(function (spec) { return spec.id === 'treasuryRolls'; });
-}
-
-function lairDecisionSpecs(full, view) {
-    if (view && view.status === 'ready') return normalizeNeeds(lairTreasuryDecisions(full), { kind: 'lair' });
-    var needs = (view && (view.missing || view.decisions)) || full.decisions || [];
-    if (full.popInfo && full.popInfo.scopeConflicts && (!view || view.status === 'conflict' || !needs.length)) {
-        var planIds = full.popInfo.populationDecisionIds || [];
-        var seen = Object.create(null);
-        var combined = [];
-        (needs || []).concat((full.decisions || []).filter(function (spec) {
-            return /^(populationMembership$|resident:|chain:|dwarfComponent$)/.test(spec.id) || planIds.indexOf(spec.id) >= 0;
-        })).forEach(function (spec) {
-            if (!spec || seen[spec.id]) return;
-            seen[spec.id] = true;
-            combined.push(spec);
-        });
-        needs = combined;
-    }
-    return normalizeNeeds(needs, { kind: 'lair' });
+    return '<div class="enc-step"><div class="enc-label">Добыча</div><div class="enc-val">' + renderTreasure(lair.treasure, 'lair') + '</div></div>';
 }
 
 function renderLairIssues(lair) {

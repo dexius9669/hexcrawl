@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// II7-014: generated encounter -> public lair -> Campaign V1 save/reopen.
+// II7-014: generated in-lair encounter -> public lair -> Campaign V1 save/reopen.
 'use strict';
 const assert = require('assert'), path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
@@ -21,11 +21,10 @@ async function setup(p, custom) {
   return p.evaluate(({ makeCode, treasureCode, custom }) => {
     const make = new Function('return (' + makeCode + ')')(), makeLoot = new Function('return (' + treasureCode + ')')();
     const P = PSIU316, C = PSIUCampaign, c = C.create(JSON.parse(PSIUCampaignUI.snapshot()).map.data);
-    const { state } = make(P, custom), t = makeLoot(P, C, c, state);
+    const { state } = make(P, custom, true), t = makeLoot(P, C, c, state);
     const e = C.entity(c, 'encounter', state, { treasureId: t.id });
     c.current = { encounterId: e.id, encounter: state, encounterMode: 'manual', treasureBuyers: {} };
     window.__roleSource = state; window.__roleSourceBefore = JSON.stringify(state);
-    // Import intentionally has no group: the actual UI capture must create its canonical owner.
     PSIUCampaignUI.import(C.encode(c));
     window.__calls = 0; Math.random = () => { window.__calls++; return 0; };
     return { encounterId: e.id, treasureId: t.id, instanceId: c.artifacts.instances[0].id,
@@ -35,9 +34,13 @@ async function setup(p, custom) {
 async function facts(p) {
   return p.evaluate(() => {
     const c = PSIUCampaign.decode(PSIUCampaignUI.snapshot()), C = PSIUCampaign;
-    const e = C.find(c, c.current.encounterId), l = e.lairId ? C.find(c, e.lairId) : null;
-    return { e, l, group: C.find(c, e.groupId), treasure: C.find(c, e.treasureId), artifacts: c.artifacts,
-      groups: c.entities.filter(e => e.kind === 'group').length, treasures: c.entities.filter(e => e.kind === 'treasure').length };
+    const e = C.find(c, c.current.encounterId), l = e && e.lairId ? C.find(c, e.lairId) : null;
+    return { e, l, group: l ? (l.groupId ? C.find(c, l.groupId) : null) : (e && e.groupId ? C.find(c, e.groupId) : null),
+      treasure: e && e.treasureId ? C.find(c, e.treasureId) : null,
+      lairTreasure: l && l.treasureId ? C.find(c, l.treasureId) : null,
+      artifacts: c.artifacts, groups: c.entities.filter(e => e.kind === 'group').length,
+      lairs: c.entities.filter(e => e.kind === 'lair').length,
+      treasures: c.entities.filter(e => e.kind === 'treasure').length };
   });
 }
 function roleFacts(result, expected) {
@@ -54,45 +57,44 @@ function roleFacts(result, expected) {
 }
 (async () => {
   for (const custom of [false, true]) await test('014 UI: generated troll with ' + (custom ? 'known non-default' : 'default') + ' repertoire retains facts and owners through save/reopen', async p => {
-    const source = await setup(p, custom), initial = await facts(p); roleFacts(initial, source.expectedRoles);
-    // Existing campaign facts are entered before transfer, without changing party composition.
-    await p.evaluate(() => {
-      const C = PSIUCampaign, P = PSIU316, c = C.decode(PSIUCampaignUI.snapshot());
-      const e = C.find(c, c.current.encounterId), g = C.find(c, e.groupId);
-      let pop = P.lairs.population.allocate(g.data, [{ id: 'troll-main-guard', roleKey: 'trolls', count: 2 }]).population;
-      pop.assigned[0].id = 'known-guard'; pop.assigned[0].requested = 21; pop.assigned[0].metadata = { watch: 'night' };
-      pop = P.lairs.population.markAbsent(pop, [{ roleKey: 'trolls', count: 3, reason: 'Посланы к переправе' }]);
-      g.data = pop; PSIUCampaignUI.import(C.encode(c));
-    });
-    const before = await facts(p);
+    const source = await setup(p, custom), initial = await facts(p);
+    assert.strictEqual(initial.groups, 0, 'ordinary encounter does not create an independent group');
+    assert.strictEqual(initial.lairs, 0);
+    assert.strictEqual(initial.treasures, 1);
     await p.click('.tab-btn[data-tab="encounter"]');
     await p.locator('[data-act="lair-prepare"]').first().click();
     await p.click('.tab-btn[data-tab="lair"]');
-    await p.selectOption('#lairPending [data-decision-id="populationMembership"]', '2');
     await p.fill('#lairPending [data-decision-id="mainTrolls"]', '21');
     await p.click('#lairPending [data-act="lair-apply"]');
     const done = await facts(p); roleFacts(done, source.expectedRoles);
     assert.strictEqual(done.l.data.status, 'ready'); assert.strictEqual(done.l.data.structure.kind, 'troll-cave-complex');
-    assert.strictEqual(done.group.id, before.group.id); assert.strictEqual(done.l.groupId, done.e.groupId);
-    assert.strictEqual(done.treasure.id, source.treasureId); assert.strictEqual(done.l.treasureId, source.treasureId);
-    assert.strictEqual(done.treasures, 1); assert.deepStrictEqual(done.treasure.data, before.treasure.data);
-    assert.deepStrictEqual(done.artifacts, before.artifacts);
+    assert.strictEqual(done.l.groupId, done.group.id); assert.ok(done.e.lairId === done.l.id);
+    assert.strictEqual(done.e.groupId, undefined, 'discovery does not link the encounter party as lair membership');
+    assert.strictEqual(done.treasure.id, source.treasureId);
+    assert.notStrictEqual(done.l.treasureId, source.treasureId, 'encounter property is not transferred into the lair treasury');
+    assert.ok(done.lairTreasure && done.lairTreasure.id !== done.treasure.id);
+    assert.strictEqual(done.treasures, 2);
+    assert.deepStrictEqual(done.artifacts, initial.artifacts);
     assert.strictEqual(done.artifacts.instances[0].id, source.instanceId);
-    assert.deepStrictEqual(done.group.data.absent, before.group.data.absent);
-    assert.deepStrictEqual(done.group.data.assigned.find(a => a.id === 'known-guard'), before.group.data.assigned[0]);
     assert.deepStrictEqual(done.group.data.meta.encounter.rolls, source.rolls);
     assert.deepStrictEqual(done.group.data.meta.party.treasure.ownership, source.party.treasure.ownership);
     assert.deepStrictEqual(done.e.data.generation.rolls, source.rolls);
     assert.ok(!(done.l.data.rolls || []).some(r => /союзного Заклинателя|состава троллей|магических способностей владыки/.test(r.purpose)));
     assert.ok(await p.evaluate(() => JSON.stringify(__roleSource) === __roleSourceBefore));
+    const encounterLoot = JSON.parse(JSON.stringify(done.treasure.data));
     await p.click('[data-campaign="save-lair"]');
     await p.evaluate(() => { if (!PSIUCampaignUI.flush()) throw new Error('Save failed'); });
     await p.addInitScript(() => { window.__calls = 0; Math.random = () => { window.__calls++; return 0; }; });
     await p.reload(); await p.waitForFunction(() => !!window.PSIUCampaignUI);
     const back = await facts(p); roleFacts(back, source.expectedRoles);
     assert.strictEqual(back.l.id, done.l.id); assert.strictEqual(back.group.id, done.group.id);
-    assert.deepStrictEqual(back.treasure.data, done.treasure.data); assert.deepStrictEqual(back.artifacts, done.artifacts);
-    assert.deepStrictEqual(back.group.data, done.group.data); assert.strictEqual(back.treasures, 1);
+    assert.strictEqual(back.treasure.id, source.treasureId);
+    assert.deepStrictEqual(back.treasure.data, encounterLoot);
+    assert.strictEqual(back.lairTreasure.id, done.lairTreasure.id);
+    assert.deepStrictEqual(back.lairTreasure.data, done.lairTreasure.data);
+    assert.deepStrictEqual(back.artifacts, done.artifacts);
+    assert.deepStrictEqual(back.group.data, done.group.data);
+    assert.strictEqual(back.treasures, 2); assert.strictEqual(back.lairs, 1); assert.strictEqual(back.groups, 1);
     assert.strictEqual(await p.evaluate(() => __calls), 0);
     await p.click('.tab-btn[data-tab="encounter"]');
     const reopen = p.locator('[data-act="lair-open"], [data-act="lair-prepare"]');

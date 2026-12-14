@@ -765,7 +765,7 @@ async function flush(p) {
       }}
     });
     await test('tengu reinforcement sizes resume through public controls without new rolls',async(p)=>{
-      await manual(p,'Тэнгу',15);await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();
+      await manual(p,'Тэнгу',5);await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();
       await p.fill('#encTenguPopulation','5');await p.evaluate(()=>Math.random=()=>0);await p.locator('[data-act="reinf-tengu"]').click();
       let c=await snap(p),e=c.entities.find(e=>e.kind==='encounter');assert.strictEqual(e.data.reinforcements.totalGroups,1);
       await noRandom(p);await p.locator('[data-reinf-tengu="0"]').fill('11');await p.locator('[data-act="reinf-complete"]').click();

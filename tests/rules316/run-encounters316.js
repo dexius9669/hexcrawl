@@ -1225,7 +1225,8 @@ test('сценарий: необязательное логово и добыч�
   assert.strictEqual(state.lair.status, 'ready');
   assert.strictEqual(state.lair.population.total, state.generation.total);
   assert.ok(state.treasure);
-  assert.strictEqual(state.treasure.status, 'prepared');
+  assert.strictEqual(state.treasure.status, 'from-lair');
+  assert.strictEqual(state.lair.treasure.status, 'aggregate');
 });
 
 test('процесс: обычная статья с бросаемой численностью не теряет namespace населения', () => {
