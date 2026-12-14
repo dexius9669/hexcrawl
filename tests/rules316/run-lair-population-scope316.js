@@ -159,10 +159,15 @@ test('II7-013: a castle total below the known inhabitants is rejected without ch
   const start = L.fromEncounter(elfHunt(), { rng });
   const pending = L.finish(start, { populationMembership: 1 }, rng);
   assert.equal(pending.status, 'needs-decision');
-  const original = JSON.stringify(start);
+  const accepted = () => JSON.stringify({
+    population: start.population, decisions: start.decisions, rolls: start.rolls,
+    generated: start.generated, treasure: start.treasure, populationScope: start.populationScope
+  });
+  const original = accepted();
   const result = L.finish(start, { castlePopulation: 4 }, rng);
-  assert.ok(['invalid', 'conflict'].includes(result.status));
-  assert.equal(JSON.stringify(start), original);
+  assert.equal(result.status, 'conflict');
+  assert.equal(accepted(), original);
+  assert.deepEqual(plain(start.popInfo.scopeConflicts), plain(result.conflicts));
   assert.equal(rng.used(), 0);
   assert.equal(L.finish(start, { castlePopulation: 5 }, rng).population.allTotal, 5);
 });
@@ -563,6 +568,207 @@ test('II7-013-R02: a V1 archive with a proven older wrong treasure link retains 
   const shared = C.decode(C.encode(campaign));
   assert.equal(C.find(shared, l.id).treasureId, loot.id);
   assert.equal(C.find(shared, l.id).data.treasure, C.find(shared, loot.id).data);
+});
+
+test('II7-013-R03: a deferred elf castle conflict permits revising membership after reopening', () => {
+  const event = elfHunt();
+  const source = JSON.stringify(event);
+  const rng = rolls();
+  const lair = L.fromEncounter(event, { rng });
+  const party = JSON.stringify(lair.population);
+  assert.equal(L.finish(lair, { populationMembership: 1 }, rng).status, 'needs-decision');
+  const conflict = L.finish(lair, { castlePopulation: 4 }, rng);
+  assert.equal(conflict.status, 'conflict');
+  assert.equal(conflict.conflicts[0].roleKey, 'hunting-mage');
+  assert.deepEqual(plain([conflict.conflicts[0].count, conflict.conflicts[0].available]), [1, 0]);
+  assert.ok(conflict.missing.some(d => d.id === 'populationMembership'));
+  assert.ok(conflict.missing.some(d => d.id === 'castlePopulation'));
+  assert.equal(JSON.stringify(lair.population), party);
+  assert.deepEqual(plain(lair.popInfo.scopeConflicts), plain(conflict.conflicts));
+  assert.equal(rng.used(), 0);
+  const membershipOnly = L.deserialize(L.serialize(lair));
+  const revisedOnly = L.finish(membershipOnly, { populationMembership: 0 }, rolls());
+  assert.equal(revisedOnly.status, 'ready');
+  assert.equal(revisedOnly.population.allTotal, 4, 'the attempted count is retained when only membership is revised');
+  const archived = L.deserialize(L.serialize(lair));
+  assert.equal(archived.populationScope, 'partial');
+  assert.deepEqual(plain(archived.popInfo.scopeConflicts), plain(conflict.conflicts));
+  const finished = L.finish(archived, { populationMembership: 0, castlePopulation: 4 }, rolls());
+  assert.equal(finished.status, 'ready');
+  assert.equal(finished.populationScope, 'complete');
+  assert.equal(finished.population.allTotal, 4);
+  assert.equal(finished.population.roles.length, 1);
+  assert.equal(finished.separateParty, true);
+  assert.deepEqual(plain(finished.rolls), plain(lair.rolls));
+  assert.equal(JSON.stringify(event), source);
+  assert.equal(finished.popInfo.scopeConflicts, undefined);
+  assert.equal(finished.popInfo.excludedParty, undefined);
+  assert.equal(finished.popInfo.reconcile, undefined);
+});
+
+test('II7-013-R03: a deferred elf conflict accepts a corrected population count without changing membership', () => {
+  const event = elfHunt();
+  const source = JSON.stringify(event);
+  const rng = rolls();
+  const lair = L.fromEncounter(event, { rng });
+  L.finish(lair, { populationMembership: 1 }, rng);
+  const conflict = L.finish(lair, { castlePopulation: 4 }, rng);
+  assert.equal(conflict.status, 'conflict');
+  const reopened = L.deserialize(L.serialize(lair));
+  const finished = L.finish(reopened, { castlePopulation: 13 }, rolls());
+  assert.equal(finished.status, 'ready');
+  assert.equal(finished.populationScope, 'complete');
+  assert.equal(finished.population.total, 13);
+  assert.equal(finished.values.populationMembership, 1);
+  assert.equal(finished.values.castlePopulation, 13);
+  assertKnown(L.population.known(event.generation), finished.population);
+  assert.equal(finished.popInfo.scopeConflicts, undefined);
+  assert.equal(JSON.stringify(event), source);
+  assert.equal(rng.used(), 0);
+});
+
+test('II7-013-R03: Campaign V1 reopening retains deferred conflict evidence and decisions', () => {
+  const map = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/campaign-ii6b.json'), 'utf8')).map.data;
+  let campaign = C.create(map);
+  const event = elfHunt();
+  const rng = rolls();
+  const lair = L.fromEncounter(event, { rng });
+  L.finish(lair, { populationMembership: 1 }, rng);
+  const conflict = L.finish(lair, { castlePopulation: 4 }, rng);
+  assert.equal(conflict.status, 'conflict');
+  const group = C.entity(campaign, 'group', lair.population);
+  const lairEntry = C.entity(campaign, 'lair', lair, { groupId: group.id });
+  campaign = C.decode(C.encode(campaign));
+  const restored = C.find(campaign, lairEntry.id).data;
+  assert.equal(restored.popInfo.scopeConflicts[0].roleKey, 'hunting-mage');
+  assert.ok(restored.popInfo.populationDecisionIds.includes('castlePopulation'));
+  assert.ok(restored.decisions.some(d => d.id === 'populationMembership'));
+  assert.ok(restored.decisions.some(d => d.id === 'castlePopulation'));
+  const reConflict = L.finish(restored, {}, rolls());
+  assert.equal(reConflict.status, 'conflict');
+  assert.ok(reConflict.missing.some(d => d.id === 'populationMembership'));
+  assert.ok(reConflict.missing.some(d => d.id === 'castlePopulation'));
+  const finished = L.finish(restored, { populationMembership: 0, castlePopulation: 4 }, rolls());
+  assert.equal(finished.status, 'ready');
+  assert.equal(finished.population.allTotal, 4);
+  assert.equal(finished.popInfo.scopeConflicts, undefined);
+  assert.equal(rng.used(), 0);
+});
+
+test('II7-013-R03: a deferred troll conflict preserves completed rolls and revises membership without rerolling', () => {
+  const { state: event } = F.encounter(P, true);
+  const source = JSON.stringify(event);
+  const party = L.population.known(event.generation);
+  const rng = rolls(4, 3);
+  const site = L.fromEncounter(event, { ...dwarfSite, mainLords: 1, kind: 'small-raid', partyPopulation: party, rng });
+  L.finish(site, { populationMembership: 1 }, rng);
+  const pending = L.finish(site, { 'resident:ogres': 1, 'resident:allied-spellcaster': 0 }, rng);
+  assert.equal(pending.status, 'needs-decision');
+  assert.deepEqual(plain(site.rolls.map(r => r.face)), [4, 3]);
+  assert.equal(rng.used(), 2);
+  const completed = JSON.stringify(site.rolls);
+  const conflict = L.finish(site, { rankPerLord: 1, mainTrolls: 21 }, rng);
+  assert.equal(conflict.status, 'conflict');
+  assert.equal(conflict.conflicts[0].roleKey, 'trolls');
+  assert.deepEqual(plain([conflict.conflicts[0].count, conflict.conflicts[0].available]), [20, 3]);
+  assert.ok(conflict.missing.some(d => d.id === 'populationMembership'));
+  assert.ok(conflict.missing.some(d => d.id === 'rankPerLord'));
+  assert.equal(JSON.stringify(site.rolls), completed);
+  assert.equal(rng.used(), 2);
+  const archived = L.deserialize(L.serialize(site));
+  assert.equal(JSON.stringify(archived.rolls), completed);
+  assert.equal(archived.popInfo.scopeConflicts[0].roleKey, 'trolls');
+  const retry = armyRolls();
+  const finished = L.finish(archived, { populationMembership: 0, rankPerLord: 8, mainTrolls: 21 }, retry);
+  assert.equal(finished.status, 'ready');
+  assert.equal(finished.populationScope, 'complete');
+  assert.ok(!retry.log().some(r => /набега|троллей в логове|огров в логове|Заклинателя/.test(r.purpose)),
+    'resolving the deferred conflict must not reroll completed population dice');
+  assert.equal(JSON.stringify(finished.rolls), completed);
+  assert.ok(!finished.population.roles.some(r => r.key === 'allied-spellcaster'));
+  assert.equal(JSON.stringify(event), source);
+});
+
+test('II7-013-R03: reconsidered membership restores an excluded accompanying role and its ledger facts', () => {
+  const { state: event } = F.encounter(P, true);
+  const party = L.population.allocate(L.population.known(event.generation), [
+    { id: 'hunt-post', roleKey: 'trolls', count: 5 }
+  ]).population;
+  party.absent.push({ id: 'away-trolls', roleKey: 'trolls', count: 2, reason: 'Разведка' });
+  party.casualties = [{ id: 'lost-ally', roleKey: 'allied-spellcaster', count: 1 }];
+  L.population.refresh(party);
+  const source = JSON.stringify([event, party]);
+  const rng = rolls(4, 3);
+  const site = L.fromEncounter(event, { ...dwarfSite, mainLords: 1, kind: 'small-raid', partyPopulation: party, rng });
+  L.finish(site, { populationMembership: 1 }, rng);
+  const pending = L.finish(site, { 'resident:ogres': 1, 'resident:allied-spellcaster': 0 }, rng);
+  assert.equal(pending.status, 'needs-decision');
+  assert.equal(site.population.byRole['allied-spellcaster'], undefined);
+  const conflict = L.finish(site, { rankPerLord: 1, mainTrolls: 21 }, rng);
+  assert.equal(conflict.status, 'conflict');
+  assertKnown(party, site.population);
+  assert.ok(site.population.roles.some(r => r.key === 'allied-spellcaster'));
+  assert.equal(site.separateParty, undefined);
+  const archived = L.deserialize(L.serialize(site));
+  assertKnown(party, archived.population);
+  const retry = armyRolls();
+  const finished = L.finish(archived, { populationMembership: 2 }, retry);
+  assert.equal(finished.status, 'ready');
+  assert.equal(finished.populationScope, 'complete');
+  assert.equal(finished.population.allTotal, party.allTotal);
+  assertKnown(party, finished.population);
+  assert.ok(!retry.log().some(r => /набега|троллей в логове|огров в логове|Заклинателя/.test(r.purpose)));
+  assert.deepEqual(plain(finished.rolls), plain(site.rolls));
+  assert.ok(!finished.decisions.some(d => d.id === 'rankPerLord' || d.id === 'resident:ogres' || d.id === 'resident:allied-spellcaster'));
+  assert.equal(finished.values.rankPerLord, undefined);
+  assert.equal(finished.values['resident:ogres'], undefined);
+  assert.equal(finished.values['resident:allied-spellcaster'], undefined);
+  assert.equal(finished.popInfo.scopeConflicts, undefined);
+  assert.equal(finished.popInfo.excludedParty, undefined);
+  assert.equal(JSON.stringify([event, party]), source);
+});
+
+test('II7-013-R03: revised membership after a deferred conflict separates party property', () => {
+  const event = elfHunt();
+  const owner = event.generation.parts.find(r => r.category === 'rankAndFile').key;
+  const loot = assignPersonalTreasure(event, owner);
+  const original = JSON.stringify(event);
+  const rng = rolls();
+  const site = L.fromEncounter(event, { rng });
+  L.finish(site, { populationMembership: 1 }, rng);
+  const conflict = L.finish(site, { castlePopulation: 4 }, rng);
+  assert.equal(conflict.status, 'conflict');
+  const reopened = L.deserialize(L.serialize(site));
+  const result = L.finish(reopened, { populationMembership: 0, castlePopulation: 4 }, rolls());
+  assert.equal(result.status, 'ready');
+  assert.equal(result.population.allTotal, 4);
+  assert.equal(result.population.roles.some(r => r.key === owner), false);
+  assert.equal(result.separateParty, true);
+  assert.equal(result.treasureOrigin, 'lair');
+  assert.ok(!result.knownTreasure);
+  assert.equal(result.treasure.status, 'needs-decision');
+  assert.ok(result.treasure.missing.some(d => d.id === 'treasuryRolls'));
+  assert.deepEqual(plain(result.treasure.entries), []);
+  assert.equal(P.encounters.prepareTreasure({ ...event, lair: result }, {}, rolls()).treasure, loot);
+  assert.equal(JSON.stringify(event), original);
+  assert.equal(rng.used(), 0);
+});
+
+test('II7-013-R03: a complete population accepted after a deferred conflict remains locked', () => {
+  const event = elfHunt();
+  const rng = rolls();
+  const site = L.fromEncounter(event, { rng });
+  L.finish(site, { populationMembership: 1 }, rng);
+  assert.equal(L.finish(site, { castlePopulation: 4 }, rng).status, 'conflict');
+  const finished = L.finish(L.deserialize(L.serialize(site)), { castlePopulation: 13 }, rolls());
+  assert.equal(finished.status, 'ready');
+  const accepted = JSON.stringify(finished);
+  for (const patch of [{ populationMembership: 0 }, { populationMembership: 2 }, { castlePopulation: 5 }]) {
+    const retry = L.deserialize(JSON.stringify(finished));
+    const result = L.finish(retry, patch, rolls());
+    assert.equal(result.status, 'locked');
+    assert.equal(JSON.stringify(retry), accepted);
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

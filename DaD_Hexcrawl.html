@@ -11512,11 +11512,12 @@ var PSIU316 = (function () {
     }
 
     function lairPopulationConflict(state, issues, missing) {
-        if (state.popInfo.scopeConflicts) missing = state.decisions.filter(lairMembershipDecisionSpec);
-        return Object.assign(lairPending(state, missing, { issues: issues }), {
-            status: 'conflict', conflicts: issues, note: state.popInfo.scopeConflicts
-                ? 'Известные обитатели не помещаются в предложенный состав. Уточните принадлежность отряда.'
-                : 'Известные обитатели не помещаются в предложенный состав. Требуется решение Рефери.'
+        var decisions = lairConflictDecisionSpecs(state);
+        if (decisions.length) missing = decisions;
+        else if (state.popInfo && state.popInfo.scopeConflicts) missing = state.decisions.filter(lairMembershipDecisionSpec);
+        return Object.assign(lairPending(state, missing || [], { issues: issues }), {
+            status: 'conflict', conflicts: issues,
+            note: 'Известные обитатели не помещаются в предложенный состав. Уточните принадлежность отряда или численность.'
         });
     }
 
@@ -11526,6 +11527,105 @@ var PSIU316 = (function () {
 
     function lairMembershipDecisionSpec(spec) {
         return spec.id === 'populationMembership' || lairMembershipDetail(spec);
+    }
+
+    function lairConflictDecisionSpecs(state) {
+        var seen = Object.create(null);
+        var specs = [];
+        function add(spec) {
+            if (!spec || seen[spec.id]) return;
+            seen[spec.id] = true;
+            specs.push(spec);
+        }
+        (state.decisions || []).forEach(function (spec) {
+            if (lairMembershipDecisionSpec(spec)) add(spec);
+        });
+        ((state.popInfo && state.popInfo.populationDecisionIds) || []).forEach(function (id) {
+            add((state.decisions || []).filter(function (spec) { return spec.id === id; })[0]);
+        });
+        return specs;
+    }
+
+    function lairUniqueConflictIssues(issues) {
+        var seen = Object.create(null);
+        var out = [];
+        (issues || []).forEach(function (issue) {
+            var key = JSON.stringify(issue);
+            if (seen[key]) return;
+            seen[key] = true;
+            out.push(lairClone(issue));
+        });
+        return out;
+    }
+
+    function lairExcludedPartyDelta(before, after, separateBefore) {
+        if (!before || !after || before === after) return null;
+        var afterKeys = new Set(after.roles.map(function (role) { return role.key; }));
+        var excluded = new Set(before.roles.filter(function (role) { return !afterKeys.has(role.key); })
+            .map(function (role) { return role.key; }));
+        if (!excluded.size) return null;
+        var delta = {
+            separateParty: separateBefore === undefined ? null : Boolean(separateBefore),
+            hadSeparateParty: separateBefore !== undefined,
+            roles: [], assigned: [], absent: [], casualties: []
+        };
+        before.roles.forEach(function (role, index) {
+            if (excluded.has(role.key)) delta.roles.push({ index: index, role: lairClone(role) });
+        });
+        ['assigned', 'absent', 'casualties'].forEach(function (list) {
+            (before[list] || []).forEach(function (entry, index) {
+                if (excluded.has(entry.roleKey)) delta[list].push({ index: index, entry: lairClone(entry) });
+            });
+        });
+        return delta;
+    }
+
+    function lairRestoreExcludedParty(state) {
+        var delta = state.popInfo && state.popInfo.excludedParty;
+        if (!delta) return false;
+        delete state.popInfo.excludedParty;
+        if (state.population) {
+            var pop = lairClone(state.population);
+            function restoreList(current, entries, field) {
+                if (!entries || !entries.length) return current;
+                var byIndex = Object.create(null);
+                entries.forEach(function (item) { byIndex[item.index] = item; });
+                var total = current.length + entries.length;
+                var out = new Array(total);
+                var cursor = 0;
+                for (var i = 0; i < total; i++) {
+                    if (Object.prototype.hasOwnProperty.call(byIndex, i)) {
+                        out[i] = lairClone(field === 'role' ? byIndex[i].role : byIndex[i].entry);
+                    } else out[i] = current[cursor++];
+                }
+                return out;
+            }
+            pop.roles = restoreList(pop.roles || [], delta.roles, 'role');
+            ['assigned', 'absent', 'casualties'].forEach(function (list) {
+                if (!delta[list] || !delta[list].length) return;
+                pop[list] = restoreList(pop[list] || [], delta[list], 'entry');
+            });
+            lairRefreshPopulation(pop);
+            state.population = pop;
+        }
+        if (delta.hadSeparateParty) state.separateParty = delta.separateParty;
+        else delete state.separateParty;
+        return true;
+    }
+
+    function lairRecordPopulationConflict(state, issues) {
+        if (!state.popInfo) state.popInfo = {};
+        lairRestoreExcludedParty(state);
+        state.popInfo.scopeConflicts = lairUniqueConflictIssues(issues);
+        return lairPopulationConflict(state, state.popInfo.scopeConflicts);
+    }
+
+    function lairDropPendingPopulationDecisions(state, values) {
+        var ids = (state.popInfo && state.popInfo.populationDecisionIds) || [];
+        if (!ids.length) return;
+        state.decisions = (state.decisions || []).filter(function (spec) { return ids.indexOf(spec.id) < 0; });
+        ids.forEach(function (id) { delete values[id]; });
+        delete state.popInfo.populationDecisionIds;
     }
 
     function lairTreasureBelongsToExcludedRole(treasure, keys) {
@@ -11755,7 +11855,7 @@ var PSIU316 = (function () {
         return plan;
     }
 
-    function lairAdvancePopulationScope(state, values, rng) {
+    function lairAdvancePopulationScope(state, values, rng, retryConflict) {
         if (state.populationScope === 'party' && values.populationMembership !== undefined) {
             var membership = values.populationMembership;
             if (membership !== 1) {
@@ -11770,12 +11870,12 @@ var PSIU316 = (function () {
             }
             if (membership === 2) {
                 if (state.baseId === 'dwarf') lairDwarfSideDecisions(state).forEach(requireDecision);
+                lairDropPendingPopulationDecisions(state, values);
                 lairSetCompletePopulation(state, state.population, false);
-                delete state.populationOptions;
                 return null;
             }
             var known = membership === 1 ? state.population : null;
-            var native = state.populationOptions.native;
+            var native = state.populationOptions && state.populationOptions.native;
             if (known) {
                 known.roles.forEach(function (role) {
                     if (native ? role.category === 'allies' || role.category === 'mounts' : !lairResidentRole(state, role)) {
@@ -11802,18 +11902,18 @@ var PSIU316 = (function () {
                 state.population = recordedParty;
                 if (wasSeparate === undefined) delete state.separateParty;
                 else state.separateParty = wasSeparate;
-                state.popInfo.scopeConflicts = issues;
-                return lairPopulationConflict(state, issues);
+                if (state.popInfo) delete state.popInfo.excludedParty;
+                return lairRecordPopulationConflict(state, issues);
             }
             if (known) lairSelectResidents(state, values);
             else {
                 state.separateParty = true;
                 state.population = null;
             }
+            var excludedParty = known ? lairExcludedPartyDelta(recordedParty, state.population, wasSeparate) : null;
             if (known && native) {
-                if (lairNeedsOwnTreasure(state, values)) lairSeparateTreasure(state);
+                lairDropPendingPopulationDecisions(state, values);
                 lairSetCompletePopulation(state, state.population, false);
-                delete state.populationOptions;
                 return null;
             }
             state.populationScope = state.population ? 'partial' : 'undetermined';
@@ -11839,15 +11939,34 @@ var PSIU316 = (function () {
                 if (assembled.conflicts) return unresolvedComposition(assembled.conflicts);
                 lairSetCompletePopulation(state, assembled.population, plan.generated);
             }
-            if (lairNeedsOwnTreasure(state, values)) lairSeparateTreasure(state);
-            delete state.populationOptions;
+            if (excludedParty && state.population && state.populationScope !== 'complete') state.popInfo.excludedParty = excludedParty;
+            if (values.populationMembership === 0 && lairNeedsOwnTreasure(state, values)) lairSeparateTreasure(state);
         }
-        if (state.popInfo.scopeConflicts) return lairPopulationConflict(state, state.popInfo.scopeConflicts);
+        if (!state.popInfo) state.popInfo = {};
+        var hadConflict = Boolean(state.popInfo.scopeConflicts);
+        if (hadConflict && (!state.popInfo.reconcile || !retryConflict)) {
+            return lairPopulationConflict(state, state.popInfo.scopeConflicts);
+        }
         if (!state.popInfo.reconcile) return null;
-        var planSpecs = state.decisions.filter(function (spec) { return state.popInfo.populationDecisionIds.includes(spec.id); });
+        var planSpecs = state.decisions.filter(function (spec) {
+            return (state.popInfo.populationDecisionIds || []).includes(spec.id);
+        });
         var check = lairValidateDecisions({ ...state, decisions: planSpecs }, values);
         if (check.errors.length) return Object.assign(lairPending(state, planSpecs, { issues: check.errors }), { status: 'invalid' });
-        if (check.missing.length) return null;
+        if (check.missing.length) {
+            if (hadConflict) return lairPopulationConflict(state, state.popInfo.scopeConflicts);
+            return null;
+        }
+        if (hadConflict) {
+            var observed = state.population;
+            var separateBefore = state.separateParty;
+            if (values.populationMembership === 1 && observed) {
+                lairSelectResidents(state, values);
+                var reexcluded = lairExcludedPartyDelta(observed, state.population, separateBefore);
+                if (reexcluded) state.popInfo.excludedParty = reexcluded;
+            }
+            delete state.popInfo.scopeConflicts;
+        }
         var candidate = lairResolvePopulation({ ...state, population: null }, values, rng);
         if (candidate.status !== 'ready') return lairPending(state, candidate.missing || planSpecs, { issues: candidate.issues || [] });
         if (state.baseId === 'ogre') {
@@ -11855,12 +11974,14 @@ var PSIU316 = (function () {
             lairRefreshPopulation(candidate.population);
         }
         var result = lairReconcileRoster(state, candidate.population, values);
-        if (result.conflicts) return lairPopulationConflict(state, result.conflicts, planSpecs);
+        if (result.conflicts) return lairRecordPopulationConflict(state, result.conflicts);
+        if (state.partyRoleKeys && lairNeedsOwnTreasure(state, values)) lairSeparateTreasure(state);
         lairSetCompletePopulation(state, result.population, candidate.generated);
         return null;
     }
 
     function lairSetCompletePopulation(state, population, generated) {
+        if (!state.popInfo) state.popInfo = {};
         state.population = population;
         state.populationScope = 'complete';
         state.generated.population = Boolean(generated);
@@ -11869,6 +11990,9 @@ var PSIU316 = (function () {
         delete state.popInfo.needsBuild;
         delete state.popInfo.reconcile;
         delete state.popInfo.greatArmy;
+        delete state.popInfo.scopeConflicts;
+        delete state.popInfo.excludedParty;
+        delete state.populationOptions;
     }
 
     function lairMastersFromPopulation(state) {
@@ -12604,8 +12728,11 @@ var PSIU316 = (function () {
         });
         if (state.treasureOrigin === 'lair' && state.treasure && state.treasure.baseRolls !== undefined &&
             values.treasuryRolls !== undefined && values.treasuryRolls !== state.treasure.baseRolls) changed.push('treasuryRolls');
-        var revisingMembership = state.partyRoleKeys && state.populationScope !== 'complete' && state.popInfo.scopeConflicts &&
+        var revisingMembership = state.partyRoleKeys && state.populationScope !== 'complete' && state.popInfo && state.popInfo.scopeConflicts &&
             state.decisions.some(function (spec) { return lairMembershipDecisionSpec(spec) && changed.includes(spec.id); });
+        var retryingConflict = Boolean(!revisingMembership && state.partyRoleKeys && state.populationScope !== 'complete' &&
+            state.popInfo && state.popInfo.scopeConflicts &&
+            changed.some(function (id) { return (state.popInfo.populationDecisionIds || []).includes(id); }));
         var lockedPopulation = state.partyRoleKeys && state.populationScope !== 'party' && changed.some(function (id) {
             return (!revisingMembership && lairMembershipDecisionSpec({ id: id })) ||
                 (state.populationScope === 'complete' && (state.popInfo.populationDecisionIds || []).includes(id));
@@ -12620,11 +12747,12 @@ var PSIU316 = (function () {
             };
         }
         if (revisingMembership) {
+            lairRestoreExcludedParty(state);
             var known = state.population && lairRoleMap(state.population);
             var missingRole = state.partyRoleKeys.some(function (key) {
                 return (!known || !known[key]) && (values.populationMembership === 2 || values['resident:' + key] === 1);
             });
-            if (missingRole) return lairPopulationConflict(state, state.popInfo.scopeConflicts.concat([
+            if (missingRole) return lairRecordPopulationConflict(state, (state.popInfo.scopeConflicts || []).concat([
                 { code: 'missing-encounter-role', message: 'В сохранённой записи нет всех ролей, необходимых для этого решения.' }
             ]));
             if (!state.populationOptions) {
@@ -12637,9 +12765,10 @@ var PSIU316 = (function () {
             state.guardDetails = null;
             state.populationScope = 'party';
             delete state.popInfo.scopeConflicts;
+            delete state.popInfo.excludedParty;
         }
         if (state.partyRoleKeys && state.populationScope !== 'complete') {
-            var scoped = lairAdvancePopulationScope(state, values, rng || createRollSource([]));
+            var scoped = lairAdvancePopulationScope(state, values, rng || createRollSource([]), retryingConflict);
             if (scoped) {
                 if (state.popInfo.scopeConflicts) state.values = values;
                 return scoped;
@@ -12674,6 +12803,9 @@ var PSIU316 = (function () {
         if (state.popInfo && state.popInfo.party) {
             state.popInfo.party = null;
             state.popInfo.needsBuild = false;
+        }
+        if (state.partyRoleKeys && state.populationScope === 'complete' && lairNeedsOwnTreasure(state, values)) {
+            lairSeparateTreasure(state);
         }
         if (!state.magic) {
             state.magic = lairBuildMagic(state, values, rng || createRollSource([]));
@@ -23642,8 +23774,18 @@ function lairTreasuryDecisions(lair) {
 function lairDecisionSpecs(full, view) {
     if (view && view.status === 'ready') return normalizeNeeds(lairTreasuryDecisions(full), { kind: 'lair' });
     var needs = (view && (view.missing || view.decisions)) || full.decisions || [];
-    if (!needs.length && full.popInfo && full.popInfo.scopeConflicts) {
-        needs = full.decisions.filter(function (spec) { return spec.id === 'populationMembership'; });
+    if (full.popInfo && full.popInfo.scopeConflicts && (!view || view.status === 'conflict' || !needs.length)) {
+        var planIds = full.popInfo.populationDecisionIds || [];
+        var seen = Object.create(null);
+        var combined = [];
+        (needs || []).concat((full.decisions || []).filter(function (spec) {
+            return /^(populationMembership$|resident:|chain:|dwarfComponent$)/.test(spec.id) || planIds.indexOf(spec.id) >= 0;
+        })).forEach(function (spec) {
+            if (!spec || seen[spec.id]) return;
+            seen[spec.id] = true;
+            combined.push(spec);
+        });
+        needs = combined;
     }
     return normalizeNeeds(needs, { kind: 'lair' });
 }

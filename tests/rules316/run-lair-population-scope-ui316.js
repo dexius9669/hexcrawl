@@ -288,6 +288,64 @@ async function choose(page, decision, value) {
     assert.equal(await page.evaluate(() => __rolls), 0);
   });
 
+  await check('II7-013-R03: resolve a saved deferred castle conflict by revising membership in the Referee form', async page => {
+    const ids = await initialize(page, 'elf', false, 'rank');
+    const original = await records(page, ids.encounterId);
+    await prepare(page);
+    await choose(page, 'populationMembership', 1);
+    await page.fill('#lairPending [data-decision-id="castlePopulation"]', '4');
+    await page.click('#lairPending [data-act="lair-apply"]');
+    assert.match(await page.locator('#lairOutput').innerText(), /не помещаются/);
+    const conflict = await records(page, ids.encounterId);
+    assert.equal(conflict.l.view.status, 'conflict');
+    assert.equal(conflict.l.data.popInfo.scopeConflicts[0].roleKey, 'hunting-mage');
+    assert.ok(conflict.l.view.missing.some(d => d.id === 'populationMembership'));
+    assert.ok(conflict.l.view.missing.some(d => d.id === 'castlePopulation'));
+    await page.click('[data-campaign="save-lair"]');
+    await reload(page);
+    assert.match(await page.locator('#lairPending').innerText(), /не помещаются/);
+    assert.equal(await page.locator('#lairPending [data-decision-id="populationMembership"]').count(), 1,
+      'the saved deferred conflict must expose membership revision');
+    assert.equal(await page.locator('#lairPending [data-decision-id="castlePopulation"]').count(), 1,
+      'the saved deferred conflict must expose count correction');
+    const saved = await records(page, ids.encounterId);
+    assert.equal(saved.l.view.status, 'conflict');
+    assert.deepEqual(saved.l.data.rolls, conflict.l.data.rolls);
+    await page.selectOption('#lairPending [data-decision-id="populationMembership"]', '0');
+    await page.fill('#lairPending [data-decision-id="castlePopulation"]', '4');
+    await page.click('#lairPending [data-act="lair-apply"]');
+    const done = await records(page, ids.encounterId);
+    assert.equal(done.l.id, conflict.l.id);
+    assert.equal(done.l.data.status, 'ready');
+    assert.equal(done.l.data.populationScope, 'complete');
+    assert.equal(done.l.view.status, 'ready');
+    assert.equal(done.residents.data.allTotal, 4);
+    assert.equal(done.residents.data.roles.length, 1);
+    assert.ok(!('scopeConflicts' in done.l.data.popInfo) || done.l.data.popInfo.scopeConflicts === undefined);
+    assert.equal(done.party.id, ids.groupId);
+    assert.equal(done.party.data.total, 5);
+    assert.deepEqual(done.party.data.roles, ids.roles);
+    assert.deepEqual(done.party.data.absent, ids.absent);
+    assert.notEqual(done.residents.id, done.party.id);
+    assert.equal(done.lairs, 1);
+    assert.equal(done.loot.id, ids.treasureId);
+    assert.deepEqual(done.loot.data, original.loot.data);
+    assert.deepEqual(done.artifacts, original.artifacts);
+    assert.equal(done.l.data.treasureOrigin, 'lair');
+    assert.equal(done.l.data.treasure.status, 'needs-decision');
+    assert.ok(done.l.data.treasure.missing.some(d => d.id === 'treasuryRolls'));
+    assert.notEqual(done.l.treasureId, ids.treasureId);
+    assert.equal(await page.evaluate(() => __rolls), 0);
+    await reload(page);
+    const stable = await records(page, ids.encounterId);
+    assert.deepEqual(stable.residents, done.residents);
+    assert.deepEqual(stable.party, done.party);
+    assert.equal(stable.l.id, done.l.id);
+    assert.equal(stable.lairs, 1);
+    assert.equal(stable.treasures, done.treasures);
+    assert.equal(await page.evaluate(() => __rolls), 0);
+  });
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exitCode = failed ? 1 : 0;
 })().catch(error => { console.error(error); process.exitCode = 1; });
