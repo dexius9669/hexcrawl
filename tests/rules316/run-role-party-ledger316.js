@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// II7-014-R01: a nested ledger must not hide the generated party's recorded facts.
+// II7-014-R01/R02: a nested ledger must preserve the generated party's recorded facts.
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert'), vm = require('vm');
 const F = require('./role-transfer-fixture');
@@ -132,5 +132,87 @@ test('R01: transfer, reopening and retransfer do not redetermine known facts or 
   transfer({ ...plain(party), population: reopened }, target);
   assert.strictEqual(target.used(), 0); assert.strictEqual(rng.used(), 1);
   assert.deepStrictEqual(plain(rng.log()), log); assert.strictEqual(JSON.stringify(state), before);
+});
+for (const [name, run] of [
+  ['populationFor.party', transfer],
+  ['population.fromParty', party => L.population.fromParty(party)]
+]) {
+  test('R02: ' + name + ' fills a partial party record and preserves conflicting canonical facts', () => {
+    const { state, party, ledger } = fixture();
+    ledger.meta.party = {
+      orders: { destination: 'Верхняя переправа' },
+      recordedRoute: { visited: ['Старый брод'], scouts: false, delay: 0, warning: null, notes: ['Патруль'] }
+    };
+    party.recordedRoute = { visited: ['Брод'], scouts: true, delay: 2, warning: 'Паводок', day: 14, witnesses: ['Керн'] };
+    const source = JSON.stringify(state), target = P.createRollSource([]);
+    const pop = run(party, target);
+    samePartyFacts(pop, {
+      ...party,
+      orders: { destination: 'Верхняя переправа', intention: 'Вернуть должника' },
+      recordedRoute: {
+        visited: ['Старый брод'], scouts: false, delay: 0, warning: null, notes: ['Патруль'], day: 14, witnesses: ['Керн']
+      }
+    });
+    sameLedger(pop, ledger);
+    assert.deepStrictEqual(plain(pop.meta.survey), plain(ledger.meta.survey));
+    pop.meta.party.recordedRoute.witnesses.push('new');
+    pop.meta.party.recordedRoute.notes.push('new');
+    assert.strictEqual(JSON.stringify(state), source);
+    assert.strictEqual(target.used(), 0);
+  });
+
+  test('R02: ' + name + ' retains a new fact after reopening and can repeat the transfer unchanged', () => {
+    const map = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/campaign-ii6b.json'), 'utf8')).map.data;
+    const campaign = C.create(map), { state, rng } = F.encounter(P);
+    const treasure = F.treasure(P, C, campaign, state);
+    const { party, ledger } = nest(state), target = P.createRollSource([]);
+    delete party.recordedRoute;
+    const first = run(party, target);
+    assert.strictEqual(first.meta.party.recordedRoute, undefined);
+    party.population = L.population.known(plain(first));
+    party.recordedRoute = { visited: ['Брод'], day: 14 };
+    const source = JSON.stringify(state), knownRolls = plain(rng.log());
+
+    const combined = run(party, target);
+    assert.deepStrictEqual(plain(combined.meta.party.recordedRoute), { visited: ['Брод'], day: 14 });
+    assert.deepStrictEqual(plain(combined.meta), { ...plain(first.meta), party: { ...plain(first.meta.party), recordedRoute: party.recordedRoute } });
+    samePartyFacts(combined, party);
+    sameLedger(combined, ledger);
+
+    const lair = L.fromPopulation('troll', combined, { sideEntrances: [], mainRunes: [], mainLords: 1 });
+    const restored = L.deserialize(L.serialize(lair));
+    assert.deepStrictEqual(plain(restored.population), plain(combined));
+    restored.treasure = restored.knownTreasure = treasure.data;
+    const group = C.entity(campaign, 'group', restored.population);
+    const site = C.entity(campaign, 'lair', restored, { groupId: group.id, treasureId: treasure.id });
+    const reopened = C.decode(C.encode(campaign)), openedLair = C.find(reopened, site.id).data;
+    assert.strictEqual(openedLair.population, C.find(reopened, group.id).data);
+    assert.strictEqual(openedLair.treasure, C.find(reopened, treasure.id).data);
+    assert.strictEqual(openedLair.knownTreasure, openedLair.treasure);
+    assert.deepStrictEqual(plain(openedLair.population), plain(combined));
+    assert.deepStrictEqual(plain(openedLair.treasure), plain(treasure.data));
+    assert.strictEqual(reopened.entities.filter(e => e.kind === 'group').length, 1);
+    assert.strictEqual(reopened.entities.filter(e => e.kind === 'treasure').length, 1);
+    assert.deepStrictEqual(plain(reopened.artifacts), plain(campaign.artifacts));
+
+    const again = run({ ...party, population: openedLair.population }, target);
+    assert.strictEqual(JSON.stringify(again), JSON.stringify(combined));
+    assert.strictEqual(JSON.stringify(state), source);
+    assert.deepStrictEqual(plain(rng.log()), knownRolls);
+    assert.strictEqual(target.used(), 0);
+  });
+}
+test('R02: encounter wrappers also add new party facts alongside existing encounter metadata', () => {
+  const { state, party, ledger } = fixture(), encounter = state.generation;
+  encounter.population = ledger;
+  ledger.meta.party = { recordedBanner: ['Старое знамя'] };
+  ledger.meta.encounter = { recordedWeather: { fog: false } };
+  const target = P.createRollSource([]);
+  const out = L.populationFor('troll', { encounter }, target);
+  assert.strictEqual(out.status, 'ready');
+  samePartyFacts(out.population, { ...party, recordedBanner: ['Старое знамя'] });
+  sameLedger(out.population, ledger);
+  assert.deepStrictEqual(plain(out.population.meta.encounter), plain(ledger.meta.encounter));
+  assert.strictEqual(target.used(), 0);
 });
 console.log(`\n${passed} passed, ${failed} failed`); process.exitCode = failed ? 1 : 0;

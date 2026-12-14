@@ -9672,11 +9672,26 @@ var PSIU316 = (function () {
         return lairClone(facts);
     }
 
+    function lairMergePartyFacts(recorded, added) {
+        if (recorded === undefined) return added;
+        // Fill missing fields in nested objects. Recorded arrays and scalar values take precedence.
+        if (recorded === null || added === null ||
+            typeof recorded !== 'object' || typeof added !== 'object' ||
+            Array.isArray(recorded) || Array.isArray(added)) return recorded;
+        var merged = { ...recorded, ...added };
+        Object.keys(recorded).forEach(function (key) {
+            if (Object.prototype.hasOwnProperty.call(added, key)) {
+                merged[key] = lairMergePartyFacts(recorded[key], added[key]);
+            }
+        });
+        return merged;
+    }
+
     function lairPopulationFacts(pop, source) {
         if (!source || Array.isArray(source) || lairHasLedger(source) || !source.kind) return pop;
         pop.meta = pop.meta || {};
         if (source.people && !source.party) {
-            if (!pop.meta.party) pop.meta.party = lairPartyFacts(source);
+            pop.meta.party = lairMergePartyFacts(pop.meta.party, lairPartyFacts(source));
         } else {
             if (!pop.meta.encounter) {
                 var facts = {};
@@ -9685,7 +9700,7 @@ var PSIU316 = (function () {
                 });
                 pop.meta.encounter = lairClone(facts);
             }
-            if (source.party && !pop.meta.party) pop.meta.party = lairPartyFacts(source.party);
+            if (source.party) pop.meta.party = lairMergePartyFacts(pop.meta.party, lairPartyFacts(source.party));
         }
         return pop;
     }
