@@ -10195,7 +10195,7 @@ var PSIU316 = (function () {
         if (!party) throw new Error('Нужен отряд');
         var source = lairPopulationSource(party);
         var metaInfo = Object.assign({ source: 'fae-party', rng: false, partyKind: party.kind, partyPeople: party.people }, meta || {});
-        var population = source !== party || lairHasLedger(source) ? lairPopulation(source, metaInfo) : null;
+        var population = source !== party || lairHasLedger(source) ? lairPopulation(party, metaInfo) : null;
         if (!population && !Array.isArray(source) && !source.parts && !source.roles) {
             return {
                 status: party.status || 'needs-decision',
@@ -10211,7 +10211,7 @@ var PSIU316 = (function () {
         }
         return {
             status: 'ready',
-            population: population || lairPopulation(source, metaInfo),
+            population: population || lairPopulation(party, metaInfo),
             party: lairClone(party),
             generated: !lairHasLedger(source),
             decisions: [],
