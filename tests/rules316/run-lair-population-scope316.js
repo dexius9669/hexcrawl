@@ -355,5 +355,215 @@ test('II7-013: incomplete party drafts cannot silently become the complete popul
   assert.equal(rng.used(), 0);
 });
 
+test('II7-013-R01: a reopened goblin conflict permits changing the assumed membership and keeps its roll', () => {
+  const event = goblinRaid();
+  const party = L.population.allocate(L.population.known(event.generation), [
+    { id: 'outside-watch', roleKey: 'unarmored', count: 2 }
+  ]).population;
+  party.absent.push({ id: 'absent-scout', roleKey: 'unarmored', count: 1 });
+  party.casualties = [{ id: 'recorded-casualty', roleKey: 'bugbears', count: 1 }];
+  L.population.refresh(party);
+  const original = JSON.stringify([event, party]);
+  const rng = rolls(1);
+  const lair = L.fromEncounter(event, { partyPopulation: party, lairType: 'cave', rng });
+  L.finish(lair, { populationMembership: 1 }, rng);
+  const conflict = L.finish(lair, { 'resident:bugbears': 1 }, rng);
+  assert.equal(conflict.status, 'conflict');
+  assert.deepEqual(plain([conflict.conflicts[0].count, conflict.conflicts[0].available]), [27, 24]);
+  assert.equal(rng.used(), 1);
+  for (const legacy of [false, true]) {
+    const archived = plain(lair);
+    if (legacy) {
+      delete archived.populationOptions;
+      delete archived.populationRollStart;
+    }
+    const reopened = L.deserialize(L.serialize(archived));
+    assertKnown(party, reopened.population);
+    const retryRng = rolls();
+    const finished = L.finish(reopened, { populationMembership: 0 }, retryRng);
+    assert.equal(finished.status, 'ready', 'correcting an unresolved assumption must not be locked');
+    assert.equal(finished.populationScope, 'complete');
+    assert.equal(finished.population.allTotal, 46);
+    assert.equal(finished.population.byRole.unarmored, 24);
+    assert.ok(conflict.missing.some(d => d.id === 'populationMembership'));
+    assert.deepEqual(plain(finished.rolls), plain(lair.rolls));
+    assert.equal(retryRng.used(), 0);
+    assert.equal(JSON.stringify([event, party]), original);
+    const accepted = JSON.stringify(finished);
+    assert.equal(L.finish(finished, { populationMembership: 1 }, retryRng).status, 'locked');
+    assert.equal(JSON.stringify(finished), accepted);
+  }
+});
+
+test('II7-013-R01: dismissing an assumed dwarf guard only rolls the newly unknown guard slot', () => {
+  const event = dwarfGuard();
+  const known = L.population.known(event.generation);
+  known.roles.push({ key: 'guide', label: 'Проводник', creatureId: 'human', count: 1 });
+  L.population.refresh(known);
+  const first = rolls(2, 2, 1);
+  const site = L.fromEncounter(event, { ...dwarfSite, partyPopulation: known, rng: first });
+  L.finish(site, { populationMembership: 1 }, first);
+  assert.equal(L.finish(site, { 'resident:guide': 1 }, first).status, 'conflict');
+  const reopened = L.deserialize(L.serialize(site));
+  assertKnown(known, reopened.population);
+  const revised = rolls(4);
+  const result = L.finish(reopened, { populationMembership: 0 }, revised);
+  assert.equal(result.status, 'needs-decision');
+  assert.equal(reopened.populationScope, 'complete');
+  assert.equal(reopened.population.allTotal, 239);
+  assert.deepEqual(plain(reopened.guardDetails.map(guard => guard.rankAndFile)), [20, 10]);
+  assert.equal(revised.used(), 1);
+  assert.deepEqual(plain(reopened.rolls.slice(0, first.used())), plain(first.log()));
+  assert.equal(first.used(), 3);
+});
+
+test('II7-013-R01: excluding a companion resolves a saved formation conflict without changing the resident guard', () => {
+  const event = dwarfGuard();
+  const known = L.population.known(event.generation);
+  known.roles.push({ key: 'guide', label: 'Проводник', creatureId: 'human', count: 1 });
+  L.population.refresh(known);
+  const first = rolls(2, 2, 1);
+  const site = L.fromEncounter(event, { ...dwarfSite, partyPopulation: known, rng: first });
+  L.finish(site, { populationMembership: 1 }, first);
+  assert.equal(L.finish(site, { 'resident:guide': 1 }, first).status, 'conflict');
+  const reopened = L.deserialize(L.serialize(site));
+  const revised = rolls();
+  const result = L.finish(reopened, { 'resident:guide': 0 }, revised);
+  assert.equal(result.status, 'needs-decision');
+  assert.equal(reopened.populationScope, 'complete');
+  assert.equal(result.population.byRole.guide, undefined);
+  assertKnown(L.population.known(event.generation), result.population);
+  assert.deepEqual(plain(reopened.guardDetails.map(guard => guard.rankAndFile)), [5, 10]);
+  assert.equal(revised.used(), 0);
+  assert.deepEqual(plain(reopened.rolls), plain(first.log()));
+});
+
+function assignPersonalTreasure(event, roleKey) {
+  const hoard = L.treasure.fromCounts({ gold: 3, other: 1 });
+  hoard.items.other.push({ kind: 'thing', campaignItemId: 'personal-purse', ownerRoleKey: roleKey,
+    campaignDisposition: 'collected', valueBronze: 250 });
+  const loot = { status: 'resolved', final: true, entries: [{ id: 'personal-property', category: 'individual', roleKey, hoard }],
+    changes: [{ id: 'collection-1', itemId: 'personal-purse', status: 'collected', destination: 'Персонаж' }] };
+  event.treasure = { status: 'prepared', treasure: loot, rng: false };
+  return loot;
+}
+
+test('II7-013-R02: an unrelated elf party keeps its property while the castle resolves its own treasury', () => {
+  const event = elfHunt();
+  const owner = event.generation.parts.find(r => r.category === 'rankAndFile').key;
+  const loot = assignPersonalTreasure(event, owner);
+  const original = JSON.stringify(event);
+  const rng = rolls();
+  const lair = L.fromEncounter(event, { rng });
+  L.finish(lair, { populationMembership: 0 }, rng);
+  const reopened = L.deserialize(L.serialize(lair));
+  const result = L.finish(reopened, { castlePopulation: 13 }, rng);
+  assert.equal(result.status, 'ready');
+  assert.equal(result.population.allTotal, 13);
+  assert.equal(result.population.roles.some(r => r.key === owner), false);
+  assert.equal(result.treasure.status, 'needs-decision', 'the castle must request its own treasury');
+  assert.ok(!result.knownTreasure);
+  assert.deepEqual(plain(result.treasure.entries), []);
+  assert.equal(P.encounters.prepareTreasure({ ...event, lair: result }, {}, rng).treasure, loot);
+  const treasury = rolls(1, 1);
+  const completed = L.finish(L.deserialize(L.serialize(result)), { treasuryRolls: 1 }, treasury);
+  assert.equal(completed.treasure.status, 'resolved');
+  assert.equal(completed.treasure.baseRolls, 1);
+  assert.equal(completed.treasure.entries[0].category, 'communal');
+  assert.equal(treasury.used(), 2);
+  assert.equal(L.finish(completed, { treasuryRolls: 2 }, rng).status, 'locked');
+  assert.equal(completed.values.treasuryRolls, 1);
+  const repeated = P.encounters.prepareLair({ ...event, lair: completed }, {}, rng);
+  assert.deepEqual(plain(repeated.treasure), plain(completed.treasure));
+  assert.equal(JSON.stringify(event), original);
+  assert.equal(rng.used(), 0);
+});
+
+test('II7-013-R02: supplying the same encounter collection explicitly does not make it site property', () => {
+  const event = elfHunt();
+  const loot = assignPersonalTreasure(event, 'rank');
+  const rng = rolls();
+  const site = L.start('elf', { encounter: event, treasure: loot }, rng);
+  L.finish(site, { populationMembership: 0 }, rng);
+  const finished = L.finish(site, { castlePopulation: 13 }, rng);
+  assert.equal(finished.treasure.status, 'needs-decision');
+  assert.ok(!finished.knownTreasure);
+  assert.equal(event.treasure.treasure, loot);
+  assert.equal(rng.used(), 0);
+});
+
+test('II7-013-R02: property with an identifiable bugbear owner follows its membership', () => {
+  for (const resident of [0, 1]) {
+    const event = goblinRaid();
+    const loot = assignPersonalTreasure(event, 'bugbears');
+    const before = JSON.stringify(loot);
+    const rng = rolls(2);
+    const lair = L.fromEncounter(event, { lairType: 'cave', rng });
+    L.finish(lair, { populationMembership: 1 }, rng);
+    const result = L.finish(lair, { 'resident:bugbears': resident }, rng);
+    assert.equal(result.status, 'ready');
+    if (resident) assert.deepEqual(plain(result.treasure), plain(loot));
+    else {
+      assert.equal(result.treasure.status, 'aggregate');
+      assert.ok(!result.knownTreasure);
+      assert.ok(!L.serialize(result).includes('personal-purse'));
+    }
+    assert.equal(JSON.stringify(event.treasure.treasure), before);
+    assert.equal(rng.used(), 1);
+  }
+});
+
+test('II7-013-R02: a separately supplied lair cache has priority over the unrelated party property', () => {
+  const event = elfHunt();
+  assignPersonalTreasure(event, 'rank');
+  const cache = { status: 'resolved', final: true, entries: [{ id: 'known-site-cache', category: 'stored' }] };
+  const rng = rolls();
+  const lair = L.fromEncounter(event, { treasure: cache, rng });
+  L.finish(lair, { populationMembership: 0 }, rng);
+  const result = L.finish(lair, { castlePopulation: 13 }, rng);
+  assert.equal(result.status, 'ready');
+  assert.deepEqual(plain(result.treasure), cache);
+  assert.equal(rng.used(), 0);
+});
+
+test('II7-013-R02: a V1 archive with a proven older wrong treasure link retains its canonical encounter owner', () => {
+  const map = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/campaign-ii6b.json'), 'utf8')).map.data;
+  const campaign = C.create(map);
+  const event = elfHunt();
+  const originalOwner = event.generation.parts.find(r => r.category === 'rankAndFile').key;
+  const troll = F.encounter(P).state;
+  const loot = F.treasure(P, C, campaign, troll);
+  loot.data.entries[0].roleKey = originalOwner;
+  loot.data.entries[0].hoard.items.other[0].ownerRoleKey = originalOwner;
+  event.treasure = troll.treasure;
+  const site = L.fromEncounter(event, { rng: rolls() });
+  L.finish(site, { populationMembership: 0 }, rolls());
+  L.finish(site, { castlePopulation: 13 }, rolls());
+  // Exact deprecated link and fields produced by the baseline's Campaign UI.
+  delete site.treasureOrigin;
+  site.encounterLinked = true;
+  site.treasure = site.knownTreasure = loot.data;
+  const residents = C.entity(campaign, 'group', site.population);
+  const e = C.entity(campaign, 'encounter', event, { treasureId: loot.id });
+  const l = C.entity(campaign, 'lair', site, { view: site, encounterId: e.id, groupId: residents.id, treasureId: loot.id });
+  event.lair = site;
+  e.lairId = l.id;
+  const original = JSON.stringify([loot.data, campaign.artifacts]);
+  const restored = C.decode(C.encode(campaign));
+  const restoredLair = C.find(restored, l.id);
+  assert.ok(!restoredLair.treasureId);
+  assert.ok(!restoredLair.data.knownTreasure);
+  assert.equal(restoredLair.data.population.allTotal, 13);
+  assert.equal(C.find(restored, e.id).treasureId, loot.id);
+  assert.equal(JSON.stringify([C.find(restored, loot.id).data, restored.artifacts]), original);
+  assert.deepEqual(plain(C.decode(C.encode(restored))), plain(restored));
+
+  // The encounter may instead have opened a treasure collection already stored at this lair.
+  event.treasure.status = 'from-lair';
+  const shared = C.decode(C.encode(campaign));
+  assert.equal(C.find(shared, l.id).treasureId, loot.id);
+  assert.equal(C.find(shared, l.id).data.treasure, C.find(shared, loot.id).data);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

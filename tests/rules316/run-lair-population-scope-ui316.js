@@ -34,8 +34,8 @@ async function check(name, run) {
   }
 }
 
-async function initialize(page, people, linked = false) {
-  return page.evaluate(({ people, linked, trollCode, treasureCode }) => {
+async function initialize(page, people, linked = false, treasureOwner = null) {
+  return page.evaluate(({ people, linked, treasureOwner, trollCode, treasureCode }) => {
     const P = PSIU316;
     const C = PSIUCampaign;
     const c = C.create(C.decode(PSIUCampaignUI.snapshot()).map.data);
@@ -48,6 +48,14 @@ async function initialize(page, people, linked = false) {
     g.data.roles[0].recordedWatch = { active: false, note: null, starts: 0 };
     const troll = new Function('return (' + trollCode + ')')()(P).state;
     const loot = new Function('return (' + treasureCode + ')')()(P, C, c, troll);
+    if (treasureOwner) {
+      const { entries: [entry] } = loot.data;
+      const owner = treasureOwner === 'rank' ? g.data.roles.find(r => r.category === 'rankAndFile').key : treasureOwner;
+      entry.category = 'individual';
+      entry.roleKey = owner;
+      entry.hoard.items.other[0].ownerRoleKey = owner;
+      entry.hoard.items.magic[0].ownerRoleKey = owner;
+    }
     st.treasure = troll.treasure;
     const e = C.entity(c, 'encounter', st, { groupId: g.id, treasureId: loot.id });
     if (linked) {
@@ -62,7 +70,7 @@ async function initialize(page, people, linked = false) {
     Math.random = () => { window.__rolls++; return 0.2; };
     return { encounterId: e.id, groupId: g.id, treasureId: loot.id, artifactId: c.artifacts.instances[0].id,
       roles: g.data.roles, absent: g.data.absent };
-  }, { people, linked, trollCode: makeTroll.toString(), treasureCode: makeTreasure.toString() });
+  }, { people, linked, treasureOwner, trollCode: makeTroll.toString(), treasureCode: makeTreasure.toString() });
 }
 
 async function records(page, id) {
@@ -170,6 +178,7 @@ async function choose(page, decision, value) {
 
   await check('a party linked to an already known castle keeps its own roster', async page => {
     const ids = await initialize(page, 'elf', true);
+    const original = await records(page, ids.encounterId);
     await prepare(page);
     const done = await records(page, ids.encounterId);
     assert.equal(done.lairs, 1);
@@ -179,6 +188,103 @@ async function choose(page, decision, value) {
     assert.equal(done.residents.data.total, 120);
     assert.equal(done.residents.data.roles[0].key, 'court');
     assert.equal(done.loot.id, ids.treasureId);
+    assert.deepEqual(done.loot, original.loot);
+    assert.notEqual(done.l.treasureId, done.loot.id);
+    assert.equal(await page.evaluate(() => __rolls), 0);
+  });
+
+  await check('II7-013-R02: opening a castle from a second party does not share the first party’s property', async page => {
+    const ids = await initialize(page, 'elf', false, 'rank');
+    await prepare(page);
+    await choose(page, 'populationMembership', 1);
+    await page.fill('#lairPending [data-decision-id="castlePopulation"]', '13');
+    await page.click('#lairPending [data-act="lair-apply"]');
+    const first = await records(page, ids.encounterId);
+    assert.equal(first.l.treasureId, ids.treasureId);
+
+    page.once('dialog', dialog => dialog.accept());
+    const secondId = await page.evaluate(lairId => {
+      const P = PSIU316;
+      const C = PSIUCampaign;
+      const c = C.decode(PSIUCampaignUI.snapshot());
+      const event = P.encounters.run({ mode: 'manual', articleId: 'elf', skipActivity: true,
+        kind: 'hunting', fae: { huntingPath: 'musician', mounted: false } }, P.createRollSource([5, 1, 1]));
+      const group = C.entity(c, 'group', P.lairs.population.known(event.generation), { articleId: 'elf', atLairId: lairId });
+      const encounter = C.entity(c, 'encounter', event, { groupId: group.id });
+      c.current = { encounterId: encounter.id, encounter: event, encounterMode: 'manual', treasureBuyers: {} };
+      if (!PSIUCampaignUI.import(C.encode(c))) throw new Error('Second encounter fixture was not opened');
+      return encounter.id;
+    }, first.l.id);
+    await prepare(page);
+    const second = await records(page, secondId);
+    assert.equal(second.l.id, first.l.id);
+    assert.notEqual(second.party.id, first.party.id);
+    assert.ok(!second.e.treasureId);
+    assert.ok(!second.e.data.treasure);
+    assert.equal(second.treasures, 1);
+    assert.deepEqual(second.artifacts, first.artifacts);
+    await reload(page);
+    assert.deepEqual(await records(page, secondId), second);
+    assert.equal((await records(page, ids.encounterId)).loot.id, ids.treasureId);
+    assert.equal(await page.evaluate(() => __rolls), 0);
+  });
+
+  await check('II7-013-R01: revise a saved goblin conflict in the Referee form without another population roll', async page => {
+    const ids = await initialize(page, 'goblin');
+    await prepare(page);
+    await choose(page, 'populationMembership', 1);
+    await page.evaluate(() => { Math.random = () => { window.__rolls++; return 0; }; });
+    await choose(page, 'resident:bugbears', 1);
+    assert.match(await page.locator('#lairPending').innerText(), /известно 27, по составу доступно 24/);
+    const conflict = await records(page, ids.encounterId);
+    assert.equal(conflict.l.view.status, 'conflict');
+    await page.click('[data-campaign="save-lair"]');
+    await reload(page);
+    assert.match(await page.locator('#lairPending').innerText(), /известно 27, по составу доступно 24/);
+    assert.equal(await page.locator('#lairPending [data-decision-id="populationMembership"]').count(), 1,
+      'the saved conflict must expose the membership resolution');
+    await choose(page, 'populationMembership', 0);
+    await page.fill('#lairPending [data-decision-id="mainGuard"]', '10');
+    for (const field of await page.locator('#lairPending input[data-decision-id^="sideGuard:"]').all()) await field.fill('2');
+    await page.click('#lairPending [data-act="lair-apply"]');
+    const finished = await records(page, ids.encounterId);
+    assert.equal(finished.l.id, conflict.l.id);
+    assert.equal(finished.l.data.status, 'ready');
+    assert.equal(finished.residents.data.allTotal, 46);
+    assert.deepEqual(finished.l.data.rolls, conflict.l.data.rolls);
+    assert.equal(finished.party.id, ids.groupId);
+    assert.deepEqual(finished.party.data.roles, ids.roles);
+    assert.deepEqual(finished.party.data.absent, ids.absent);
+    assert.equal(await page.evaluate(() => __rolls), 0);
+  });
+
+  await check('II7-013-R02: an independent castle keeps a separate treasury and the elf party keeps its artifacts', async page => {
+    const ids = await initialize(page, 'elf', false, 'rank');
+    const original = await records(page, ids.encounterId);
+    await prepare(page);
+    await choose(page, 'populationMembership', 0);
+    await page.fill('#lairPending [data-decision-id="castlePopulation"]', '13');
+    await page.click('#lairPending [data-act="lair-apply"]');
+    const first = await records(page, ids.encounterId);
+    assert.equal(first.residents.data.total, 13);
+    assert.notEqual(first.l.treasureId, ids.treasureId, 'the unrelated encounter collection must not become the castle treasury');
+    assert.equal(first.l.data.treasure.status, 'needs-decision');
+    await page.click('[data-campaign="save-lair"]');
+    await reload(page);
+    await page.fill('#lairTreasury [data-decision-id="treasuryRolls"]', '1');
+    await page.click('#lairTreasury [data-act="lair-apply"]');
+    const done = await records(page, ids.encounterId);
+    assert.equal(done.l.data.treasure.status, 'resolved');
+    assert.equal(done.l.data.treasure.baseRolls, 1);
+    assert.equal(await page.evaluate(() => __rolls), 2);
+    assert.deepEqual(done.loot, original.loot);
+    assert.deepEqual(done.artifacts, original.artifacts);
+    assert.equal(done.treasures, 2);
+    assert.equal(done.party.id, ids.groupId);
+    await reload(page);
+    await page.click('[data-tab="encounter"]');
+    await page.click('[data-act="lair-open"]');
+    assert.deepEqual(await records(page, ids.encounterId), done);
     assert.equal(await page.evaluate(() => __rolls), 0);
   });
 
