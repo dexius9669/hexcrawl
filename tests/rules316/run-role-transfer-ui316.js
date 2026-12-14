@@ -68,6 +68,7 @@ function roleFacts(result, expected) {
     await p.click('.tab-btn[data-tab="encounter"]');
     await p.locator('[data-act="lair-prepare"]').first().click();
     await p.click('.tab-btn[data-tab="lair"]');
+    await p.selectOption('#lairPending [data-decision-id="populationMembership"]', '2');
     await p.fill('#lairPending [data-decision-id="mainTrolls"]', '21');
     await p.click('#lairPending [data-act="lair-apply"]');
     const done = await facts(p); roleFacts(done, source.expectedRoles);

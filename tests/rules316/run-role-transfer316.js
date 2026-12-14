@@ -124,7 +124,7 @@ test('014: generated facts, owners, item/artifact IDs persist through actual ada
   const c = C.create(map), { state } = F.encounter(P, true), t = F.treasure(P, C, c, state);
   const e = C.entity(c, 'encounter', state, { treasureId: t.id });
   const source = JSON.stringify(state), sourceLoot = JSON.stringify(t.data);
-  const lair = P.encounters.prepareLair(state, { ...lairOptions(), decisions: { mainTrolls: 21 } }, P.createRollSource(Array(1000).fill(1)));
+  const lair = P.encounters.prepareLair(state, { ...lairOptions(), decisions: { populationMembership: 2, mainTrolls: 21 } }, P.createRollSource(Array(1000).fill(1)));
   assert.strictEqual(lair.status, 'ready');
   assert.deepStrictEqual(plain(lair.treasure), plain(t.data));
   assert.strictEqual(JSON.stringify(state), source); assert.strictEqual(JSON.stringify(t.data), sourceLoot);
