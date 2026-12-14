@@ -124,7 +124,7 @@ test('010: a valid partial batch can be saved and completed after invalid input'
 
 test('067: ogre special-total keeps treasure presence and properties', () => {
   const r = P.createRollSource([6, 5]);
-  const pending = E.generate('ogre', {}, r);
+  const pending = E.generate('ogre', { location: 'outside' }, r);
   assert.strictEqual(pending.status, 'needs-decision');
   assert.strictEqual(pending.result.treasureRoll, 11);
   assert.deepStrictEqual(pending.result.money, { status: 'referee', min: 1, max: 10, note: 'бронзовые монеты' });
@@ -139,7 +139,7 @@ test('067: ogre special-total keeps treasure presence and properties', () => {
 
 test('067: pending encounter serialization keeps earlier rolls, IDs and special result', () => {
   const r = P.createRollSource([6, 5]);
-  const pending = E.run({ mode: 'manual', articleId: 'ogre', skipActivity: true }, r);
+  const pending = E.run({ mode: 'manual', articleId: 'ogre', location: 'outside', skipActivity: true }, r);
   pending.id = 'encounter-kept';
   pending.history = [{ id: 'event-kept' }];
   assert.strictEqual(pending.generation.result.treasureRoll, 11);
@@ -158,7 +158,7 @@ test('067: pending encounter serialization keeps earlier rolls, IDs and special 
 
 test('067: recorded special-generation rolls survive the population continuation', () => {
   const r = P.createRollSource([6, 5]);
-  const pending = E.generate('ogre', {}, r);
+  const pending = E.generate('ogre', { location: 'outside' }, r);
   const partial = JSON.parse(JSON.stringify(pending.partial));
   partial.rolls = [{ sides: 6, face: 6, purpose: '2к6 добычи огра' }, { sides: 6, face: 5, purpose: '2к6 добычи огра' }];
   const done = E.resumeGeneration(partial, { total: 2 }, P.createRollSource([]));
@@ -167,7 +167,7 @@ test('067: recorded special-generation rolls survive the population continuation
 
 test('067: variant-total retains the known lycanthrope form and its properties', () => {
   const r = P.createRollSource([]);
-  const pending = E.generate('lycanthrope-wolf', {}, r);
+  const pending = E.generate('lycanthrope-wolf', { location: 'outside' }, r);
   assert.strictEqual(pending.status, 'needs-decision');
   const partial = JSON.parse(JSON.stringify(pending.partial));
   const done = E.resumeGeneration(partial, { total: 2 }, r);
@@ -188,7 +188,7 @@ test('067: ordinary and unbounded total continuations remain ordinary counts', (
 
 // Числа переписаны из статей, а не получены через проверяемый bounds-helper.
 const contexts = [
-  { name: 'ogre outside', id: 'ogre', opts: {}, min: 1, max: 4, bad: [0, 5, 999] },
+  { name: 'ogre outside', id: 'ogre', opts: { location: 'outside' }, min: 1, max: 4, bad: [0, 5, 999] },
   { name: 'ogre lair', id: 'ogre', opts: { location: 'lair' }, min: 11, max: 20, bad: [10, 21, 30] },
   { name: 'boar encounter', id: 'boar', opts: {}, min: 2, max: 20, bad: [1, 21] },
   { name: 'wolf encounter', id: 'wolf', opts: {}, min: 2, max: 20, bad: [1, 21] },

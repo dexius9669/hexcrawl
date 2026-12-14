@@ -197,6 +197,7 @@ await test('goblin encounter discovers a normative lair, separate treasure, save
       lairId: l.id, groupId: g && g.id, treasureId: t && t.id,
       pop: l.data.population, byRole: l.data.population.byRole,
       treasureData: t && t.data, encounterTotal: e.data.generation.total,
+      encounterLocation: e.data.location, discoveryRoll: e.data.discovery && e.data.discovery.roll,
       encounterLairId: e.lairId, encounterGroupId: e.groupId || null,
       encounterTreasureId: e.treasureId || null,
       groups: c.entities.filter(x => x.kind === 'group').length
@@ -205,7 +206,9 @@ await test('goblin encounter discovers a normative lair, separate treasure, save
   assert.equal(state.pop.total, 45);
   assert.equal(state.pop.allTotal, 46);
   assert.deepEqual(state.byRole, { unarmored: 24, armored: 6, bugbears: 15, king: 1 });
-  assert.equal(state.encounterTotal, 30, 'ordinary encounter remains historical and temporary');
+  assert.equal(state.encounterLocation, 'lair');
+  assert.equal(state.discoveryRoll, 1);
+  assert.equal(state.encounterTotal, 45, 'in-lair encounter roster remains historical and temporary');
   assert.equal(state.encounterLairId, state.lairId);
   assert.equal(state.encounterGroupId, null, 'encounter party is not made lair membership');
   assert.equal(state.groups, 1);
@@ -281,6 +284,10 @@ await test('goblin encounter discovers a normative lair, separate treasure, save
 await test('elf encounter discovers a castle only after the Referee sets its population and survives reload', async page => {
   await page.evaluate(() => { Math.random = () => 0.1; });
   await manual(page, 'Эльф', 5);
+  assert.equal(await page.locator('#encPending [data-act="pending-continue"]').count(), 1);
+  assert.equal(await page.locator('#encPendingSpellcaster').count(), 1);
+  await page.locator('#encPending [data-act="pending-continue"]').click();
+  await page.waitForTimeout(120);
   await page.click('#encOutput [data-act="lair-prepare"]');
   await page.waitForTimeout(120);
   await tab(page, 'lair');

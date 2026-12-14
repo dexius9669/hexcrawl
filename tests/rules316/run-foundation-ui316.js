@@ -117,7 +117,7 @@ async function saveAndReload(p, kind) {
   });
 
   await test('067 UI: temporary pending ogre survives reload with successful treasure check, then continues', async p => {
-    await random(p, [0.99, 0.75]); // 6+5=11, проверка наличия монет
+    await random(p, [0, 0, 0.99, 0.75]); // 1+1=2 вне логова, затем 6+5=11 проверка наличия монет
     await manual(p, 'Огр'); await p.click('#encGenerate');
     const before = current(await snapshot(p), 'encounter');
     assert.strictEqual(before.data.generation.result.treasureRoll, 11);

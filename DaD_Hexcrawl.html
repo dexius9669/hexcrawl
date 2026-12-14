@@ -1978,6 +1978,8 @@ div.enc-cache {
                 <label class="check"><input type="checkbox" id="encNight"> Считать вечер ночью</label>
                 <label class="check"><input type="checkbox" id="encOasis"> Оазис</label>
                 <label class="check"><input type="checkbox" id="encLairContext"> Встреча в логове</label>
+                <label class="check"><input type="checkbox" id="encShoreContext"> Берег тихого озера или бухты</label>
+                <label class="check"><input type="checkbox" id="encSpellcasterContext"> Среди путников есть Заклинатель</label>
                 <label class="check"><input type="checkbox" id="encTrail"> Тропа</label>
                 <label class="check"><input type="checkbox" id="encFord"> Брод</label>
                 <label class="check"><input type="checkbox" id="encConfrontation"> Прямое столкновение</label>
@@ -3097,6 +3099,8 @@ var PSIU316 = (function () {
         if (typeof ctx.lair === 'boolean') out.lair = ctx.lair;
         if (typeof ctx.trail === 'boolean') out.trail = ctx.trail;
         if (typeof ctx.ford === 'boolean') out.ford = ctx.ford;
+        if (typeof ctx.shore === 'boolean') out.shore = ctx.shore;
+        if (typeof ctx.spellcaster === 'boolean') out.spellcaster = ctx.spellcaster;
         return out;
     }
 
@@ -6599,7 +6603,9 @@ var PSIU316 = (function () {
         var palaceHoard = [];
         if (palace) {
             palaceNaga = opts.palaceNaga !== undefined ? opts.palaceNaga : rng.d6('к6 наг во дворце');
-            for (var i = 0; i < palaceNaga; i++) palaceHoard.push(nagaHoard({ state: opts.state }, rng));
+            if (opts.palaceHoard !== false) {
+                for (var i = 0; i < palaceNaga; i++) palaceHoard.push(nagaHoard({ state: opts.state }, rng));
+            }
         }
         return {
             id: 'naga',
@@ -9584,6 +9590,9 @@ var PSIU316 = (function () {
         if (discovery.context === 'shore' && opts.shore === undefined) {
             return { status: 'needs-context', code: 'shore-required', articleId: articleId, mode: mode, note: 'Нужно указать, что встреча происходит на берегу тихого озера или бухты', source: source };
         }
+        if (discovery.context === 'shore' && opts.shore === false) {
+            return { status: 'impossible', articleId: articleId, mode: mode, inLair: false, rng: false, note: 'Встреча не на берегу тихого озера или бухты; дворец не обнаруживается', source: source };
+        }
         if (discovery.terrain && !opts.terrain) {
             return { status: 'needs-context', code: 'terrain-required', articleId: articleId, mode: mode, note: 'Нужно указать местность', source: source };
         }
@@ -10382,7 +10391,7 @@ var PSIU316 = (function () {
             return out;
         }
         if (base === 'naga') {
-            var palaceNaga = opts.naga !== undefined ? lairWhole(opts.naga, 'Наги') : rng.d6('к6 наг во дворце');
+            var palaceNaga = opts.naga !== undefined ? lairWhole(opts.naga, 'Наги') : (opts.populationNumber !== undefined && opts.populationNumber !== null ? lairWhole(opts.populationNumber, 'Наги') : rng.d6('к6 наг во дворце'));
             out.rolled.naga = palaceNaga;
             out.roles = [{ key: 'nagas', label: 'Наги', count: palaceNaga, creatureId: 'naga', category: 'rankAndFile', gem: nagaGem(5) }];
             out.population = lairPopulation(out.roles, { source: 'naga-palace' });
@@ -12151,6 +12160,7 @@ var PSIU316 = (function () {
     }
 
     function lairEncounterInLair(encounter, generation) {
+        if (encounter && encounter.location === 'lair') return true;
         if (encounter && encounter.input) {
             if (encounter.input.location === 'lair' || encounter.input.inLair === true) return true;
             if (encounter.input.context && encounter.input.context.lair === true) return true;
@@ -14351,10 +14361,152 @@ var PSIU316 = (function () {
         };
     }
 
+    function encounterCanonicalLocation(articleId, value) {
+        if (value === undefined || value === null) return null;
+        var key;
+        if (value === true) key = 'lair';
+        else if (value === false) key = 'outside';
+        else key = ii5Lower(value);
+        if (key === 'outside' || key === 'wild' || key === 'none') return 'outside';
+        if (key === 'lair' || key === 'castle' || key === 'in-lair' || key === 'inlair') {
+            return articleId === 'elf' ? 'castle' : 'lair';
+        }
+        throw new Error('Неизвестное место встречи: ' + value);
+    }
+
+    function encounterExplicitLocation(articleId, opts) {
+        opts = opts || {};
+        if (opts.location !== undefined && opts.location !== null) {
+            return { location: encounterCanonicalLocation(articleId, opts.location), field: 'location' };
+        }
+        if (opts.inLair !== undefined) {
+            return { location: encounterCanonicalLocation(articleId, opts.inLair), field: 'inLair' };
+        }
+        if (opts.context && typeof opts.context.lair === 'boolean') {
+            return { location: encounterCanonicalLocation(articleId, opts.context.lair), field: 'context.lair' };
+        }
+        return null;
+    }
+
+    function encounterGeneratorLocation(articleId, location) {
+        if (location === undefined || location === null) return null;
+        if (articleId === 'elf') return location === 'castle' || location === 'lair' ? 'castle' : 'outside';
+        return location === 'lair' || location === 'castle' ? 'lair' : 'outside';
+    }
+
+    function encounterLocationDiscoveryMode(articleId) {
+        if (!articleId || !REGISTRY[articleId]) return null;
+        var cls;
+        try { cls = lairClass(articleId); } catch (error) { return null; }
+        var discovery = cls.discovery;
+        if (!discovery) return null;
+        if (discovery.mode === 'encounter') return 'encounter';
+        if (articleId === 'elf' && discovery.mode === 'entrance' && discovery.kind === 'elf-castle') return 'entrance';
+        return null;
+    }
+
+    function encounterDiscoveryContext(opts) {
+        opts = opts || {};
+        var ctx = opts.context || {};
+        return {
+            terrain: opts.terrain !== undefined && opts.terrain !== null ? opts.terrain : ctx.terrain,
+            shore: opts.shore !== undefined ? opts.shore : ctx.shore,
+            spellcaster: opts.spellcaster !== undefined ? opts.spellcaster : ctx.spellcaster
+        };
+    }
+
+    function encounterLocationNeed(result) {
+        var code = result && result.code;
+        if (code === 'shore-required') return { id: 'shore', label: 'Берег тихого озера или бухты' };
+        if (code === 'spellcaster-required') return { id: 'spellcaster', label: 'Среди путников есть Заклинатель' };
+        if (code === 'terrain-required') return { id: 'terrain', label: 'Местность' };
+        return { id: code || 'context', label: result && result.note || 'Контекст встречи' };
+    }
+
+    function encounterEstablishedDiscovery(articleId, explicit) {
+        return {
+            status: 'established',
+            articleId: articleId,
+            mode: 'established',
+            inLair: explicit.location !== 'outside',
+            rng: false,
+            establishedBy: explicit.field,
+            note: 'Место встречи установлено явно; проверка обнаружения не выполняется',
+            source: (REGISTRY[articleId] || {}).source || null
+        };
+    }
+
+    function encounterResolveLocation(articleId, opts, rng) {
+        opts = opts || {};
+        var explicit = encounterExplicitLocation(articleId, opts);
+        if (explicit) {
+            return {
+                status: 'resolved',
+                location: explicit.location,
+                generatorLocation: encounterGeneratorLocation(articleId, explicit.location),
+                discovery: encounterEstablishedDiscovery(articleId, explicit),
+                source: 'explicit'
+            };
+        }
+        if (opts.knownParty || opts.parts || opts.roles) {
+            return { status: 'resolved', location: null, generatorLocation: null, discovery: null, source: 'known-party' };
+        }
+        var mode = encounterLocationDiscoveryMode(articleId);
+        if (!mode) {
+            return {
+                status: 'resolved',
+                location: 'outside',
+                generatorLocation: encounterGeneratorLocation(articleId, 'outside'),
+                discovery: {
+                    status: 'not-applicable', articleId: articleId, mode: 'encounter', inLair: false, rng: false,
+                    note: 'Книга не задаёт проверку обнаружения логова для этой статьи',
+                    source: (REGISTRY[articleId] || {}).source || null
+                },
+                source: 'no-discovery-procedure'
+            };
+        }
+        var dctx = encounterDiscoveryContext(opts);
+        var discoveryOpts = { mode: mode };
+        if (dctx.terrain !== undefined) discoveryOpts.terrain = dctx.terrain;
+        if (dctx.shore !== undefined) discoveryOpts.shore = dctx.shore;
+        if (dctx.spellcaster !== undefined) discoveryOpts.spellcaster = dctx.spellcaster;
+        if (opts.discoveryRoll !== undefined) discoveryOpts.roll = opts.discoveryRoll;
+        var discovery = lairDiscovery(articleId, discoveryOpts, rng);
+        if (discovery.status === 'needs-context' || discovery.status === 'needs-rng') {
+            var need = encounterLocationNeed(discovery);
+            return {
+                status: 'needs-context',
+                code: discovery.code || discovery.status,
+                needs: [need.id],
+                note: discovery.note || need.label,
+                discovery: discovery,
+                source: discovery.source
+            };
+        }
+        var location;
+        if (mode === 'entrance') {
+            location = discovery.found || discovery.status === 'entrance-found' ? 'castle' : 'outside';
+        } else {
+            location = discovery.inLair === true ? 'lair' : 'outside';
+        }
+        return {
+            status: 'resolved',
+            location: location,
+            generatorLocation: encounterGeneratorLocation(articleId, location),
+            discovery: discovery,
+            source: 'discovery'
+        };
+    }
+
     function encounterPopulationInLair(opts) {
         opts = opts || {};
-        if (opts.location !== undefined) return opts.location === 'lair';
-        return opts.inLair === true || Boolean(opts.context && opts.context.lair === true);
+        if (opts.location !== undefined && opts.location !== null) {
+            var key = typeof opts.location === 'boolean' ? opts.location : ii5Lower(opts.location);
+            if (key === true || key === 'lair' || key === 'castle' || key === 'in-lair' || key === 'inlair') return true;
+            return false;
+        }
+        if (opts.inLair !== undefined) return Boolean(opts.inLair);
+        return Boolean(opts.context && opts.context.lair === true);
     }
 
     // One source of bounds for generation, pending decisions, resumption and UI.
@@ -14388,6 +14540,52 @@ var PSIU316 = (function () {
             throw error;
         }
         return value;
+    }
+
+    function encounterValidateTotalBeforeDiscovery(articleId, opts) {
+        opts = opts || {};
+        if (opts.total === undefined) return;
+        if (opts.knownParty || opts.parts || opts.roles) return;
+        var explicit = encounterExplicitLocation(articleId, opts);
+        if (explicit || opts.knownPopulation === true || !encounterLocationDiscoveryMode(articleId)) {
+            encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
+            return;
+        }
+        var candidates = articleId === 'elf' ? ['outside', 'castle'] : ['outside', 'lair'];
+        var firstError = null;
+        for (var i = 0; i < candidates.length; i++) {
+            var location = candidates[i];
+            var candidateOpts = Object.assign({}, opts, {
+                location: location,
+                context: Object.assign({}, opts.context || {}, { lair: location !== 'outside' })
+            });
+            try {
+                encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, candidateOpts));
+                return;
+            } catch (error) {
+                if (error && error.code === 'population-out-of-range') {
+                    if (!firstError) firstError = error;
+                } else {
+                    throw error;
+                }
+            }
+        }
+        throw firstError || new Error('Численность вне допустимого диапазона: ' + opts.total);
+    }
+
+    function encounterAttachLocation(result, articleId, location, discovery, source) {
+        if (!result || typeof result !== 'object') return result;
+        result.location = location === undefined ? null : location;
+        result.generatorLocation = location ? encounterGeneratorLocation(articleId, location) : null;
+        result.discovery = discovery || null;
+        result.locationSource = source || null;
+        if (result.partial && typeof result.partial === 'object' && !Array.isArray(result.partial)) {
+            result.partial.location = result.location;
+            result.partial.generatorLocation = result.generatorLocation;
+            result.partial.discovery = result.discovery;
+            result.partial.locationSource = result.locationSource;
+        }
+        return result;
     }
 
     function encounterHumanParts(group) {
@@ -14511,6 +14709,9 @@ var PSIU316 = (function () {
         if (articleId === 'goblin' && faeOpts.location === 'lair' && faeOpts.population === undefined && opts.total !== undefined) {
             faeOpts.population = ii5Whole(opts.total, 'Население логова');
         }
+        if (articleId === 'dark-elf' && faeOpts.population === undefined && opts.total !== undefined) {
+            faeOpts.population = ii5Whole(opts.total, 'Население свартальвов');
+        }
         var state = faeStartParty(articleId, faeOpts, rng);
         var partial = { kind: 'fae', articleId: articleId, state: state };
         if (state.status === 'needs-decision') {
@@ -14618,7 +14819,11 @@ var PSIU316 = (function () {
 
     function encounterSpecialTotal(articleId, result, opts) {
         var record = encounterRecord(articleId);
-        if (opts.total !== undefined) return encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
+        if (opts.total !== undefined) {
+            if (opts.totalPrevalidated) return ii5Whole(opts.total, 'Численность', true);
+            return encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
+        }
+        if (articleId === 'naga' && result && result.palace && isWholeNumber(result.palaceNaga)) return result.palaceNaga;
         if (result && result.count !== undefined) return ii5Whole(result.count, 'Численность');
         if (result && result.total !== undefined && isWholeNumber(result.total)) return result.total;
         if (result && result.parts) return encounterPartTotal(result.parts, true);
@@ -14630,7 +14835,19 @@ var PSIU316 = (function () {
         var handler = BESTIARY_SPECIAL[articleId];
         if (!handler) throw new Error('Нет особой процедуры для статьи: ' + articleId);
         var before = rng.log ? rng.log().length : 0;
-        var result = bestiarySpecial(articleId, opts, rng);
+        var specialOpts = opts;
+        if (articleId === 'naga') {
+            specialOpts = Object.assign({}, opts, {
+                palace: encounterPopulationInLair(opts),
+                palaceHoard: false
+            });
+            if (specialOpts.palace && opts.total !== undefined && specialOpts.palaceNaga === undefined) {
+                specialOpts.palaceNaga = ii5Whole(opts.total, 'Наги во дворце');
+            }
+        } else if (articleId === 'griffin' && opts.location !== undefined) {
+            specialOpts = Object.assign({}, opts, { nest: encounterPopulationInLair(opts) });
+        }
+        var result = bestiarySpecial(articleId, specialOpts, rng);
         var rolls = rng.log ? rng.log().slice(before) : [];
         if (result.status === 'needs-decision' || result.status === 'needs-context' || result.status === 'needs-form' || result.status === 'needs-age-step') {
             return {
@@ -14648,7 +14865,7 @@ var PSIU316 = (function () {
         if (result.status === 'part-of-party' || result.status === 'mount') {
             return { status: 'part-of-party', kind: 'special', articleId: articleId, result: result, total: null, parts: [], rolls: [], rng: false, source: result.source, note: result.note || 'Статья является частью другого отряда или скакуном' };
         }
-        var total = encounterSpecialTotal(articleId, result, opts);
+        var total = encounterSpecialTotal(articleId, result, specialOpts);
         if (total === null) {
             return {
                 status: 'needs-decision',
@@ -14680,7 +14897,7 @@ var PSIU316 = (function () {
     function encounterOrdinaryGenerate(articleId, opts, rng) {
         var record = encounterRecord(articleId);
         if (opts.total !== undefined) {
-            var knownTotal = encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
+            var knownTotal = opts.totalPrevalidated ? ii5Whole(opts.total, 'Численность', true) : encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
             return {
                 status: 'resolved', kind: 'ordinary', articleId: articleId, record: record,
                 total: knownTotal, allTotal: knownTotal,
@@ -14689,7 +14906,8 @@ var PSIU316 = (function () {
             };
         }
         try {
-            var rolled = rollPopulation(record.number, opts, rng);
+            var model = encounterPopulationInLair(opts) && record.lairNumber ? record.lairNumber : record.number;
+            var rolled = rollPopulation(model, opts, rng);
             return {
                 status: 'resolved', kind: 'ordinary', articleId: articleId, record: record,
                 total: rolled.total, allTotal: rolled.total,
@@ -14709,14 +14927,11 @@ var PSIU316 = (function () {
         }
     }
 
-    function encounterGenerate(articleId, opts, rng) {
-        opts = opts || {};
-        rng = rng || createRollSource([]);
-        if (!articleId) throw new Error('Не указана статья встречи');
+    function encounterGenerateCore(articleId, opts, rng, skipTotalValidation) {
         var record = encounterRecord(articleId);
         if (opts.knownParty || opts.parts || opts.roles) return encounterKnownPartyResult(articleId, opts);
         // Validate before a species handler can consume any random numbers.
-        if (opts.total !== undefined) encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
+        if (opts.total !== undefined && !skipTotalValidation) encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
         if (articleId === 'troll-lord' || articleId === 'troll-king') {
             return {
                 status: 'part-of-party', kind: 'special', articleId: articleId, total: null, parts: [],
@@ -14731,7 +14946,9 @@ var PSIU316 = (function () {
         var variant = encounterVariantSpecial(articleId, opts, rng);
         if (variant) {
             var variantRolls = rng.log ? rng.log().slice(beforeVariant) : [];
-            var total = opts.total !== undefined ? encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts)) : null;
+            var total = opts.total !== undefined
+                ? (opts.totalPrevalidated ? ii5Whole(opts.total, 'Численность', true) : encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts)))
+                : null;
             if (total === null && record.number.kind === 'fixed') total = record.number.value;
             if (total === null) {
                 return {
@@ -14752,7 +14969,54 @@ var PSIU316 = (function () {
         return encounterOrdinaryGenerate(articleId, opts, rng);
     }
 
-    function encounterResumeGeneration(partial, decisions, rng) {
+    function encounterGenerateResolved(articleId, opts, rng, location, discovery, source, totalPrevalidated) {
+        var resolvedOpts = Object.assign({}, opts, {
+            location: location ? encounterGeneratorLocation(articleId, location) : opts.location,
+            encounterLocation: location,
+            discovery: discovery || null,
+            totalPrevalidated: Boolean(totalPrevalidated && opts.total !== undefined)
+        });
+        var result = encounterGenerateCore(articleId, resolvedOpts, rng, true);
+        return encounterAttachLocation(result, articleId, location, discovery, source);
+    }
+
+    function encounterGenerate(articleId, opts, rng) {
+        opts = opts || {};
+        rng = rng || createRollSource([]);
+        if (!articleId) throw new Error('Не указана статья встречи');
+        encounterRecord(articleId);
+        if (opts.knownParty || opts.parts || opts.roles) {
+            var known = encounterKnownPartyResult(articleId, opts);
+            var explicitKnown = encounterExplicitLocation(articleId, opts);
+            if (explicitKnown) {
+                return encounterAttachLocation(known, articleId, explicitKnown.location, encounterEstablishedDiscovery(articleId, explicitKnown), 'explicit');
+            }
+            return encounterAttachLocation(known, articleId, null, null, 'known-party');
+        }
+        encounterValidateTotalBeforeDiscovery(articleId, opts);
+        var resolved = encounterResolveLocation(articleId, opts, rng);
+        if (resolved.status === 'needs-context') {
+            return {
+                status: 'needs-context',
+                kind: 'location',
+                articleId: articleId,
+                location: null,
+                generatorLocation: null,
+                discovery: resolved.discovery || null,
+                locationSource: 'discovery-pending',
+                needs: resolved.needs,
+                code: resolved.code,
+                message: resolved.note,
+                partial: { kind: 'location', articleId: articleId, options: ii5Clone(opts) },
+                rolls: [],
+                rng: false,
+                source: resolved.source
+            };
+        }
+        return encounterGenerateResolved(articleId, opts, rng, resolved.location, resolved.discovery, resolved.source, opts.total !== undefined);
+    }
+
+    function encounterResumeGenerationCore(partial, decisions, rng) {
         if (!partial) throw new Error('Нет приостановленной генерации');
         decisions = decisions || {};
         rng = rng || createRollSource([]);
@@ -14869,6 +15133,14 @@ var PSIU316 = (function () {
             };
         }
         throw new Error('Неизвестный вид приостановленной генерации: ' + partial.kind);
+    }
+
+    function encounterResumeGeneration(partial, decisions, rng) {
+        var out = encounterResumeGenerationCore(partial, decisions, rng);
+        if (partial && (Object.prototype.hasOwnProperty.call(partial, 'location') || Object.prototype.hasOwnProperty.call(partial, 'discovery'))) {
+            return encounterAttachLocation(out, partial.articleId, partial.location, partial.discovery, partial.locationSource);
+        }
+        return out;
     }
 
     function encounterActivity(opts, rng) {
@@ -15053,7 +15325,7 @@ var PSIU316 = (function () {
             version: VERSION,
             kind: 'encounter',
             status: 'started',
-            stage: opts.mode === 'manual' ? (opts.articleId ? 'generation' : 'table') : 'time',
+            stage: opts.mode === 'manual' ? (opts.articleId ? 'location' : 'table') : 'time',
             mode: opts.mode || 'daily',
             input: input,
             time: opts.time !== undefined ? opts.time : null,
@@ -15066,6 +15338,11 @@ var PSIU316 = (function () {
             check: null,
             table: null,
             articleId: opts.articleId || opts.known || (opts.prepared && opts.prepared.articleId) || null,
+            location: null,
+            generatorLocation: null,
+            locationResolved: false,
+            locationSource: null,
+            discovery: null,
             generation: null,
             activity: null,
             placement: null,
@@ -15092,6 +15369,15 @@ var PSIU316 = (function () {
         if (patch.context !== undefined) {
             out.context = encounterValidateContext(Object.assign({}, out.context, patch.context));
             out.input.context = ii5Clone(out.context);
+        }
+        if (patch.location !== undefined) {
+            out.input.location = patch.location;
+        }
+        if (patch.inLair !== undefined) {
+            out.input.inLair = Boolean(patch.inLair);
+        }
+        if (patch.discoveryRoll !== undefined) {
+            out.input.discoveryRoll = patch.discoveryRoll;
         }
         if (patch.decisions !== undefined) {
             if (typeof patch.decisions !== 'object' || Array.isArray(patch.decisions)) throw new Error('decisions должен быть объектом');
@@ -15145,6 +15431,11 @@ var PSIU316 = (function () {
             if (!REGISTRY[articleId]) throw new Error('Неизвестная статья встречи: ' + articleId);
             out.articleId = articleId;
             out.input.articleId = articleId;
+            out.location = null;
+            out.generatorLocation = null;
+            out.locationResolved = false;
+            out.locationSource = null;
+            out.discovery = null;
             out.generation = null;
             out.activity = null;
             out.placement = null;
@@ -15153,13 +15444,18 @@ var PSIU316 = (function () {
             out.reaction = null;
             out.lair = null;
             out.treasure = null;
-            if (out.stage !== 'time' && out.stage !== 'check' && out.stage !== 'table') out.stage = 'generation';
+            if (out.stage !== 'time' && out.stage !== 'check' && out.stage !== 'table') out.stage = 'location';
         }
         if (patch.localEncounter !== undefined) {
             if (!REGISTRY[patch.localEncounter]) throw new Error('Неизвестная местная встреча: ' + patch.localEncounter);
             out.articleId = patch.localEncounter;
             out.input.localEncounter = patch.localEncounter;
-            out.stage = 'generation';
+            out.location = null;
+            out.generatorLocation = null;
+            out.locationResolved = false;
+            out.locationSource = null;
+            out.discovery = null;
+            out.stage = 'location';
         }
         if (patch.total !== undefined) {
             out.input.total = ii5Whole(patch.total, 'Численность');
@@ -15223,6 +15519,7 @@ var PSIU316 = (function () {
             var pendingKind = out.pending.kind;
             if (pendingKind === 'terrain' && (patch.terrain !== undefined || patch.route !== undefined || patch.periodTerrain !== undefined || patch.night !== undefined || patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined)) out.pending = null;
             if (pendingKind === 'context' && patch.context !== undefined) out.pending = null;
+            if (pendingKind === 'location' && (patch.context !== undefined || patch.terrain !== undefined || patch.location !== undefined || patch.inLair !== undefined)) out.pending = null;
             if ((pendingKind === 'decisions' || pendingKind === 'lair' || pendingKind === 'treasure' || pendingKind === 'reinforcements') && patch.decisions !== undefined) out.pending = null;
             if (pendingKind === 'article' && (patch.articleId !== undefined || patch.known !== undefined || patch.localEncounter !== undefined || patch.column !== undefined)) out.pending = null;
             if (pendingKind === 'placement' && (patch.placement !== undefined || patch.parts !== undefined || patch.total !== undefined)) out.pending = null;
@@ -15321,7 +15618,7 @@ var PSIU316 = (function () {
             }
             if (stage === 'table') {
                 if (out.articleId) {
-                    out.stage = 'generation';
+                    out.stage = 'location';
                     continue;
                 }
                 if (out.mode === 'manual') {
@@ -15331,7 +15628,7 @@ var PSIU316 = (function () {
                 if (!out.column) {
                     if (out.input.localEncounter) {
                         out.articleId = out.input.localEncounter;
-                        out.stage = 'generation';
+                        out.stage = 'location';
                         continue;
                     }
                     encounterPause(out, 'needs-context', 'article', ['column'], { note: 'Нет столбца таблицы; нужна ручная или местная встреча' });
@@ -15339,7 +15636,7 @@ var PSIU316 = (function () {
                 }
                 if (out.table && out.table.status === 'resolved') {
                     out.articleId = out.table.selected;
-                    out.stage = 'generation';
+                    out.stage = 'location';
                     continue;
                 }
                 var tableOpts = { resume: out.table && out.table.resume ? out.table.resume : null };
@@ -15353,7 +15650,7 @@ var PSIU316 = (function () {
                 if (selected.status === 'no-valid') {
                     if (out.input.localEncounter) {
                         out.articleId = out.input.localEncounter;
-                        out.stage = 'generation';
+                        out.stage = 'location';
                         continue;
                     }
                     encounterTerminal(out, 'signs', { reason: 'no-valid', table: selected, note: 'Подходящих вариантов нет; возвращаются признаки присутствия, таблица не перебрасывается' });
@@ -15361,10 +15658,40 @@ var PSIU316 = (function () {
                 }
                 if (selected.status === 'known') {
                     out.articleId = selected.selected;
-                    out.stage = 'generation';
+                    out.stage = 'location';
                     continue;
                 }
                 out.articleId = selected.selected;
+                out.stage = 'location';
+                continue;
+            }
+            if (stage === 'location') {
+                if (!out.articleId) {
+                    encounterPause(out, 'needs-context', 'article', ['articleId']);
+                    return encounterCapture(out, rng, before);
+                }
+                if (!out.locationResolved) {
+                    var locationOpts = Object.assign({}, out.input, {
+                        terrain: out.terrain || out.input.terrain,
+                        context: out.context
+                    });
+                    encounterValidateTotalBeforeDiscovery(out.articleId, locationOpts);
+                    var resolvedLocation = encounterResolveLocation(out.articleId, locationOpts, rng);
+                    if (resolvedLocation.status === 'needs-context') {
+                        out.discovery = resolvedLocation.discovery || null;
+                        encounterPause(out, 'needs-context', 'location', resolvedLocation.needs, {
+                            code: resolvedLocation.code,
+                            note: resolvedLocation.note,
+                            discovery: resolvedLocation.discovery || null
+                        });
+                        return encounterCapture(out, rng, before);
+                    }
+                    out.location = resolvedLocation.location;
+                    out.generatorLocation = resolvedLocation.generatorLocation;
+                    out.discovery = resolvedLocation.discovery;
+                    out.locationSource = resolvedLocation.source;
+                    out.locationResolved = true;
+                }
                 out.stage = 'generation';
                 continue;
             }
@@ -15372,6 +15699,10 @@ var PSIU316 = (function () {
                 if (!out.articleId) {
                     encounterPause(out, 'needs-context', 'article', ['articleId']);
                     return encounterCapture(out, rng, before);
+                }
+                if (!out.locationResolved && !out.generation) {
+                    out.stage = 'location';
+                    continue;
                 }
                 if (!out.generation) {
                     var genOptions = Object.assign({}, out.input, out.input.generation || {}, {
@@ -15381,16 +15712,22 @@ var PSIU316 = (function () {
                         total: out.input.total,
                         parts: out.input.parts,
                         knownParty: out.input.knownParty,
-                        location: out.input.inLair ? 'lair' : out.input.location,
                         kind: out.input.kind,
                         fae: out.input.fae,
                         opponents: out.input.opponents,
                         equip: out.input.equip
                     });
-                    out.generation = encounterGenerate(out.articleId, genOptions, rng);
+                    out.generation = encounterGenerateResolved(
+                        out.articleId, genOptions, rng,
+                        out.location, out.discovery, out.locationSource,
+                        out.input.total !== undefined
+                    );
                 }
                 if (out.generation.status === 'needs-decision' && out.generation.partial && out.decisions && Object.keys(out.decisions).length) {
                     out.generation = encounterResumeGeneration(out.generation.partial, out.decisions, rng);
+                }
+                if (out.generation && out.locationResolved && out.generation.location === undefined) {
+                    out.generation = encounterAttachLocation(out.generation, out.articleId, out.location, out.discovery, out.locationSource);
                 }
                 if (out.generation.status === 'needs-decision') {
                     encounterPause(out, 'referee', 'decisions', out.generation.needs || [], { generation: out.generation });
@@ -15602,14 +15939,16 @@ var PSIU316 = (function () {
         if (!state || state.kind !== 'encounter') throw new Error('Нужно состояние встречи');
         if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Поправка должна быть объектом');
         var out = ii5Clone(state);
-        var order = ['time', 'check', 'table', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'done'];
+        var order = ['time', 'check', 'table', 'location', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'done'];
+        var locationFields = ['location', 'generatorLocation', 'locationResolved', 'locationSource', 'discovery'];
         function invalidateFrom(stageName) {
             var index = order.indexOf(stageName);
             if (index < 0) throw new Error('Неизвестная стадия: ' + stageName);
             var fields = {
-                time: ['time', 'timePeriod', 'timeRoll', 'terrain', 'check', 'table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                check: ['check', 'table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                table: ['table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
+                time: ['time', 'timePeriod', 'timeRoll', 'terrain', 'check', 'table', 'articleId'].concat(locationFields, ['generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal']),
+                check: ['check', 'table', 'articleId'].concat(locationFields, ['generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal']),
+                table: ['table', 'articleId'].concat(locationFields, ['generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal']),
+                location: locationFields.concat(['generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal']),
                 generation: ['generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
                 activity: ['activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
                 placement: ['placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
@@ -15620,13 +15959,13 @@ var PSIU316 = (function () {
                 lair: ['lair', 'treasure', 'terminal'],
                 treasure: ['treasure', 'terminal']
             };
-            (fields[stageName] || []).forEach(function (field) { out[field] = null; });
+            (fields[stageName] || []).forEach(function (field) { out[field] = field === 'locationResolved' ? false : null; });
             out.stage = stageName;
             out.status = 'started';
             out.paused = false;
             out.pending = null;
             out.terminal = null;
-            if (['time', 'check', 'table', 'generation', 'activity', 'placement', 'detection'].indexOf(stageName) >= 0) out.contact = null;
+            if (['time', 'check', 'table', 'location', 'generation', 'activity', 'placement', 'detection'].indexOf(stageName) >= 0) out.contact = null;
         }
         if (patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined || patch.night !== undefined) {
             invalidateFrom('time');
@@ -15646,8 +15985,8 @@ var PSIU316 = (function () {
             out.context = encounterValidateContext(Object.assign({}, out.context, patch.context));
             out.input.context = ii5Clone(out.context);
             if (out.mode === 'manual' && out.articleId) {
-                invalidateFrom('generation');
-                out.stage = 'generation';
+                invalidateFrom('location');
+                out.stage = 'location';
                 out.corrections.push({ patch: ii5Clone(patch), at: out.corrections.length });
                 return out;
             }
@@ -15665,12 +16004,17 @@ var PSIU316 = (function () {
             out.input.column = patch.column;
             invalidateFrom('table');
             out.table = null;
+        } else if (patch.location !== undefined || patch.inLair !== undefined || patch.discoveryRoll !== undefined) {
+            if (patch.location !== undefined) out.input.location = patch.location;
+            if (patch.inLair !== undefined) out.input.inLair = Boolean(patch.inLair);
+            if (patch.discoveryRoll !== undefined) out.input.discoveryRoll = patch.discoveryRoll;
+            invalidateFrom('location');
         } else if (patch.articleId !== undefined || patch.known !== undefined || patch.localEncounter !== undefined) {
             var articleId = patch.articleId !== undefined ? patch.articleId : (patch.known !== undefined ? patch.known : patch.localEncounter);
             if (!REGISTRY[articleId]) throw new Error('Неизвестная статья встречи: ' + articleId);
             out.articleId = articleId;
             out.input.articleId = articleId;
-            invalidateFrom('generation');
+            invalidateFrom('location');
         } else if (patch.total !== undefined || patch.parts !== undefined || patch.knownParty !== undefined) {
             if (patch.total !== undefined) {
                 out.input.total = ii5Whole(patch.total, 'Численность', true);
@@ -21124,6 +21468,8 @@ var NEED_LABELS = {
     night: 'Ночь',
     water: 'Водоём',
     terrain: 'Местность',
+    shore: 'Берег тихого озера или бухты',
+    spellcaster: 'Среди путников есть Заклинатель',
     column: 'Столбец таблицы',
     articleId: 'Статья встречи',
     placement: 'Расположение',
@@ -21670,6 +22016,10 @@ function renderEncounter() {
     if (status === 'needs-context' || status === 'referee' || st.paused) {
         body += renderPending(st);
     }
+    var locationHtml = renderEncounterLocation(st);
+    if (locationHtml) {
+        body += '<div class="enc-step"><div class="enc-label">Место встречи</div><div class="enc-val">' + locationHtml + '</div></div>';
+    }
     var generationHtml = st.generation ? renderGeneration(st.generation) : '';
     if (generationHtml) {
         body += '<div class="enc-step"><div class="enc-label">Отряд</div><div class="enc-val">' + generationHtml + '</div></div>';
@@ -21733,6 +22083,27 @@ function safeLairArticle(articleId) {
     try { return P.lairs.article(articleId); } catch (e) { return null; }
 }
 
+function renderEncounterLocation(st) {
+    if (!st || !st.locationResolved) return '';
+    var labels = { outside: 'Вне логова', lair: 'В логове', castle: 'В замке' };
+    var html = '<div class="psiu-lead">' + esc(labels[st.location] || st.location || 'Место не определено') + '</div>';
+    var d = st.discovery;
+    if (d) {
+        if (d.status === 'established' || st.locationSource === 'explicit') {
+            html += '<p class="psiu-result-note">' + esc(d.note || 'Место встречи установлено явно') + '</p>';
+        } else if (d.rng && d.roll !== undefined && d.roll !== null) {
+            var text = 'Проверка обнаружения: ' + fmt(d.roll);
+            if (d.label) text += ' (' + d.label + ')';
+            if (d.status === 'entrance-found' || d.status === 'in-lair') text += ' — обнаружено';
+            if (d.status === 'not-found' || d.status === 'outside') text += ' — не обнаружено';
+            html += '<p class="psiu-result-note">' + esc(text) + '</p>';
+        } else if (d.note) {
+            html += '<p class="psiu-result-note">' + esc(d.note) + '</p>';
+        }
+    }
+    return html;
+}
+
 function renderPending(st) {
     var pending = st.pending;
     if (!pending) return '';
@@ -21748,7 +22119,7 @@ function renderPending(st) {
             '<label class="field"><span>Столбец таблицы</span><select id="encPendingColumn"><option value="">не задан</option>' + optionList(columnOptions(), 'id', 'name', '') + '</select></label>' +
             '<label class="field"><span>Или статья</span><input type="text" id="encPendingArticle" list="encCreatureList" autocomplete="off" placeholder="название"></label>' +
             '</div>';
-    } else if (pending.kind === 'context') {
+    } else if (pending.kind === 'context' || pending.kind === 'location') {
         html += renderContextControls(pending.needs || []);
     } else if (pending.kind === 'detection') {
         html += renderDetectionControls('encPending');
@@ -21793,6 +22164,8 @@ function renderContextControls(needs) {
     if (needSet.night) html += '<label class="check"><input type="checkbox" id="encPendingNight"> Вечер считать ночью</label>';
     if (needSet.oasis) html += '<label class="check"><input type="checkbox" id="encPendingOasis"> Оазис</label>';
     if (needSet.lair) html += '<label class="check"><input type="checkbox" id="encPendingLair"> Логово</label>';
+    if (needSet.shore) html += '<label class="check"><input type="checkbox" id="encPendingShore"> Берег тихого озера или бухты</label>';
+    if (needSet.spellcaster) html += '<label class="check"><input type="checkbox" id="encPendingSpellcaster"> Среди путников есть Заклинатель</label>';
     if (needSet.trail) html += '<label class="check"><input type="checkbox" id="encPendingTrail"> Тропа</label>';
     if (needSet.ford) html += '<label class="check"><input type="checkbox" id="encPendingFord"> Брод</label>';
     html += '</div>';
@@ -22151,6 +22524,8 @@ function onEncGenerate(event) {
         if (water) context.water = water;
         if ($('encOasis').checked) context.oasis = true;
         if ($('encLairContext').checked) context.lair = true;
+        if ($('encShoreContext') && $('encShoreContext').checked) context.shore = true;
+        if ($('encSpellcasterContext') && $('encSpellcasterContext').checked) context.spellcaster = true;
         if ($('encTrail').checked) context.trail = true;
         if ($('encFord').checked) context.ford = true;
         if (Object.keys(context).length) opts.context = context;
@@ -22288,7 +22663,7 @@ function applyPending() {
         else throw new Error('Выберите статью или столбец таблицы.');
         return;
     }
-    if (pending.kind === 'context') {
+    if (pending.kind === 'context' || pending.kind === 'location') {
         var needSet = {};
         (pending.needs || []).forEach(function (need) { needSet[typeof need === 'string' ? need : need.id] = true; });
         if ($('encPendingTerrain')) {
@@ -22309,6 +22684,8 @@ function applyPending() {
         if ($('encPendingNight')) ctx.time = $('encPendingNight').checked ? 'night' : 'evening';
         if (needSet.oasis) ctx.oasis = $('encPendingOasis').checked;
         if (needSet.lair) ctx.lair = $('encPendingLair').checked;
+        if (needSet.shore) ctx.shore = $('encPendingShore') ? $('encPendingShore').checked : false;
+        if (needSet.spellcaster) ctx.spellcaster = $('encPendingSpellcaster') ? $('encPendingSpellcaster').checked : false;
         if (needSet.trail) ctx.trail = $('encPendingTrail').checked;
         if (needSet.ford) ctx.ford = $('encPendingFord').checked;
         if (!Object.keys(ctx).length) throw new Error('Укажите недостающий контекст.');

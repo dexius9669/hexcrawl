@@ -775,6 +775,7 @@ async function flush(p) {
       c=await snap(p);const r=c.entities.find(e=>e.kind==='encounter').data.reinforcements;assert.strictEqual(r.totalGroups,1);assert.strictEqual(r.groups[0].actual,5);assert.strictEqual(r.additionalGroups[0].count,3);assert.strictEqual(await p.evaluate(()=>__calls),0);
     });
     await test('goblin army quantity preserves gathering result in public workflow',async(p)=>{
+      await p.evaluate(()=>{Math.random=()=>0.5;});
       await manual(p,'Гоблин',10);await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();await p.fill('#encReinfOpponents','10');await p.evaluate(()=>Math.random=()=>0);await p.locator('[data-act="reinf-goblin"]').click();
       const before=(await snap(p)).entities.find(e=>e.kind==='encounter').data.reinforcements;assert.strictEqual(before.gatheringDays,1);
       await noRandom(p);await p.fill('#encReinfArmy','500');await p.locator('[data-act="reinf-complete"]').click();const after=(await snap(p)).entities.find(e=>e.kind==='encounter').data.reinforcements;

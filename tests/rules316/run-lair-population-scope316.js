@@ -40,11 +40,11 @@ function dwarfGuard() {
 }
 
 function goblinRaid() {
-  return encounter('goblin', {}, rolls(6, 6, 6, 6, 6, 4, 4));
+  return encounter('goblin', {}, rolls(6, 6, 6, 6, 6, 6, 4, 4));
 }
 
 function elfHunt() {
-  return encounter('elf', { kind: 'hunting', fae: { huntingPath: 'musician', mounted: false } }, rolls(5, 1, 1));
+  return encounter('elf', { location: 'outside', kind: 'hunting', fae: { huntingPath: 'musician', mounted: false } }, rolls(5, 1, 1));
 }
 
 function campaignMap() {
