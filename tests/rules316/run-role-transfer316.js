@@ -87,7 +87,7 @@ for (const name of ['known generation', 'populationFor.encounter', 'fromEncounte
   });
 test('014: actual ogre special result and completed treasure-presence rolls survive both adapters', () => {
   const r = P.createRollSource([6, 5]);
-  const state = P.encounters.run({ mode: 'manual', articleId: 'ogre', total: 4, skipActivity: true }, r);
+  const state = P.encounters.run({ mode: 'manual', articleId: 'ogre', total: 4, location: 'outside', skipActivity: true }, r);
   assert.strictEqual(state.generation.result.treasureRoll, 11);
   const known = L.population.known(state.generation);
   for (const transfer of [

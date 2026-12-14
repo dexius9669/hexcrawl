@@ -5,8 +5,8 @@
 function encounter(P, custom = false, lair = false) {
   const rng = P.createRollSource(lair ? [1, 1] : [1]);
   const options = { mode: 'manual', articleId: 'troll', kind: 'small-raid', skipActivity: true,
+    location: lair ? 'lair' : 'outside',
     fae: { lords: 2, rankPerLord: 10, lordMagic: [true, false] } };
-  if (lair) options.location = 'lair';
   const state = P.encounters.run(options, rng);
   const gen = state.generation;
   const ally = gen.parts.find(p => p.key === 'allied-spellcaster');

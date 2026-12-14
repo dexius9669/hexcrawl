@@ -443,7 +443,7 @@ test('встреча: явная местная встреча заменяет 
 });
 
 test('встреча: вариант сохраняется при генерации', () => {
-  const result = P.encounters.generate('lycanthrope-wolf', { total: 2 }, rng([]));
+  const result = P.encounters.generate('lycanthrope-wolf', { total: 2, location: 'outside' }, rng([]));
   assert.strictEqual(result.status, 'resolved');
   assert.strictEqual(result.articleId, 'lycanthrope-wolf');
   assert.strictEqual(result.result.form, 'wolf');
@@ -1169,7 +1169,7 @@ test('сценарий: дозор дварфов вызывает подкре�
 });
 
 test('сценарий: встреча с тэнгу и их подкреплениями', () => {
-  const encounter = P.encounters.generate('tengu', { total: 8, affiliation: 'neutral' }, rng([]));
+  const encounter = P.encounters.generate('tengu', { total: 8, affiliation: 'neutral', location: 'outside' }, rng([]));
   assert.strictEqual(encounter.status, 'resolved');
   const reinforcement = P.reinforcements.tengu({ groups: 2, sizes: [11, 20] }, rng([]));
   assert.strictEqual(reinforcement.groups[0].arrivalMinutes, 3);

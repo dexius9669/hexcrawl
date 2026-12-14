@@ -768,3 +768,39 @@ Chromium 143 и Playwright реально запущены через PLAYWRIGHT
 
 Размеры, версия кандидата, границы покрытия и upgrade notes —
 RELEASE_REPORT_3.3.16.md. Проверки CI/Pages после push не ожидались.
+
+## II7-043/II7-044 — обнаружение логова и место встречи, 14.12.2026
+
+Ветка `fix/ii7-lair-discovery` от `main` после PR #7 (`ff790f6`). Новые
+focused-раннеры:
+
+```sh
+node tests/rules316/run-lair-discovery316.js
+PLAYWRIGHT_PATH=... CHROMIUM_PATH=... node tests/rules316/run-lair-discovery-ui316.js
+```
+
+`run-lair-discovery316.js` — 16/0: гоблины 1/3 (логово/вне), эльф 8 с
+Заклинателем и без, тролли, свартальвы, нага (берег/11–12/дворец), условия
+местности, отсутствие выдуманных вероятностей, явное место без броска,
+сохранение результата при pause/serialize/deserialize и продолжении,
+известный отряд без RNG, население гоблинов внутри/вне логова, эльфийский
+столбец замка без исключения, обнаруженное логово как установленный факт
+подготовки и границы II7-013. `run-lair-discovery-ui316.js` — 6/0:
+публичная форма встречи в Chromium (гоблин 1/3, пауза «Заклинатель» с
+перезагрузкой, два столбца эльфов, явный флажок «Встреча в логове» без
+обнаружения, пауза «Берег» для наги, reload без повторного RNG).
+
+Затронутые существующие наборы (проверены точечно; полная регрессия и
+неизменённые браузерные наборы не повторялись): `run-lair-population-scope316.js`
+12/0, `run-lair-population-scope-ui316.js` 4/0, `run-foundation316.js` 54/0,
+`run-foundation-ui316.js` 11/0, `run-encounters316.js` 154/0,
+`run-role-transfer316.js` 27/0, `run-role-party-ledger316.js` 15/0,
+`run-lairs316.js` 75/0, `run-fae316.js` 96/0, `run-campaign316.js` 34/0,
+`run-release316.js` 23/0, `run-lair-prefill316.js` 31/0,
+`run-population-ledger316.js` 47/0, `run-population-ledger-review316.js` 47/0,
+`run-population-ledger-ui316.js` 6/0, `run-ui316.js` 33/0,
+`run-role-transfer-ui316.js` 2/0; в `run-campaign-ui316.js` —
+`TEST_FILTER='tengu reinforcement|goblin army'` 2/0. Синтаксис пяти
+script-блоков и `git diff --check` пройдены. Окружение: Node v26.13.1,
+Chromium 156.0.8078.4. Ограничения: полное население эльфийского замка и
+II7-015 не реализовывались; merge не выполнялся.
