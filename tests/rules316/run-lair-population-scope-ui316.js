@@ -3,6 +3,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
@@ -124,6 +125,58 @@ await test('ordinary wolf encounter survives reload without a persistent populat
   const encounter = s.entities.find(e => e.kind === 'encounter');
   assert.ok(encounter && encounter.generation.kind === 'ordinary' && encounter.generation.total === 4);
   assert.equal(await page.evaluate(() => hexes.reduce((n, h) => n + h.objects.length, 0)), before);
+});
+
+await test('ordinary encounter without a discovered lair cannot become a permanent campaign record', async page => {
+  await manual(page, 'Волк', 4);
+  assert.equal(await page.locator('#campaign-encounter [data-campaign="save-encounter"]').count(), 0);
+  assert.equal(await page.locator('#campaign-encounter [data-campaign="link-encounter"]').count(), 0);
+  assert.match(await page.locator('#campaign-encounter').innerText(), /Временная встреча/);
+  await page.evaluate(() => {
+    for (const action of ['save-encounter', 'link-encounter']) {
+      const button = document.createElement('button');
+      button.id = 'probe-' + action;
+      button.dataset.campaign = action;
+      button.textContent = action;
+      document.body.appendChild(button);
+    }
+  });
+  let s = await snapshot(page);
+  const temporaryId = s.current.encounterId;
+  const revision = await page.evaluate(() => PSIUCampaign.decode(PSIUCampaignUI.snapshot()).revision);
+  await page.click('#probe-save-encounter');
+  await page.waitForTimeout(40);
+  assert.match(await page.locator('#campaignStatus').innerText(), /без обнаруженного логова/);
+  assert.equal(await page.evaluate(() => PSIUCampaign.decode(PSIUCampaignUI.snapshot()).revision), revision);
+  await page.click('#probe-link-encounter');
+  await page.waitForTimeout(40);
+  assert.match(await page.locator('#campaignStatus').innerText(), /без обнаруженного логова/);
+  assert.equal(await page.locator('#campaignAssociation').isVisible(), false);
+  s = await snapshot(page);
+  const temporary = s.entities.find(e => e.id === temporaryId);
+  assert.ok(temporary && temporary.saved === false && temporary.lairId === null && temporary.generation.total === 4);
+  assert.equal(s.entities.filter(e => e.kind === 'encounter' && e.saved).length, 0);
+  assert.equal(await page.locator('#campaign-encounter summary:has-text("История встреч")').count(), 0);
+
+  await flush(page);
+  await page.reload();
+  await page.waitForFunction(() => !!window.PSIUCampaignUI);
+  s = await snapshot(page);
+  const restored = s.entities.find(e => e.id === temporaryId);
+  assert.ok(restored && restored.saved === false && restored.generation.total === 4);
+  assert.equal(s.current.encounterId, temporaryId);
+  assert.equal(s.entities.filter(e => e.kind === 'encounter' && e.saved).length, 0);
+
+  const legacyRaw = fs.readFileSync(path.join(__dirname, 'fixtures/campaign-ii6b.json'), 'utf8');
+  const legacyId = JSON.parse(legacyRaw).entities.find(e => e.kind === 'encounter' && e.saved && !e.lairId).id;
+  await page.evaluate(raw => PSIUCampaignUI.import(raw), legacyRaw);
+  await page.evaluate(id => PSIUCampaignUI.open(id), legacyId);
+  assert.equal(await page.evaluate(() => PSIUCampaign.decode(PSIUCampaignUI.snapshot()).current.encounterId), legacyId);
+  assert.equal(await page.evaluate(id => {
+    const c = PSIUCampaign.decode(PSIUCampaignUI.snapshot());
+    return PSIUCampaign.find(c, id).saved;
+  }, legacyId), true);
+  assert.ok((await page.locator('#encOutput').innerText()).includes('Волк'));
 });
 
 await test('goblin encounter discovers a normative lair, separate treasure, saved changes and a non-regenerating visit', async page => {

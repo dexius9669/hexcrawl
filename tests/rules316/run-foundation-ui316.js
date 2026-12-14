@@ -52,12 +52,17 @@ async function bounds(input, min, max) {
   assert.strictEqual(await input.getAttribute('max'), max === null ? null : String(max));
 }
 async function saveAndReload(p, kind) {
-  await p.locator('[data-campaign="save-' + kind + '"]').first().click();
   const id = current(await snapshot(p), kind).id;
-  await p.waitForFunction(id => {
-    const raw = localStorage.getItem('psiu316CampaignV1');
-    return raw && JSON.parse(raw).entities.some(e => e.id === id && e.saved);
-  }, id);
+  if (kind === 'encounter') {
+    assert.strictEqual(await p.locator('[data-campaign="save-encounter"]').count(), 0);
+    assert.ok(await p.evaluate(() => PSIUCampaignUI.flush()));
+  } else {
+    await p.locator('[data-campaign="save-' + kind + '"]').first().click();
+    await p.waitForFunction(id => {
+      const raw = localStorage.getItem('psiu316CampaignV1');
+      return raw && JSON.parse(raw).entities.some(e => e.id === id && e.saved);
+    }, id);
+  }
   await p.reload();
   await p.waitForFunction(() => !!window.PSIUCampaignUI);
   await random(p);
@@ -111,7 +116,7 @@ async function saveAndReload(p, kind) {
     assert.deepStrictEqual(done.data.rolls.slice(0, pending.data.rolls.length), pending.data.rolls);
   });
 
-  await test('067 UI: save/reload pending ogre with successful treasure check, then continue', async p => {
+  await test('067 UI: temporary pending ogre survives reload with successful treasure check, then continues', async p => {
     await random(p, [0.99, 0.75]); // 6+5=11, проверка наличия монет
     await manual(p, 'Огр'); await p.click('#encGenerate');
     const before = current(await snapshot(p), 'encounter');
@@ -199,7 +204,7 @@ async function saveAndReload(p, kind) {
     assert.strictEqual(current(await snapshot(p), 'encounter').data.generation.total, 2);
   });
 
-  await test('068 UI: explicit Referee correction to one wolf survives save/reopen', async p => {
+  await test('068 UI: explicit Referee correction to one wolf survives reload as temporary encounter', async p => {
     await manual(p, 'Волк'); await p.fill('#encTotal', '4'); await p.click('#encGenerate');
     await p.locator('#encOutput summary:has-text("Исправления и дополнительные проверки")').click();
     await p.fill('#encCorrectTotal', '1');

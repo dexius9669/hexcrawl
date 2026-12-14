@@ -135,11 +135,12 @@ async function flush(p) {
 (async () => {
   if (!singleProcess) browser = await pw.chromium.launch(launchOptions);
   try {
-    await test('save encounter reload and reopen without RNG', async (p) => {
+    await test('temporary ordinary encounter reload and reopen without RNG', async (p) => {
       await manual(p, 'Волк', 4);
-      await p.click('[data-campaign="save-encounter"]');
+      assert.strictEqual(await p.locator('[data-campaign="save-encounter"]').count(), 0);
       let a = await restored(p),
         e = a.entities.find((e) => e.kind === 'encounter');
+      assert.strictEqual(e.saved, false);
       await flush(p);
       await p.reload();
       await p.waitForFunction(() => !!window.PSIUCampaignUI);

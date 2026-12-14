@@ -20046,6 +20046,8 @@ function saveSignificant(kind) {
     if (!e) throw new Error('Сначала получите результат.');
     if (kind === 'encounter' && (!e.data.generation || e.data.status === 'no-encounter'))
         throw new Error('Здесь нет встречи для сохранения.');
+    if (kind === 'encounter' && !e.lairId)
+        throw new Error('Обычная встреча без обнаруженного логова остаётся временной и не сохраняется как постоянная запись.');
     e.saved = true;
     if (e.kind === 'encounter' && !e.history) {
         e.history = C.clone(e.data);
@@ -20117,25 +20119,31 @@ function renderCampaign() {
         if (!target) return;
         var html = '';
         if (e && (kind !== 'encounter' || e.data.generation)) {
-            html +=
-                '<div class="psiu-actions">' +
-                (e.saved
-                    ? '<span class="hint">Сохранённая запись</span>'
-                    : campaignButton(
-                          'save-' + kind,
-                          kind === 'lair'
-                              ? 'Сохранить логово'
-                              : kind === 'encounter'
-                                ? 'Сохранить встречу'
-                                : 'Сохранить сокровища'
-                      )) +
-                campaignButton('link-' + kind, 'Отметить на карте') +
-                '</div>';
-            html +=
-                '<p class="hint">' +
-                esc(associationText(e)) +
-                (e.location ? ' ' + campaignButton('unlink', 'Отвязать', e.id) : '') +
-                '</p>';
+            var temporaryEncounter = kind === 'encounter' && !e.saved && !e.lairId;
+            if (temporaryEncounter) {
+                html +=
+                    '<p class="hint">Временная встреча. Она переживает перезагрузку, но постоянной записью становится только встреча с обнаруженным логовом.</p>';
+            } else {
+                html +=
+                    '<div class="psiu-actions">' +
+                    (e.saved
+                        ? '<span class="hint">Сохранённая запись</span>'
+                        : campaignButton(
+                              'save-' + kind,
+                              kind === 'lair'
+                                  ? 'Сохранить логово'
+                                  : kind === 'encounter'
+                                    ? 'Сохранить встречу'
+                                    : 'Сохранить сокровища'
+                          )) +
+                    campaignButton('link-' + kind, 'Отметить на карте') +
+                    '</div>';
+                html +=
+                    '<p class="hint">' +
+                    esc(associationText(e)) +
+                    (e.location ? ' ' + campaignButton('unlink', 'Отвязать', e.id) : '') +
+                    '</p>';
+            }
             if (e.saved) {
                 html +=
                     '<details class="details"><summary>Заметки и изменения</summary><label>Название <input data-campaign-field="name" data-record="' +
@@ -20280,8 +20288,9 @@ function renderMapLinks() {
         .join('');
 }
 function showAssociation(kind) {
-    var e = saveSignificant(kind);
+    var e = currentRecord(kind);
     if (!e) throw new Error('Сначала получите результат.');
+    if (!e.saved) e = saveSignificant(kind);
     var panel = $('campaignAssociation');
     panel.hidden = false;
     panel.innerHTML =
@@ -20293,6 +20302,8 @@ function showAssociation(kind) {
     switchTab('map');
 }
 function associate(e, mode, kind) {
+    if (e && e.kind === 'encounter' && !e.lairId && !e.saved)
+        throw new Error('Обычная встреча без обнаруженного логова остаётся временной и не привязывается как постоянная запись.');
     if (!selectedHex) throw new Error('Сначала выберите гекс на карте.');
     var h = selectedHex,
         fine = selectedFine,
