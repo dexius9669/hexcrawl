@@ -31,6 +31,11 @@ vm.runInContext(
   ctx
 );
 vm.runInContext(uiSource.slice(ownershipStart, ownershipEnd), ctx);
+const changeStart = uiSource.indexOf('function campaignChange(event)');
+const changeEnd = uiSource.indexOf('function initCampaign()');
+assert.ok(changeStart >= 0 && changeEnd > changeStart, 'campaignChange block not found');
+vm.runInContext('function renderCampaign(){}', ctx);
+vm.runInContext(uiSource.slice(changeStart, changeEnd), ctx);
 
 function campaignHarness(campaign) {
   const state = {
@@ -64,6 +69,12 @@ function campaignHarness(campaign) {
     if (active[key] === undefined) return key === 'treasureBuyers' || key === 'artifactState' ? {} : null;
     return active[key];
   }
+  function reassign(encounterId, groupId) {
+    ctx.state = state;
+    ctx.active = ctx.campaign.current;
+    ctx.__changeEvent = { target: { dataset: { campaignGroup: encounterId }, value: groupId } };
+    vm.runInContext('campaignChange(__changeEvent)', ctx);
+  }
   function roundTrip() {
     capture();
     return reopen();
@@ -72,6 +83,7 @@ function campaignHarness(campaign) {
     state,
     capture,
     reopen,
+    reassign,
     roundTrip,
     campaign() { return ctx.campaign; }
   };
@@ -1119,6 +1131,388 @@ test('II7-013-R04: a genuinely unrelated known group is not merged even with ide
   assert.notEqual(restoredLair.data.population, restoredParty.data);
   assert.deepEqual(plain(restoredParty.data), sameRoles);
   assert.deepEqual(plain(restoredUnrelated.data), expectedUnrelated);
+});
+
+function sevenInhabitants() {
+  return L.population.known([
+    { key: 'travelers', label: 'Путники', count: 7, creatureId: 'human', category: 'rankAndFile' }
+  ]);
+}
+
+function addUnrelatedSeven(campaign) {
+  return C.entity(campaign, 'group', sevenInhabitants(), {
+    name: 'Отряд Б', articleId: 'human', saved: true,
+    location: { mapId: campaign.map.id, col: 1, row: 1 }
+  });
+}
+
+function completeTrollMembershipTwo(setup) {
+  const { h, originalLairId } = setup;
+  const campaign = h.campaign();
+  const l = C.find(campaign, originalLairId);
+  const view = L.finish(l.data, { populationMembership: 2, mainTrolls: 21 }, armyRolls());
+  assert.equal(view.status, 'ready');
+  h.state.lairView = view;
+  return h.roundTrip();
+}
+
+test('II7-013-R05: compatible reassignment before any lair keeps both canonical groups', () => {
+  const campaign = C.create(campaignMap());
+  const h = campaignHarness(campaign);
+  const { state: event } = F.encounter(P, true);
+  h.state.encounter = event;
+  h.state.encounterMode = 'manual';
+  h.capture();
+  let stored = h.campaign();
+  const encounter = stored.entities.find(entity => entity.kind === 'encounter');
+  const originalId = encounter.groupId;
+  const original = plain(C.find(stored, originalId).data);
+  const unrelated = addUnrelatedSeven(stored);
+  const unrelatedData = plain(unrelated.data);
+  stored = h.roundTrip();
+  h.reassign(encounter.id, unrelated.id);
+  stored = h.roundTrip();
+  const restoredE = C.find(stored, encounter.id);
+  assert.equal(restoredE.groupId, unrelated.id);
+  assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 2);
+  assert.deepEqual(plain(C.find(stored, originalId).data), original);
+  assert.deepEqual(plain(C.find(stored, unrelated.id).data), unrelatedData);
+  C.validate(stored);
+});
+
+test('II7-013-R05: R05 accepted shared population rejects reassignment to unrelated seven-member group', () => {
+  const setup = setupCapturedTroll(true);
+  const { h, originalEncounterId, originalLairId, originalGroupId, originalTreasureId, originalArtifactId } = setup;
+  let campaign = completeTrollMembershipTwo(setup);
+  assert.equal(C.find(campaign, originalLairId).groupId, originalGroupId);
+  let encounter = C.find(campaign, originalEncounterId);
+  const unrelated = addUnrelatedSeven(campaign);
+  const unrelatedData = plain(unrelated.data);
+  const originalData = plain(C.find(campaign, originalGroupId).data);
+  const treasureData = plain(C.find(campaign, originalTreasureId).data);
+  const artifactData = plain(campaign.artifacts);
+  campaign = h.roundTrip();
+  assert.throws(() => h.reassign(encounter.id, unrelated.id), /Нельзя|связ|насел/);
+  campaign = h.campaign();
+  let lair = C.find(campaign, originalLairId);
+  encounter = C.find(campaign, originalEncounterId);
+  assert.equal(encounter.groupId, originalGroupId);
+  assert.equal(lair.groupId, originalGroupId);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 2);
+  assert.deepEqual(plain(C.find(campaign, originalGroupId).data), originalData);
+  assert.deepEqual(plain(C.find(campaign, unrelated.id).data), unrelatedData);
+  assert.equal(C.find(campaign, originalTreasureId).id, originalTreasureId);
+  assert.deepEqual(plain(C.find(campaign, originalTreasureId).data), treasureData);
+  assert.deepEqual(plain(campaign.artifacts), artifactData);
+  assert.equal(campaign.artifacts.instances[0].id, originalArtifactId);
+  for (let i = 0; i < 3; i++) {
+    campaign = h.roundTrip();
+    lair = C.find(campaign, originalLairId);
+    encounter = C.find(campaign, originalEncounterId);
+    assert.equal(lair.groupId, originalGroupId);
+    assert.equal(encounter.groupId, originalGroupId);
+    assert.equal(lair.data.population, C.find(campaign, originalGroupId).data);
+    assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 2);
+    assert.deepEqual(plain(C.find(campaign, unrelated.id).data), unrelatedData);
+    C.validate(campaign);
+  }
+});
+
+test('II7-013-R05: capture never merges or deletes shared group after a direct stale association', () => {
+  const setup = setupCapturedTroll(true);
+  const { h, originalEncounterId, originalLairId, originalGroupId } = setup;
+  let campaign = completeTrollMembershipTwo(setup);
+  const unrelated = addUnrelatedSeven(campaign);
+  const unrelatedData = plain(unrelated.data);
+  campaign = h.roundTrip();
+  const encounter = C.find(campaign, originalEncounterId);
+  const lair = C.find(campaign, originalLairId);
+  const originalData = plain(C.find(campaign, originalGroupId).data);
+  encounter.groupId = unrelated.id;
+  campaign = h.roundTrip();
+  assert.equal(C.find(campaign, originalLairId).groupId, originalGroupId);
+  assert.equal(C.find(campaign, originalEncounterId).groupId, unrelated.id);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 2);
+  assert.deepEqual(plain(C.find(campaign, originalGroupId).data), originalData);
+  assert.deepEqual(plain(C.find(campaign, unrelated.id).data), unrelatedData);
+  assert.equal(C.find(campaign, originalLairId).data.population, C.find(campaign, originalGroupId).data);
+  C.validate(campaign);
+});
+
+test('II7-013-R05: reassignment while lair is pending or provisional is rejected without losing groups', () => {
+  const pending = setupCapturedTroll(true);
+  let campaign = pending.h.campaign();
+  let unrelated = addUnrelatedSeven(campaign);
+  let unrelatedData = plain(unrelated.data);
+  campaign = pending.h.roundTrip();
+  let encounter = C.find(campaign, pending.originalEncounterId);
+  let lair = C.find(campaign, pending.originalLairId);
+  assert.equal(lair.data.populationScope, 'party');
+  assert.equal(lair.groupId, undefined);
+  const pendingA = plain(C.find(campaign, pending.originalGroupId).data);
+  assert.throws(() => pending.h.reassign(encounter.id, unrelated.id), /Нельзя|связ|насел/);
+  campaign = pending.h.roundTrip();
+  encounter = C.find(campaign, pending.originalEncounterId);
+  lair = C.find(campaign, pending.originalLairId);
+  assert.equal(encounter.groupId, pending.originalGroupId);
+  assert.equal(lair.groupId, undefined);
+  assert.equal(lair.data.population, C.find(campaign, pending.originalGroupId).data);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 2);
+  assert.deepEqual(plain(C.find(campaign, pending.originalGroupId).data), pendingA);
+  assert.deepEqual(plain(C.find(campaign, unrelated.id).data), unrelatedData);
+
+  const partial = setupCapturedTroll(true);
+  campaign = partial.h.campaign();
+  lair = C.find(campaign, partial.originalLairId);
+  let view = L.finish(lair.data, { populationMembership: 1 }, partial.rng);
+  view = L.finish(lair.data, { 'resident:ogres': 1, 'resident:allied-spellcaster': 0 }, partial.rng);
+  partial.h.state.lairView = view;
+  campaign = partial.h.roundTrip();
+  lair = C.find(campaign, partial.originalLairId);
+  const provisionalId = lair.groupId;
+  assert.notEqual(provisionalId, partial.originalGroupId);
+  unrelated = addUnrelatedSeven(campaign);
+  unrelatedData = plain(unrelated.data);
+  campaign = partial.h.roundTrip();
+  const aData = plain(C.find(campaign, partial.originalGroupId).data);
+  const pData = plain(C.find(campaign, provisionalId).data);
+  assert.throws(() => partial.h.reassign(C.find(campaign, partial.originalEncounterId).id, unrelated.id),
+    /Нельзя|связ|насел/);
+  campaign = partial.h.roundTrip();
+  encounter = C.find(campaign, partial.originalEncounterId);
+  lair = C.find(campaign, partial.originalLairId);
+  assert.equal(encounter.groupId, partial.originalGroupId);
+  assert.equal(lair.groupId, provisionalId);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 3);
+  assert.deepEqual(plain(C.find(campaign, partial.originalGroupId).data), aData);
+  assert.deepEqual(plain(C.find(campaign, provisionalId).data), pData);
+  assert.deepEqual(plain(C.find(campaign, unrelated.id).data), unrelatedData);
+  C.validate(campaign);
+});
+
+test('II7-013-R05: reassignment during a deferred conflict is rejected and preserves evidence', () => {
+  const setup = setupCapturedTroll(true);
+  const { h, rng, originalEncounterId, originalLairId, originalGroupId } = setup;
+  let campaign = h.campaign();
+  let l = C.find(campaign, originalLairId);
+  L.finish(l.data, { populationMembership: 1 }, rng);
+  let view = L.finish(l.data, { 'resident:ogres': 1, 'resident:allied-spellcaster': 0 }, rng);
+  assert.ok(view.missing.some(spec => spec.id === 'rankPerLord'));
+  h.state.lairView = view;
+  campaign = h.roundTrip();
+  l = C.find(campaign, originalLairId);
+  view = L.finish(l.data, { rankPerLord: 1, mainTrolls: 21 }, armyRolls());
+  assert.equal(view.status, 'conflict');
+  h.state.lairView = view;
+  campaign = h.roundTrip();
+  const unrelated = addUnrelatedSeven(campaign);
+  const unrelatedData = plain(unrelated.data);
+  campaign = h.roundTrip();
+  const aData = plain(C.find(campaign, originalGroupId).data);
+  const conflictBefore = plain(C.find(campaign, originalLairId).data.popInfo.scopeConflicts);
+  const rollsBefore = plain(C.find(campaign, originalLairId).data.rolls);
+  assert.throws(() => h.reassign(originalEncounterId, unrelated.id), /Нельзя|связ|насел/);
+  campaign = h.roundTrip();
+  l = C.find(campaign, originalLairId);
+  assert.equal(C.find(campaign, originalEncounterId).groupId, originalGroupId);
+  assert.equal(l.groupId, originalGroupId);
+  assert.equal(campaign.entities.filter(entity => entity.kind === 'group').length, 2);
+  assert.deepEqual(plain(C.find(campaign, originalGroupId).data), aData);
+  assert.deepEqual(plain(C.find(campaign, unrelated.id).data), unrelatedData);
+  assert.deepEqual(plain(l.data.popInfo.scopeConflicts), conflictBefore);
+  assert.deepEqual(plain(l.data.rolls), rollsBefore);
+  C.validate(campaign);
+});
+
+test('II7-013-R05: immediate goblin conflict resolves into independent residents without overwriting the party', () => {
+  const campaign = C.create(campaignMap());
+  const h = campaignHarness(campaign);
+  const event = goblinRaid();
+  h.state.encounter = event;
+  h.state.encounterMode = 'manual';
+  h.capture();
+  let stored = h.campaign();
+  const eRecord = stored.entities.find(entity => entity.kind === 'encounter');
+  const partyId = eRecord.groupId;
+  const partyData = plain(C.find(stored, partyId).data);
+  const rng = rolls(1);
+  const site = L.fromEncounter(event, { lairType: 'cave', partyPopulation: C.find(stored, partyId).data, rng });
+  L.finish(site, { populationMembership: 1 }, rng);
+  const conflict = L.finish(site, { 'resident:bugbears': 1 }, rng);
+  assert.equal(conflict.status, 'conflict');
+  h.state.lair = site;
+  h.state.lairView = conflict;
+  h.state.lairOrigin = 'encounter';
+  h.state.encounter.lair = site;
+  stored = h.roundTrip();
+  let l = stored.entities.find(entity => entity.kind === 'lair');
+  assert.equal(l.groupId, partyId);
+  assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 1);
+  const finished = L.finish(l.data, { populationMembership: 0 }, rolls());
+  assert.equal(finished.status, 'ready');
+  assert.equal(finished.separateParty, true);
+  h.state.lairView = finished;
+  stored = h.roundTrip();
+  l = stored.entities.find(entity => entity.kind === 'lair');
+  assert.notEqual(l.groupId, partyId);
+  assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 2);
+  assert.deepEqual(plain(C.find(stored, partyId).data), partyData);
+  assert.equal(l.data.population, C.find(stored, l.groupId).data);
+  assert.equal(C.find(stored, eRecord.id).groupId, partyId);
+  assert.equal(l.data.rolls.length, 1);
+  C.validate(stored);
+});
+
+test('II7-013-R05: ambiguous legacy ownership stays intact without provenance', () => {
+  const campaign = C.create(campaignMap());
+  const h = campaignHarness(campaign);
+  const { state: event } = F.encounter(P, true);
+  const party = L.population.known(event.generation);
+  const groupA = C.entity(campaign, 'group', party, { saved: true, articleId: 'troll' });
+  const groupB = addUnrelatedSeven(campaign);
+  const bData = plain(groupB.data);
+  const lairState = L.fromEncounter(event, {
+    articleId: 'troll', sideEntrances: [], mainRunes: [], mainLords: 1, kind: 'small-raid',
+    partyPopulation: groupA.data, rng: rolls(4, 3)
+  });
+  const encounter = C.entity(campaign, 'encounter', event, {
+    groupId: groupB.id, saved: true, history: plain(event)
+  });
+  delete encounter.history.lair;
+  delete encounter.history.treasure;
+  const lair = C.entity(campaign, 'lair', lairState, {
+    groupId: groupA.id, encounterId: encounter.id, saved: true
+  });
+  encounter.lairId = lair.id;
+  event.lair = lairState;
+  campaign.current = {
+    encounterId: encounter.id, encounter: event, encounterMode: 'manual',
+    lairId: lair.id, lair: lairState, lairView: lairState, lairOrigin: 'encounter',
+    treasureBuyers: {}
+  };
+  h.state.encounter = event;
+  h.state.encounterMode = 'manual';
+  h.state.lair = lairState;
+  h.state.lairView = lairState;
+  h.state.lairOrigin = 'encounter';
+  let stored = h.roundTrip();
+  stored = h.roundTrip();
+  assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 2);
+  const storedE = C.find(stored, encounter.id);
+  const storedL = C.find(stored, lair.id);
+  assert.equal(storedE.groupId, groupB.id);
+  assert.equal(storedL.groupId, groupA.id);
+  assert.notEqual(storedL.groupId, groupB.id);
+  assert.equal(storedL.data.population, C.find(stored, groupA.id).data);
+  assert.equal(C.find(stored, groupA.id).data.allTotal, 25);
+  assert.deepEqual(plain(C.find(stored, groupB.id).data), bData);
+  C.validate(stored);
+
+  // A legacy lair with no group reference must not adopt another party group
+  // solely because of matching roles, counts, partyRoleKeys, or association.
+  const second = C.create(campaignMap());
+  const h2 = campaignHarness(second);
+  const { state: event2 } = F.encounter(P, true);
+  const party2 = L.population.known(event2.generation);
+  const groupC = C.entity(second, 'group', party2, { saved: true, articleId: 'troll' });
+  const groupD = addUnrelatedSeven(second);
+  const dData = plain(groupD.data);
+  const lair2 = L.fromEncounter(event2, {
+    articleId: 'troll', sideEntrances: [], mainRunes: [], mainLords: 1, kind: 'small-raid',
+    partyPopulation: party2, rng: rolls(4, 3)
+  });
+  const encounter2 = C.entity(second, 'encounter', event2, { groupId: groupD.id, saved: true });
+  encounter2.history = plain(event2);
+  delete encounter2.history.lair;
+  delete encounter2.history.treasure;
+  const lairEntity2 = C.entity(second, 'lair', lair2, { encounterId: encounter2.id, saved: true });
+  encounter2.lairId = lairEntity2.id;
+  second.current = {
+    encounterId: encounter2.id, encounter: event2, encounterMode: 'manual',
+    lairId: lairEntity2.id, lair: lair2, lairView: lair2, lairOrigin: 'encounter',
+    treasureBuyers: {}
+  };
+  h2.state.encounter = event2;
+  h2.state.encounterMode = 'manual';
+  h2.state.lair = lair2;
+  h2.state.lairView = lair2;
+  h2.state.lairOrigin = 'encounter';
+  let stored2 = h2.roundTrip();
+  stored2 = h2.roundTrip();
+  assert.equal(C.find(stored2, groupC.id).data.allTotal, 25);
+  assert.deepEqual(plain(C.find(stored2, groupD.id).data), dData);
+  assert.equal(C.find(stored2, encounter2.id).groupId, groupD.id);
+  assert.notEqual(C.find(stored2, lairEntity2.id).groupId, groupC.id);
+  assert.notEqual(C.find(stored2, lairEntity2.id).groupId, groupD.id);
+  assert.equal(C.find(stored2, lairEntity2.id).data.population.allTotal, 25);
+  C.validate(stored2);
+});
+
+test('II7-013-R05: opening one independent lair through a second generated encounter keeps both parties independent', () => {
+  const campaign = C.create(campaignMap());
+  const h = campaignHarness(campaign);
+  const { state: first } = F.encounter(P, true);
+  h.state.encounter = first;
+  h.state.encounterMode = 'manual';
+  h.capture();
+  let stored = h.campaign();
+  const firstE = stored.entities.find(entity => entity.kind === 'encounter');
+  const firstGroupId = firstE.groupId;
+  const firstData = plain(C.find(stored, firstGroupId).data);
+  const residents = L.population.known([
+    { key: 'resident-trolls', label: 'Тролли-обитатели', count: 7, creatureId: 'troll', category: 'rankAndFile' }
+  ]);
+  const lairState = L.create('troll', {
+    population: residents, mode: 'visit', sideEntrances: [], mainRunes: [], mainLords: 1,
+    decisions: { mainTrolls: 21 }
+  }, armyRolls());
+  assert.equal(lairState.status, 'ready');
+  const residentGroup = C.entity(stored, 'group', lairState.population, { saved: true, articleId: 'troll' });
+  const residentData = plain(residentGroup.data);
+  const lair = C.entity(stored, 'lair', lairState, { groupId: residentGroup.id, saved: true });
+  stored.current.lairId = lair.id;
+  stored.current.lair = lairState;
+  stored.current.lairView = lairState;
+  stored.current.lairOrigin = 'encounter';
+  h.state.lair = lairState;
+  h.state.lairView = lairState;
+  h.state.lairOrigin = 'encounter';
+  h.state.encounter.lair = lairState;
+  firstE.lairId = lair.id;
+  stored = h.roundTrip();
+  assert.equal(C.find(stored, firstE.id).groupId, firstGroupId);
+  assert.equal(C.find(stored, lair.id).groupId, residentGroup.id);
+  assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 2);
+
+  const secondEvent = elfHunt();
+  h.state.encounter = secondEvent;
+  h.state.encounterMode = 'manual';
+  h.state.lair = C.find(stored, lair.id).data;
+  h.state.lairView = C.find(stored, lair.id).view || C.find(stored, lair.id).data;
+  h.state.lairOrigin = 'encounter';
+  const active = stored.current;
+  active.encounterId = null;
+  active.lairId = lair.id;
+  active.lair = C.find(stored, lair.id).data;
+  active.lairView = h.state.lairView;
+  stored = h.roundTrip();
+  const encounters = stored.entities.filter(entity => entity.kind === 'encounter');
+  assert.equal(encounters.length, 2);
+  const secondE = encounters.find(entity => entity.id !== firstE.id);
+  assert.ok(secondE);
+  assert.equal(secondE.lairId, lair.id);
+  assert.notEqual(secondE.groupId, firstGroupId);
+  assert.notEqual(secondE.groupId, residentGroup.id);
+  assert.equal(C.find(stored, lair.id).groupId, residentGroup.id);
+  assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 3);
+  assert.deepEqual(plain(C.find(stored, firstGroupId).data), firstData);
+  assert.deepEqual(plain(C.find(stored, residentGroup.id).data), residentData);
+  assert.equal(C.find(stored, secondE.groupId).data.allTotal, 5);
+  stored = h.roundTrip();
+  assert.equal(C.find(stored, lair.id).groupId, residentGroup.id);
+  assert.equal(C.find(stored, secondE.groupId).groupId, undefined);
+  assert.equal(stored.entities.filter(entity => entity.kind === 'group').length, 3);
+  C.validate(stored);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

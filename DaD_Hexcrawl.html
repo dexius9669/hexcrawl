@@ -17278,6 +17278,38 @@ var PSIUCampaign = (function (P) {
                         'Встреча ссылается на другое логово.'
                     );
             }
+            if (e.populationOrigin !== undefined) {
+                var origin = e.populationOrigin;
+                requireThat(
+                    origin && typeof origin === 'object' && !Array.isArray(origin) &&
+                        ['encounter', 'provisional', 'shared', 'independent'].includes(origin.kind),
+                    'Повреждено происхождение населения.'
+                );
+                function originRef(value, kind) {
+                    if (value == null) return null;
+                    requireThat(
+                        typeof value === 'string' && entities.has(value) && entities.get(value).kind === kind,
+                        'Отсутствует связанная запись происхождения населения.'
+                    );
+                    return entities.get(value);
+                }
+                if (origin.encounterId != null) originRef(origin.encounterId, 'encounter');
+                if (origin.lairId != null) originRef(origin.lairId, 'lair');
+                if (origin.groupId != null) originRef(origin.groupId, 'group');
+                if (origin.provisionalGroupId != null) originRef(origin.provisionalGroupId, 'group');
+                if (origin.sourceGroupId != null) originRef(origin.sourceGroupId, 'group');
+                if (e.kind === 'lair') {
+                    if (origin.kind === 'shared')
+                        requireThat(e.groupId === origin.groupId, 'Общее население логова не совпадает с владельцем.');
+                    if (origin.kind === 'provisional')
+                        requireThat(
+                            e.groupId === origin.provisionalGroupId && origin.groupId && origin.provisionalGroupId,
+                            'Временное население логова не совпадает с происхождением.'
+                        );
+                    if (origin.kind === 'independent')
+                        requireThat(!e.groupId || e.groupId === origin.groupId, 'Самостоятельное население логова не совпадает с владельцем.');
+                }
+            }
         });
         c.artifacts.instances.forEach(function (i) {
             location(i.location);
@@ -20547,30 +20579,349 @@ function sharesLairTreasure(lair, encounter) {
         (encounter.id === lair.encounterId || (lair.groupId && lair.groupId === encounter.groupId) ||
             (lair.treasureId && lair.treasureId === encounter.treasureId));
 }
-function captureCampaign() {
-    function mergeReconciledGroup(target, source) {
-        if (!target || !source || target === source) return;
-        ['name', 'notes', 'articleId', 'recordedAt', 'history', 'visits', 'atLairId', 'locationKind'].forEach(function (key) {
-            if ((target[key] === undefined || target[key] === null || target[key] === '') &&
-                source[key] !== undefined && source[key] !== null && source[key] !== '') {
-                target[key] = typeof source[key] === 'object' ? C.clone(source[key]) : source[key];
+// Population ownership contract:
+// encounter groups originate from generated encounters; shared lairs use that
+// same canonical ledger; provisional lairs exist only for unresolved partial
+// populations and may reconcile only when both sides carry matching explicit
+// provenance; independent lairs own a separate stable ledger.
+function populationOrigin(kind, fields) {
+    var out = { kind: kind };
+    Object.keys(fields || {}).forEach(function (key) {
+        if (fields[key] !== undefined && fields[key] !== null) out[key] = fields[key];
+    });
+    return out;
+}
+function mergeReconciledGroup(target, source) {
+    if (!target || !source || target === source) return;
+    ['name', 'notes', 'articleId', 'recordedAt', 'history', 'visits', 'atLairId', 'locationKind'].forEach(function (key) {
+        if ((target[key] === undefined || target[key] === null || target[key] === '') &&
+            source[key] !== undefined && source[key] !== null && source[key] !== '') {
+            target[key] = typeof source[key] === 'object' ? C.clone(source[key]) : source[key];
+        }
+    });
+    if (!target.location && source.location) target.location = C.clone(source.location);
+    if (source.saved) target.saved = true;
+    if (source.status && source.status !== 'current' && (!target.status || target.status === 'current'))
+        target.status = source.status;
+}
+function replaceEntityReferences(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
+    campaign.entities.forEach(function (r) {
+        ['groupId', 'lairId', 'treasureId', 'encounterId', 'atLairId'].forEach(function (key) {
+            if (r[key] === fromId) r[key] = toId;
+        });
+        if (r.populationOrigin) {
+            ['groupId', 'provisionalGroupId', 'sourceGroupId'].forEach(function (key) {
+                if (r.populationOrigin[key] === fromId) r.populationOrigin[key] = toId;
+            });
+        }
+    });
+    if (campaign.current && campaign.current.groupId === fromId) campaign.current.groupId = toId;
+    if (active && active.groupId === fromId) active.groupId = toId;
+}
+function ownPopulationReferences(groupId, ownerLair) {
+    var refs = [];
+    campaign.entities.forEach(function (r) {
+        if (r === ownerLair) return;
+        var fields = ['groupId', 'lairId', 'treasureId', 'encounterId', 'atLairId'];
+        if (fields.some(function (key) { return r[key] === groupId; })) refs.push(r);
+        if (r.populationOrigin && ['groupId', 'provisionalGroupId', 'sourceGroupId'].some(function (key) {
+            return r.populationOrigin[key] === groupId;
+        })) refs.push(r);
+    });
+    return refs;
+}
+function authorizedProvisionalReconciliation(lair, origin, group, anchor) {
+    if (!origin || origin.kind !== 'provisional' || !group || !anchor) return false;
+    if (group.kind !== 'group' || anchor.kind !== 'group' || group === anchor) return false;
+    if (lair.groupId !== group.id || origin.provisionalGroupId !== group.id || origin.groupId !== anchor.id) return false;
+    var groupOrigin = group.populationOrigin;
+    if (!groupOrigin || groupOrigin.kind !== 'provisional') return false;
+    if (groupOrigin.lairId !== lair.id || groupOrigin.sourceGroupId !== anchor.id) return false;
+    if (origin.encounterId && groupOrigin.encounterId && origin.encounterId !== groupOrigin.encounterId) return false;
+    return true;
+}
+function resolveLairPopulationOwnership(lair, encounter, encounterLinked, lairExisted) {
+    if (!state.lair) return;
+    var origin = lair.populationOrigin;
+    var population = state.lair.population;
+    var scope = state.lair.populationScope;
+    var separate = Boolean(state.lair.separateParty);
+    var partyEvent = record(lair.encounterId) || (encounterLinked ? encounter : null);
+    if (partyEvent && partyEvent.kind !== 'encounter') partyEvent = null;
+    var partyGroup = partyEvent && partyEvent.groupId ? record(partyEvent.groupId) : null;
+    if (partyGroup && partyGroup.kind !== 'group') partyGroup = null;
+    var articleId = state.lair.articleId;
+
+    function setOrigin(next) {
+        if (next) lair.populationOrigin = next;
+        else delete lair.populationOrigin;
+    }
+    function syncView(group) {
+        state.lair.population = group.data;
+        if (lair.view && lair.view.population) lair.view.population = group.data;
+        if (state.lairView && state.lairView.population) state.lairView.population = group.data;
+    }
+    function bindExisting(group) {
+        if (!group || group.kind !== 'group') throw new Error('Неизвестный владелец населения логова.');
+        group.data = population;
+        if (articleId) group.articleId = articleId;
+        syncView(group);
+        return group;
+    }
+    function newGroup(kind, fields) {
+        var group = C.entity(campaign, 'group', population, {});
+        if (articleId) group.articleId = articleId;
+        group.populationOrigin = populationOrigin(kind, fields);
+        lair.groupId = group.id;
+        syncView(group);
+        return group;
+    }
+    function makeEncounter(anchor, encounterId) {
+        bindExisting(anchor);
+        delete lair.groupId;
+        setOrigin(populationOrigin('encounter', { encounterId: encounterId, groupId: anchor.id }));
+        return anchor;
+    }
+    function makeShared(anchor, encounterId) {
+        bindExisting(anchor);
+        lair.groupId = anchor.id;
+        setOrigin(populationOrigin('shared', { encounterId: encounterId, groupId: anchor.id }));
+        return anchor;
+    }
+    function makeProvisional(anchor, encounterId) {
+        var group = newGroup('provisional', {
+            lairId: lair.id, sourceGroupId: anchor.id, encounterId: encounterId
+        });
+        setOrigin(populationOrigin('provisional', {
+            encounterId: encounterId, groupId: anchor.id, provisionalGroupId: group.id
+        }));
+        return group;
+    }
+    function makeIndependent() {
+        var group = newGroup('independent', { lairId: lair.id });
+        setOrigin(populationOrigin('independent', { groupId: group.id }));
+        return group;
+    }
+    function promoteIndependent(group) {
+        bindExisting(group);
+        lair.groupId = group.id;
+        group.populationOrigin = populationOrigin('independent', { lairId: lair.id });
+        setOrigin(populationOrigin('independent', { groupId: group.id }));
+        return group;
+    }
+    function reconcileProvisional(group, anchor, encounterId) {
+        mergeReconciledGroup(anchor, group);
+        campaign.entities = campaign.entities.filter(function (r) { return r !== group; });
+        replaceEntityReferences(group.id, anchor.id);
+        bindExisting(anchor);
+        lair.groupId = anchor.id;
+        setOrigin(populationOrigin('shared', { encounterId: encounterId, groupId: anchor.id }));
+        return anchor;
+    }
+
+    if (!population) {
+        if (origin && (origin.kind === 'encounter' || origin.kind === 'shared') && separate) {
+            lair.groupId = null;
+            setOrigin(populationOrigin('independent', {}));
+        } else if (!lairExisted && origin) {
+            // New lair without a determined population keeps its existing link.
+        }
+        return;
+    }
+
+    if (!origin && !lairExisted) {
+        var initialEncounterId = (partyEvent && partyEvent.id) || lair.encounterId || null;
+        if (state.lair.partyRoleKeys && partyGroup) {
+            if (separate && scope === 'complete') makeIndependent(initialEncounterId);
+            else if (separate) makeProvisional(partyGroup, initialEncounterId);
+            else if (scope === 'party') makeEncounter(partyGroup, initialEncounterId);
+            else makeShared(partyGroup, initialEncounterId);
+            return;
+        }
+        if (partyGroup && !separate) {
+            if (scope === 'party') makeEncounter(partyGroup, initialEncounterId);
+            else makeShared(partyGroup, initialEncounterId);
+            return;
+        }
+        makeIndependent(initialEncounterId);
+        return;
+    }
+
+    if (!origin) {
+        // Legacy records without provenance are never merged or deleted.
+        var currentGroup = lair.groupId ? record(lair.groupId) : null;
+        if (currentGroup && currentGroup.kind === 'group') {
+            if (separate && partyGroup && currentGroup.id === partyGroup.id) {
+                var legacyEncounterId = lair.encounterId || (partyEvent && partyEvent.id) || null;
+                if (scope === 'complete') makeIndependent(legacyEncounterId);
+                else makeProvisional(currentGroup, legacyEncounterId);
+            } else {
+                bindExisting(currentGroup);
+            }
+            return;
+        }
+        if (scope === 'party' && partyGroup && population === partyGroup.data) {
+            makeEncounter(partyGroup, lair.encounterId || (partyEvent && partyEvent.id) || null);
+            return;
+        }
+        var legacyId = (partyEvent && partyEvent.id) || null;
+        if (separate && partyGroup && scope === 'complete') makeIndependent(legacyId);
+        else if (separate && partyGroup) makeProvisional(partyGroup, legacyId);
+        else makeIndependent(legacyId);
+        return;
+    }
+
+    var originEncounterId = origin.encounterId || lair.encounterId || null;
+    var anchor = origin.groupId ? record(origin.groupId) : null;
+    if (anchor && anchor.kind !== 'group') anchor = null;
+
+    if (origin.kind === 'encounter') {
+        if (!anchor) {
+            if (lair.groupId) {
+                var fallbackEncounterGroup = record(lair.groupId);
+                if (fallbackEncounterGroup && fallbackEncounterGroup.kind === 'group') bindExisting(fallbackEncounterGroup);
+            } else makeIndependent(originEncounterId);
+            return;
+        }
+        if (separate) {
+            if (scope === 'complete') makeIndependent(originEncounterId);
+            else makeProvisional(anchor, originEncounterId);
+            return;
+        }
+        if (scope === 'party') {
+            makeEncounter(anchor, originEncounterId);
+            return;
+        }
+        makeShared(anchor, originEncounterId);
+        return;
+    }
+
+    if (origin.kind === 'shared') {
+        if (!anchor) {
+            var fallbackShared = lair.groupId ? record(lair.groupId) : null;
+            if (fallbackShared && fallbackShared.kind === 'group') {
+                bindExisting(fallbackShared);
+                lair.groupId = fallbackShared.id;
+                setOrigin(populationOrigin('shared', { encounterId: originEncounterId, groupId: fallbackShared.id }));
+            } else makeIndependent(originEncounterId);
+            return;
+        }
+        if (separate) {
+            if (scope === 'complete') makeIndependent(originEncounterId);
+            else makeProvisional(anchor, originEncounterId);
+            return;
+        }
+        makeShared(anchor, originEncounterId);
+        return;
+    }
+
+    if (origin.kind === 'provisional') {
+        var provisional = origin.provisionalGroupId ? record(origin.provisionalGroupId) : null;
+        if (!provisional && lair.groupId) provisional = record(lair.groupId);
+        if (separate) {
+            if (scope === 'complete') {
+                if (provisional && provisional.kind === 'group') promoteIndependent(provisional);
+                else makeIndependent(originEncounterId);
+            } else if (provisional && provisional.kind === 'group') {
+                bindExisting(provisional);
+                lair.groupId = provisional.id;
+            } else if (anchor) {
+                makeProvisional(anchor, originEncounterId);
+            } else {
+                makeIndependent(originEncounterId);
+            }
+            return;
+        }
+        if (anchor && provisional && provisional.kind === 'group' &&
+            authorizedProvisionalReconciliation(lair, origin, provisional, anchor)) {
+            if (!ownPopulationReferences(provisional.id, lair).length) {
+                reconcileProvisional(provisional, anchor, originEncounterId);
+            } else {
+                // Another canonical record still owns this group; preserve it.
+                promoteIndependent(provisional);
+            }
+            return;
+        }
+        // Ambiguous or partially attested provisional records stay intact.
+        if (provisional && provisional.kind === 'group') {
+            bindExisting(provisional);
+            lair.groupId = provisional.id;
+        } else if (lair.groupId) {
+            var existingProvisional = record(lair.groupId);
+            if (existingProvisional && existingProvisional.kind === 'group') bindExisting(existingProvisional);
+        } else if (anchor) makeProvisional(anchor, originEncounterId);
+        else makeIndependent(originEncounterId);
+        return;
+    }
+
+    if (origin.kind === 'independent') {
+        var independent = origin.groupId ? record(origin.groupId) : null;
+        if (!independent && lair.groupId) independent = record(lair.groupId);
+        if (!independent || independent.kind !== 'group') {
+            makeIndependent(originEncounterId);
+            return;
+        }
+        bindExisting(independent);
+        lair.groupId = independent.id;
+        setOrigin(populationOrigin('independent', { groupId: independent.id }));
+        return;
+    }
+
+    // Unknown provenance is treated conservatively as legacy ownership.
+    var knownOwner = lair.groupId ? record(lair.groupId) : null;
+    if (knownOwner && knownOwner.kind === 'group') bindExisting(knownOwner);
+    else makeIndependent(originEncounterId);
+}
+function reassignEncounterGroup(encounter, group) {
+    if (!encounter || encounter.kind !== 'encounter') throw new Error('Неизвестная встреча.');
+    if (!group || group.kind !== 'group') throw new Error('Неизвестный отряд.');
+    if (group.populationOrigin && group.populationOrigin.kind === 'provisional') {
+        throw new Error('Нельзя назначить встрече временное население логова.');
+    }
+    if (encounter.groupId !== group.id) {
+        campaign.entities.forEach(function (lair) {
+            if (lair.kind !== 'lair') return;
+            var origin = lair.populationOrigin;
+            if (origin) {
+                if (origin.kind === 'independent') return;
+                var boundEncounter = origin.encounterId || lair.encounterId;
+                if (boundEncounter === encounter.id) {
+                    var anchorId = origin.groupId;
+                    if (anchorId ? anchorId !== group.id : Boolean(encounter.groupId && encounter.groupId !== group.id)) {
+                        throw new Error('Нельзя переназначить встречу: её логово связано с каноническим населением другого отряда.');
+                    }
+                }
+                return;
+            }
+            var legacyBound = lair.encounterId === encounter.id ||
+                (encounter.lairId === lair.id && lair.groupId && lair.groupId === encounter.groupId);
+            if (!legacyBound) return;
+            if (lair.groupId === group.id) return;
+            if (lair.groupId && lair.groupId !== encounter.groupId) {
+                throw new Error('Нельзя переназначить встречу: неоднозначное прежнее владение населением логова.');
+            }
+            if (!lair.groupId || lair.groupId === encounter.groupId) {
+                throw new Error('Нельзя переназначить встречу: её логово связано с каноническим населением другого отряда.');
             }
         });
-        if (!target.location && source.location) target.location = C.clone(source.location);
-        if (source.saved) target.saved = true;
-        if (source.status && source.status !== 'current' && (!target.status || target.status === 'current'))
-            target.status = source.status;
     }
-    function replaceEntityReferences(fromId, toId) {
-        if (!fromId || !toId || fromId === toId) return;
-        campaign.entities.forEach(function (r) {
-            ['groupId', 'lairId', 'treasureId', 'encounterId', 'atLairId'].forEach(function (key) {
-                if (r[key] === fromId) r[key] = toId;
-            });
-        });
-        if (campaign.current && campaign.current.groupId === fromId) campaign.current.groupId = toId;
-        if (active && active.groupId === fromId) active.groupId = toId;
+    encounter.groupId = group.id;
+    var linked = campaign.entities.find(function (r) {
+        return r.kind === 'lair' && r.groupId === group.id;
+    });
+    if (linked) {
+        encounter.lairId = linked.id;
+        if (!encounter.treasureId && sharesLairTreasure(linked, encounter)) encounter.treasureId = linked.treasureId;
+        state.lair = linked.data;
+        state.lairView = linked.view || linked.data;
+        active.lairId = linked.id;
+        state.lairOrigin = 'encounter';
+        encounter.data.lair = linked.data;
     }
+    return linked;
+}
+function captureCampaign() {
     campaign.map.data = serializeMapState();
     var e = bindRecord('encounter', state.encounter, active.encounterId);
     if (e) {
@@ -20582,7 +20933,9 @@ function captureCampaign() {
         var party = C.entity(campaign, 'group', P.lairs.population.known(Object.assign({}, gen, { parts: parts })));
         e.groupId = party.id;
         party.articleId = state.encounter.articleId;
+        party.populationOrigin = populationOrigin('encounter', { encounterId: e.id });
     }
+    var existingLairRecord = record(active.lairId) || C.owned(campaign, state.lair);
     var l = bindRecord('lair', state.lair, active.lairId);
     if (l) {
         active.lairId = l.id;
@@ -20593,41 +20946,9 @@ function captureCampaign() {
             state.encounter.lair = state.lair;
             if (state.lair.partyRoleKeys && !l.encounterId && !l.groupId) l.encounterId = e.id;
         }
-        var partyEvent = record(l.encounterId) || encounterLinked;
-        if (state.lair.separateParty && partyEvent && l.groupId === partyEvent.groupId) l.groupId = null;
-        if (state.lair.population) {
-            var encounterDerived = Boolean(state.lair.partyRoleKeys && partyEvent && partyEvent.groupId);
-            var shared = partyEvent && !state.lair.separateParty &&
-                (!l.groupId || l.groupId === partyEvent.groupId || encounterDerived);
-            var sharedGroup = shared && partyEvent.groupId ? record(partyEvent.groupId) : null;
-            var g;
-            if (shared && sharedGroup && l.groupId && l.groupId !== sharedGroup.id) {
-                // The engine restored or kept the encountered party as this lair's
-                // population. The lair's earlier provisional group is redundant:
-                // fold its metadata into the original encounter group and retarget
-                // every canonical reference before removing it.
-                var provisional = record(l.groupId);
-                if (provisional && provisional.kind === 'group') {
-                    mergeReconciledGroup(sharedGroup, provisional);
-                    replaceEntityReferences(provisional.id, sharedGroup.id);
-                    campaign.entities = campaign.entities.filter(function (r) {
-                        return r !== provisional;
-                    });
-                }
-                sharedGroup.data = state.lair.population;
-                g = sharedGroup;
-                partyEvent.groupId = g.id;
-            } else {
-                g = bindRecord('group', state.lair.population,
-                    (shared && sharedGroup ? sharedGroup.id : l.groupId) || (shared && partyEvent.groupId));
-            }
-            // Until membership is decided, the roster still belongs to the encounter.
-            if (state.lair.populationScope !== 'party') l.groupId = g.id;
-            g.articleId = state.lair.articleId;
-            state.lair.population = g.data;
-            if (shared) partyEvent.groupId = g.id;
-            if (l.view && l.view.population) l.view.population = g.data;
-        }
+        resolveLairPopulationOwnership(l, e, encounterLinked, Boolean(existingLairRecord));
+        var partyEvent = record(l.encounterId) || (encounterLinked ? e : null);
+        if (partyEvent && partyEvent.kind !== 'encounter') partyEvent = null;
         var sharesTreasure = sharesLairTreasure(l, partyEvent);
         if (state.lair.treasureOrigin === 'lair' && !state.lair.knownTreasure && partyEvent &&
             partyEvent.id === l.encounterId && l.treasureId === partyEvent.treasureId) l.treasureId = null;
@@ -20966,7 +21287,8 @@ function renderCampaign() {
                         '"><option value="">Выбрать…</option>' +
                         campaign.entities
                             .filter(function (g) {
-                                return g.kind === 'group' && g.saved;
+                                return g.kind === 'group' && g.saved &&
+                                    !(g.populationOrigin && g.populationOrigin.kind === 'provisional');
                             })
                             .map(function (g) {
                                 return (
@@ -21469,19 +21791,7 @@ function campaignChange(event) {
         var encounter = record(t.dataset.campaignGroup),
             group = record(t.value);
         if (!group || group.kind !== 'group') return;
-        encounter.groupId = group.id;
-        var l = campaign.entities.find(function (r) {
-            return r.kind === 'lair' && r.groupId === group.id;
-        });
-        if (l) {
-            encounter.lairId = l.id;
-            if (!encounter.treasureId && sharesLairTreasure(l, encounter)) encounter.treasureId = l.treasureId;
-            state.lair = l.data;
-            state.lairView = l.view || l.data;
-            active.lairId = l.id;
-            state.lairOrigin = 'encounter';
-            encounter.data.lair = l.data;
-        }
+        reassignEncounterGroup(encounter, group);
     } else if (t.dataset.groupLocation) {
         var g = record(t.dataset.groupLocation),
             l = record(t.value);

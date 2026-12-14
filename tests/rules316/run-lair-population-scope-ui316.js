@@ -136,6 +136,9 @@ async function initializeTroll(page) {
     lair.treasureOrigin = 'encounter';
     lair.encounterLinked = true;
     const view = P.lairs.finish(lair, {}, P.createRollSource([]));
+    // A saved Campaign V1 from the production binding aliases the party ledger.
+    lair.population = pop;
+    if (view && view.population) view.population = pop;
     const lairEntity = C.entity(c, 'lair', lair, { view, saved: false });
     c.current = {
       encounterId: encounter.id, encounter: event, encounterMode: 'manual',
@@ -503,6 +506,58 @@ async function initializeTroll(page) {
     assert.equal(mutated.party.data.byRole.trolls, stable.party.data.byRole.trolls + 1);
     assert.equal(mutated.groups, 1);
     assert.deepEqual(mutated.l.data.rolls.map(roll => roll.face), [4, 3]);
+  });
+
+  await check('II7-013-R05: known-party selector rejects incompatible reassignment of an accepted shared lair population', async page => {
+    const ids = await initializeTroll(page);
+    await page.click('[data-tab="lair"]');
+    await choose(page, 'populationMembership', 2);
+    let state = await records(page, ids.encounterId);
+    assert.equal(state.l.data.populationScope, 'complete');
+    assert.equal(state.l.groupId, ids.groupId);
+    assert.equal(state.party.id, ids.groupId);
+    assert.equal(state.party.data.allTotal, 25);
+    await page.click('[data-campaign="save-lair"]');
+    page.once('dialog', dialog => dialog.accept());
+    const groupB = await page.evaluate(() => {
+      const P = PSIU316, C = PSIUCampaign;
+      const c = C.decode(PSIUCampaignUI.snapshot());
+      const pop = P.lairs.population.known([
+        { key: 'travelers', label: 'Путники', count: 7, creatureId: 'human', category: 'rankAndFile' }
+      ]);
+      const g = C.entity(c, 'group', pop, { name: 'Отряд Б', articleId: 'human', saved: true });
+      if (!PSIUCampaignUI.import(C.encode(c))) throw new Error('Seven-member group was not imported');
+      return g.id;
+    });
+    await page.click('[data-tab="encounter"]');
+    await page.click('#campaign-encounter summary:has-text("Заметки и изменения")');
+    await page.selectOption('[data-campaign-group="' + ids.encounterId + '"]', groupB);
+    const rejected = await records(page, ids.encounterId);
+    assert.equal(rejected.groups, 2);
+    assert.equal(rejected.e.groupId, ids.groupId);
+    assert.equal(rejected.l.groupId, ids.groupId);
+    assert.equal(rejected.l.data.population, rejected.party.data);
+    assert.equal(rejected.party.id, ids.groupId);
+    assert.equal(rejected.party.data.allTotal, 25);
+    assert.equal(rejected.loot.id, ids.treasureId);
+    assert.equal(rejected.artifacts[0].id, ids.artifactId);
+    const b = await page.evaluate(id => {
+      const C = PSIUCampaign;
+      const c = C.decode(PSIUCampaignUI.snapshot());
+      const g = C.find(c, id);
+      return { id: g.id, total: g.data.allTotal, roles: g.data.roles.map(r => [r.key, r.count]) };
+    }, groupB);
+    assert.deepEqual(b, { id: groupB, total: 7, roles: [['travelers', 7]] });
+    assert.match(await page.locator('#campaignStatus').innerText(), /Нельзя|связ|насел/);
+    await reload(page);
+    const reopened = await records(page, ids.encounterId);
+    assert.equal(reopened.groups, 2);
+    assert.equal(reopened.e.groupId, ids.groupId);
+    assert.equal(reopened.l.groupId, ids.groupId);
+    assert.equal(reopened.party.data.allTotal, 25);
+    assert.equal(reopened.loot.id, ids.treasureId);
+    assert.equal(reopened.artifacts[0].id, ids.artifactId);
+    assert.equal(await page.evaluate(() => __rolls), 0);
   });
 
   console.log(`\n${passed} passed, ${failed} failed`);
