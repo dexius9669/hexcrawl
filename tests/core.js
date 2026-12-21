@@ -96,6 +96,22 @@ const guard=P.lairs.population.allocate(pop,[post,post]);
 assert.equal(guard.population.assigned.length,1);
 assert.equal(guard.population.assigned[0].count,3);
 assert.equal(pop.assigned.length,0);
+// XVIII, «Тролли». Each lord carries gems and jewelry, regardless of magic.
+for (const lordMagic of [[false,false], [true,false], [true,true]]) {
+    const party = P.encounters.run({mode:'manual',articleId:'troll',kind:'small-raid',skipActivity:true,
+        fae:{lords:2,rankPerLord:10,lordMagic}},rng([1]));
+    const loot = P.lairs.searchParty(party,rng(Array(60).fill(3)));
+    const owners = loot.entries.filter(e=>e.id==='troll-lords');
+    assert.equal(owners.length,1);
+    const [lords] = owners;
+    assert.equal(lords.count,2,JSON.stringify(lordMagic));
+    assert.equal(lords.hoard.slots.gems,6);
+    assert.equal(lords.hoard.slots.jewelry,4);
+    const silver = lords.profileResolution.components.find(c=>c.metal==='silver');
+    assert.equal(silver.qualifyingCount,2);
+    P.hoards.profiles.complete(lords,{[silver.id]:200});
+    assert.equal(lords.hoard.coins.silver,200);
+}
 const goblinLoot=P.lairs.searchParty(outside,rng(Array(27).fill(2)));
 assert.equal(goblinLoot.entries[0].hoard.coins.bronze,54);
 assert.equal(goblinLoot.entries[0].count,27);

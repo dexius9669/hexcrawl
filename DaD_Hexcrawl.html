@@ -11245,6 +11245,12 @@ var PSIU316 = (function () {
         return { status: 'invalid', issues: [{ code: 'no-population', message: 'Население логова не определено' }] };
     }
 
+    function trollLordCount(population) {
+        if (!population) return 0;
+        var roles = population.byRole;
+        return (roles['troll-lords'] || 0) + (roles['troll-lord-magi'] || 0);
+    }
+
     function lairMastersFromPopulation(state) {
         var pop = state.population;
         if (!pop) return { masters: [], note: 'Население не определено' };
@@ -11274,7 +11280,7 @@ var PSIU316 = (function () {
                 }));
             }
         } else if (base === 'troll') {
-            var lords = (pop.byRole['troll-lords'] || 0) + (pop.byRole['troll-lord-magi'] || 0);
+            var lords = trollLordCount(pop);
             var trollKing = pop.byRole['troll-king'] || 0;
             var known = state.trollRunes || [];
             for (var t = 0; t < lords; t++) {
@@ -11491,7 +11497,7 @@ var PSIU316 = (function () {
             out.push({ id: 'throne-room-door', label: 'Дверь тронного зала' });
         } else if (structure.kind === 'troll-cave-complex') {
             out.push({ id: 'main-communal-door', label: 'Вход в общую пещеру' });
-            var lords = (state.population && state.population.byRole['troll-lords']) || 0;
+            var lords = trollLordCount(state.population);
             for (var i = 0; i < lords; i++) out.push({ id: 'lord-' + (i + 1) + '-door', label: 'Дверь покоев владыки ' + (i + 1) });
             if (state.population && state.population.byRole['troll-king']) out.push({ id: 'king-door', label: 'Дверь покоев короля' });
             out.push({ id: 'hoard-door', label: 'Дверь кладовой' });
@@ -11770,7 +11776,7 @@ var PSIU316 = (function () {
             add(lairTreasureEntry('ogre-rank', 'individual', { owner: 'Огры', roleKey: 'ogres', count: pop.byRole['ogres'] || 0, profile: FAE_TREASURE.troll.ogre, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
             add(lairTreasureEntry('trau-rank', 'individual', { owner: 'Трау', roleKey: 'trau', count: pop.byRole['trau'] || 0, profile: FAE_TREASURE.troll.trau, condition: 'на 11–12 (2к6)', carried: true, storage: 'при себе' }));
             add(lairTreasureEntry('troll-lords', 'additional', {
-                owner: 'Владыки', roleKey: 'troll-lords', count: pop.byRole['troll-lords'] || 0,
+                owner: 'Владыки', roleKey: 'troll-lords', count: trollLordCount(pop),
                 outsideProfile: FAE_TREASURE.troll.lord.outside, lairExtraProfile: FAE_TREASURE.troll.lord.lairExtra,
                 additionalInLair: true, stored: true, storage: 'покои и тайники',
                 carriedBy: 'rank-troll', onBehalfOf: 'lord', jewelryWornByOwner: true
