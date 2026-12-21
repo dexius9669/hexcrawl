@@ -625,7 +625,8 @@ test('грифон: гнездо удваивает число и даёт к6 �
 
 test('рух: взрослые, яйца и сокровища сохраняются', () => {
   const { lair } = finishWith('roc', {}, [4, 4, 2].concat(repeat(300)));
-  assert.strictEqual(lair.population.total, 3);
+  assert.strictEqual(lair.population.total, 2); // A12. Яйцо не участник встречи.
+  assert.strictEqual(lair.population.allTotal, 3);
   assert.strictEqual(lair.population.roles.filter((r) => r.key.indexOf('roc-egg') === 0).length, 1);
   assert.strictEqual(lair.structure.roc.eggs.length, 1);
   assert.strictEqual(lair.treasure.entries[0].nest.roll, 2);

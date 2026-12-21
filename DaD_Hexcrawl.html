@@ -2092,7 +2092,7 @@ div.enc-cache {
                 <label class="check"><input type="checkbox" id="encGraveyard"> Группа призраков на кладбище или месте массовой гибели</label>
                 <label class="check"><input type="checkbox" id="encHumanWoman"> Среди путников есть человеческая женщина (кентавры)</label>
                 <label class="check"><input type="checkbox" id="encRangerWarning"> Егерь в знакомом лесу предупредил отряд</label>
-                <label class="check"><input type="checkbox" id="encCatWarning"> Кошачьи предупредили о засаде тигбануа</label>
+                <label class="check"><input type="checkbox" id="encCatWarning"> Избежать засады тигбануа по предупреждению кошачьих</label>
                 <label class="check"><input type="checkbox" id="encIntentionsKnown"> Намерения известны</label>
             </div>
             <fieldset class="psiu-fieldset">
@@ -10429,10 +10429,10 @@ var PSIU316 = (function () {
                 out.roles.push({ key: 'roc-adult-' + (index + 1), label: 'Взрослый рух (' + (adult.sex === 'male' ? 'самец' : 'самка') + ')', count: 1, creatureId: adult.sex === 'male' ? 'roc-male' : 'roc-female', category: 'leaders', wounds: adult.wounds });
             });
             (roc.eggs || []).forEach(function (egg, index) {
-                out.roles.push({ key: 'roc-egg-' + (index + 1), label: 'Яйцо руха', count: 1, creatureId: 'roc', category: 'separate', note: 'Не боец; кладка' });
+                out.roles.push({ key: 'roc-egg-' + (index + 1), label: 'Яйцо руха', count: 1, creatureId: 'roc', category: 'separate', includedInTotal:false, note: 'Не боец; кладка' });
             });
             roc.chicks.forEach(function (chick, index) {
-                out.roles.push({ key: 'roc-chick-' + (index + 1), label: 'Птенец руха (' + chick.stage + ')', count: 1, creatureId: 'roc', category: 'separate', wounds: chick.wounds, note: chick.note });
+                out.roles.push({ key: 'roc-chick-' + (index + 1), label: 'Птенец руха (' + ({newborn:'новорождённый',fledged:'оперившийся',grown:'подросший'})[chick.stage] + ')', count: 1, creatureId: 'roc', category: 'separate', wounds: chick.wounds, note: chick.note });
             });
             out.population = lairPopulation(out.roles, { source: 'roc-nest' });
             return out;
@@ -12138,8 +12138,10 @@ var PSIU316 = (function () {
             }
             if (articleId === 'trau') copy.count = generation.total;
             if (articleId === 'griffin') copy.griffin = generation.result;
-            if (articleId === 'roc') copy.roc = generation.result;
         }
+        // Семейная встреча уже определила кладку или выводок этого гнезда.
+        if (articleId === 'roc' && generation.result?.adults && (generation.result.roll>=8 || lairEncounterInLair(encounter,generation)))
+            copy.roc = lairClone(generation.result);
         if (articleId === 'naga' && generation.result?.palace) copy.naga = generation.result.palaceNaga;
         if (lairEncounterInLair(encounter, generation) && encounter.treasure?.entries)
             copy.treasure = lairClone(encounter.treasure);
@@ -13283,6 +13285,11 @@ var PSIU316 = (function () {
 
     // ---------- surprise ----------
 
+    function surpriseThreshold(side,opts) {
+        if (side.id==='party' && opts.ambush && ['lion','tiger','tigbanua'].includes(opts.articleId)) return 3;
+        return side.rangerWarning || (side.id==='party' && opts.rangerWarning) ? 1 : 2;
+    }
+
     function encounterSurprise(opts, rng) {
         opts = opts || {};
         rng = rng || createRollSource([]);
@@ -13314,8 +13321,7 @@ var PSIU316 = (function () {
                 source = 'known';
             } else {
                 var face = rng.d6('к6 внезапности: ' + side.id);
-                const special = side.id==='party' && opts.ambush && ['lion','tiger','tigbanua'].includes(opts.articleId);
-                const threshold = special ? 3 : (side.rangerWarning || (side.id==='party' && opts.rangerWarning)) ? 1 : 2;
+                const threshold = surpriseThreshold(side,opts);
                 value = face <= threshold;
                 rolled = true;
                 out.push({ id: side.id, surprised: value, roll: face, threshold, source: 'roll' });
@@ -14583,11 +14589,18 @@ var PSIU316 = (function () {
 
     function encounterHome(articleId,opts,rng) {
         const before = rng.log().length;
-        const params = {};
+        const params = {lairKind:opts.lairKind};
         if (articleId === 'djinn' && opts.total !== undefined) {
             if (opts.total>11 || (opts.lairKind==='cave' && opts.total>3) || (opts.lairKind==='castle' && opts.total<2))
                 throw Error('В пещере 1–3 джинна, в замке 2–11 с повелителем.');
-            params.lairKind = opts.lairKind || (opts.total<=3?'cave':'castle');
+            if (!params.lairKind) {
+                if (opts.total===1) params.lairKind = 'cave';
+                else if (opts.total>3) params.lairKind = 'castle';
+                else {
+                    const sum = rng.d2d6('2к6 вида логова джинна');
+                    params.lairKind = sum>=4 && sum<=5 ? 'castle' : 'cave';
+                }
+            }
             if (params.lairKind === 'cave') params.djinn = opts.total;
             else params.ordinaryDjinn = opts.total-1;
         }
@@ -14646,7 +14659,7 @@ var PSIU316 = (function () {
         }
         result.combatants = result.adults.concat(result.chicks);
         const parts = result.combatants.map((bird,i)=>{
-            const age = bird.stage ? stage[1]+' птенцы' : 'Взрослая птица';
+            const age = bird.stage ? ({newborn:'Новорождённый птенец',fledged:'Оперившийся птенец',grown:'Подросший птенец'})[bird.stage] : 'Взрослая птица';
             return encounterPart('roc-'+i,age+' ('+(bird.sex==='male'?'самец':'самка')+', ранения '+bird.wounds+')',
                 1,'roc-'+bird.sex,'rankAndFile');
         });
@@ -14665,6 +14678,7 @@ var PSIU316 = (function () {
             const count = opts.total ?? (rng.d6('Численность джиннов')===1 ? rng.d6('к6 джиннов') : 1);
             opts = {...opts,count,vessel:count===1 && rng.d2d6('Заточение в сосуде')>=7};
         }
+        if (articleId === 'ogre' && opts.total !== undefined) opts = {...opts,number:opts.total};
         if (articleId === 'trau' && opts.total !== undefined) opts = {...opts, count:opts.total};
         var result = bestiarySpecial(articleId, opts, rng);
         if (articleId === 'djinn') Object.assign(result,{count:opts.count,vessel:opts.vessel});
@@ -14772,7 +14786,7 @@ var PSIU316 = (function () {
             return {status:'resolved',kind:'special',articleId,total:count,allTotal:count,
                 parts:[encounterPart('men','Кентавры-мужчины',count,articleId)],source:record.source,rng:opts.total===undefined};
         }
-        if (articleId === 'ghost' && opts.context?.graveyard && opts.total === undefined)
+        if (articleId === 'ghost' && (opts.context?.graveyard || opts.context?.massDeath) && opts.total === undefined)
             opts = {...opts,total:rng.d2d6('Призраки на кладбище или месте массовой гибели')};
         if (FAE_PEOPLE[articleId]) return encounterFaeGenerate(articleId, opts, rng);
         if (articleId === 'dragon' || articleId === 'dragon-great') return encounterDragonGenerate(articleId, opts, rng);
@@ -15057,6 +15071,14 @@ var PSIU316 = (function () {
         if (opts.column !== undefined && !TABLES[opts.column]) throw new Error('Неизвестный столбец встречи: ' + opts.column);
         if (opts.articleId !== undefined && !REGISTRY[opts.articleId]) throw new Error('Неизвестная статья встречи: ' + opts.articleId);
         if (opts.known !== undefined && !REGISTRY[opts.known]) throw new Error('Неизвестная известная встреча: ' + opts.known);
+        const article = opts.articleId || opts.known || opts.prepared?.articleId;
+        if (opts.total !== undefined && ['dwarf','troll'].includes(article) && !opts.knownParty && !opts.parts && !opts.roles) {
+            encounterReadPopulation(opts.total,encounterPopulationDecision(article,opts));
+            const input = {...opts.fae,total:opts.total,kind:opts.kind ?? opts.fae?.kind,
+                location:encounterPopulationInLair(opts) ? 'lair' : opts.fae?.location};
+            if (!knownFaeCompositions(article,input).length)
+                throw Error('Нет состава по статье для общей численности '+opts.total+' с учётом командиров и сопровождающих.');
+        }
         if (opts.terrain !== undefined) travelTerrain(opts.terrain);
         if (opts.route !== undefined && (!Array.isArray(opts.route) || !opts.route.length)) throw new Error('route должен быть непустым массивом');
         if (opts.route) opts.route.forEach(function (segment) {
@@ -15705,20 +15727,16 @@ var PSIU316 = (function () {
                 check: ['check', 'table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
                 table: ['table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
                 generation: ['generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                activity: ['activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                placement: ['placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                detection: ['detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                surprise: ['surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'terminal'],
-                reaction: ['reaction', 'reinforcements', 'lair', 'treasure', 'terminal'],
-                reinforcements: ['reinforcements', 'lair', 'treasure', 'terminal'],
+                activity: ['activity', 'placement', 'terminal'],
+                placement: ['placement', 'detection', 'contact', 'terminal'],
+                detection: ['detection', 'contact', 'terminal'],
+                surprise: ['surprise', 'terminal'],
+                reaction: ['reaction', 'terminal'],
+                reinforcements: ['reinforcements', 'terminal'],
                 lair: ['lair', 'treasure', 'terminal'],
                 treasure: ['treasure', 'terminal']
             };
-            (fields[stageName] || []).forEach(function (field) {
-                if (index > order.indexOf('generation') && index < order.indexOf('lair') &&
-                    (field === 'lair' || field === 'treasure')) return;
-                out[field] = null;
-            });
+            (fields[stageName] || []).forEach(function (field) { out[field] = null; });
             out.stage = stageName;
             out.status = 'started';
             out.paused = false;
@@ -15739,9 +15757,20 @@ var PSIU316 = (function () {
             if (patch.terrain !== undefined) out.terrain = out.input.terrain = travelTerrain(patch.terrain).id;
             if (patch.activity !== undefined) {
                 out.activity = encounterActivity({known:patch.activity});
+                const victim = out.surprise?.sides?.find(s=>s.id==='party' && s.source==='roll');
+                if (victim) {
+                    const side = out.input.surprise?.sides?.find(s=>s.id==='party') || victim;
+                    victim.threshold = surpriseThreshold(side,{articleId:out.articleId,ambush:out.activity.activity.id==='ambush',
+                        rangerWarning:out.input.surprise?.rangerWarning ?? out.input.rangerWarning});
+                    victim.surprised = victim.roll<=victim.threshold;
+                    out.surprise.mutual = out.surprise.sides.length>1 && out.surprise.sides.every(s=>s.surprised);
+                    out.surprise.note = out.surprise.mutual ? 'Возможна взаимная внезапность' : null;
+                }
                 out.input.activity = patch.activity;
             }
             if (patch.total !== undefined && ii5Whole(patch.total, 'Численность', true) !== out.generation.total) {
+                if (['ogre','trau'].includes(out.articleId) && out.generation.result?.treasureRoll != null)
+                    out.input.treasureRoll = out.generation.result.treasureRoll;
                 if (out.articleId === 'goblin' && out.generation.party?.rolled?.bugbearCheck != null) {
                     out.input.fae = {...out.input.fae, bugbearCheck:out.generation.party.rolled.bugbearCheck >= 8};
                 }
@@ -15921,7 +15950,7 @@ var PSIU316 = (function () {
 
     // Обыск участников не требует создания места, входов или караула.
     function canSearchParty(st) {
-        if (!st.generation?.total || !st.articleId) return false;
+        if (!st.generation?.total || st.generation.status==='needs-decision' || !st.articleId) return false;
         const kind = LAIR_CLASS[lairBaseId(st.articleId)]?.treasure;
         return ['goblin','troll','dwarf','special:ogre','special:trau'].includes(kind);
     }
@@ -20083,6 +20112,7 @@ function resolveArticleInput(text, partial) {
     if (Object.hasOwn(BY_ID,value)) return value;
     if (Object.hasOwn(BY_NAME,value)) return BY_NAME[value];
     var lower = value.toLowerCase();
+    if (lower === 'крестьяне') return 'human-peasants';
     if (lower === 'вирм' || lower === 'дракон') return 'dragon';
     if (lower === 'великий вирм') return 'dragon-great';
     var found = P.registryList.filter(function (entry) {
@@ -20627,7 +20657,8 @@ function renderContextControls(needs) {
         html += '<label class="field"><span>Время суток</span><select id="encPendingTime"><option value="evening">Вечер</option><option value="night">Ночь</option></select></label>';
     }
     if (needSet.water) {
-        html += '<label class="field"><span>Водоём</span><select id="encPendingWater"><option value="none">Вдали от воды</option><option value="river">Река</option><option value="lake">Озеро</option><option value="lake-big">Большое озеро</option></select></label>';
+        const dry = state.encounter.column==='jungle' ? '<option value="none">Вдали от воды</option>' : '';
+        html += '<label class="field"><span>Водоём</span><select id="encPendingWater">' + dry + '<option value="river">Река</option><option value="lake">Озеро</option><option value="lake-big">Большое озеро</option></select></label>';
     }
     html += '</div><div class="psiu-checks">';
 
@@ -21074,6 +21105,7 @@ function onEncGenerate(event) {
             article = resolveArticleInput($('encArticle').value);
             if (!article) throw new Error('Выберите встреченную статью.');
             opts.articleId = article;
+            if ($('encArticle').value.trim().toLowerCase()==='крестьяне') opts.civilianKind = 'peasants';
             var populationSpec = P.encounters.populationDecision(article, { context: { lair: $('encLairContext').checked, graveyard:$('encGraveyard').checked } });
             var total = readNumber($('encTotal'), populationSpec.label, populationSpec.min, populationSpec.max === null ? undefined : populationSpec.max, true);
             if (total !== null) opts.total = total;
@@ -21315,9 +21347,12 @@ function syncLairToEncounter() {
 function continueEncounter(patch) {
     var st = state.encounter;
     if (!st) return;
-    if (st.stage === 'done') st = P.encounters.correct(st, patch);
+    if (st.stage === 'done') {
+        st = P.encounters.correct(st, patch);
+        patch = null;
+    }
     st = P.encounters.advance(st, patch, source());
-    state.encounter = st;
+    acceptEncounterUpdate(st);
     renderEncounter();
 }
 
@@ -21334,10 +21369,20 @@ function applyCorrection() {
     if (!Object.keys(patch).length) throw new Error('Не выбрано ни одного исправления.');
     var st = P.encounters.correct(state.encounter, patch);
     st = P.encounters.advance(st, null, source());
-    if (state.lairOrigin === 'encounter' && !st.lair && patch.total !== undefined &&
-        patch.total !== state.encounter.generation?.total) state.lairOrigin = 'independent';
-    state.encounter = st;
+    acceptEncounterUpdate(st);
     renderEncounter();
+}
+
+function acceptEncounterUpdate(st) {
+    // Продолжение создаёт копию встречи. У уже открытого логова остаётся один владелец.
+    if (state.lairOrigin === 'encounter') {
+        if (!st.lair) state.lairOrigin = 'independent';
+        else {
+            st.lair = state.lair;
+            if (st.context?.lair && state.lair.treasure) st.treasure = state.lair.treasure;
+        }
+    }
+    state.encounter = st;
 }
 
 function prepareLairFromEncounter(open) {
@@ -23464,12 +23509,13 @@ function initJourney() {
       .querySelectorAll('#pathTab [data-task]')
       .forEach((x) => (x.hidden = x.dataset.task !== picker.value));
   picker.onchange();
+  let manualSnow = $('trSnow').value;
+  $('trSnow').onchange = () => { manualSnow = $('trSnow').value; $('snowHint').hidden = true; };
   $('forecastDay').onchange = e => {
       const d = forecast.days[Number(e.target.value)-1];
       if (!d) return;
       $('snowHint').hidden = !d.snowUnknown;
-      if (!d.snowUnknown || d.snow==='stop' || $('trSnow').value!=='pass')
-          $('trSnow').value = d.snow;
+      $('trSnow').value = d.snowUnknown && d.snow!=='stop' && manualSnow==='pass' ? manualSnow : d.snow;
       const week = forecast.weeks[Math.floor((d.day-1)/7)-1];
       if (week?.mud != null) $('trMud').value = week.mud;
       $('trMud').closest('details').open = true;
@@ -23512,6 +23558,7 @@ function initUi() {
     $('encCreatureList').innerHTML = P.registryList.map(function (entry) {
         return '<option value="' + esc(entry.name) + '"></option>';
     }).join('');
+    $('encCreatureList').append(new Option('Крестьяне','Крестьяне'));
     town.districts.forEach(([name],i)=>$('district').add(new Option(name,String(i))));
     for (const id of ['district','townTime','townKnown']) $(id).onchange = syncDistrict;
     $('encOutput').addEventListener('click',localAction);

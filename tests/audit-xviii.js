@@ -81,6 +81,13 @@ for(let n=2;n<=12;n++){
 assert.equal(manual('human-peasants',{kind:'peasants'},[4]).generation.total,40);
 assert.equal(E.generate('human-caravan',{},twos(5)).civilians.wagons,5);
 
+{
+    const pending = E.generate('human-peasants',{terrain:'open'},dice([1,1,1,5,6,3,3]));
+    const done = E.resumeGeneration(pending.partial,{infantry:1},twos());
+    assert.equal(done.civilians.tradePropertyGoldTotal,60);
+    assert.deepEqual([done.civilians.guardGroup.infantry,done.civilians.guardGroup.cavalry],[1,4]);
+}
+
 // A05–A08. Переход к логову не меняет обитателей и уже известные свойства.
 const inside = {context:{lair:true}};
 const visit = (st,faces=[])=>{
@@ -89,6 +96,17 @@ const visit = (st,faces=[])=>{
     rng.assertExhausted();
     return home;
 };
+for (const [id,total] of [['ogre',11],['trau',3]]) {
+    const st = manual(id,{...inside,total},[6,6]);
+    const home = visit(st);
+    L.finish(home,id==='ogre'?{ogreFemales:1}:{},twos());
+    const rng = dice([...Array(2*(total-1)).fill(1),...(id==='trau'?[6]:[])]);
+    const loot = L.resolvePartyLoot(L.loot(home,rng),rng);
+    rng.assertExhausted();
+    assert.equal(loot.entries[0].profileResolution.sources[0].qualifyingCount,1);
+    st.lair = home;
+    assert.deepEqual(L.searchParty(st,dice([])),loot);
+}
 assert.equal(manual('ifrit').generation.result.wounds,9);
 for (const [faces,m] of [[[6,6,5],5],[[3,4],1]]) {
     const st = manual('ifrit',inside,faces);
@@ -139,6 +157,8 @@ for(const id of ['tiger','lion','tigbanua']) {
     const opts = {skipActivity:false,total:2,rollSurprise:true};
     const st = manual(id,opts,[1,1,3,3]);
     assert.deepEqual(st.surprise.sides.map(s=>s.surprised),[true,false]);
+    const corrected = E.advance(E.correct(st,{activity:'marching'}),null,dice([]));
+    assert.deepEqual(corrected.surprise.sides.map(s=>s.surprised),[false,false]);
     const ordinary = manual(id,{...opts,rangerWarning:true,activity:'marching'},[2,2]);
     assert.deepEqual(ordinary.surprise.sides.map(s=>s.surprised),[false,true]);
     if (id==='tigbanua') assert.equal(manual(id,{...opts,catWarning:true},[1,1]).status,'avoided');
@@ -158,6 +178,11 @@ for(const [sum,n] of [[7,1],[8,2],[10,4],[11,4],[12,2]]) {
     const done = sum<10 ? st : E.advance(st,{decisions:{chicks:2}},dice([1,1,6,4]));
     assert.equal(done.generation.total,n);
     assert.equal(done.generation.result.eggs.length,sum===8?3:0);
+    if(sum>=8) {
+        const nest = visit(done);
+        assert.equal(nest.population.total,n);
+        assert.deepEqual(nest.popInfo.roc,done.generation.result);
+    }
     if(sum>=10) assert.equal(done.generation.result.chicks[0].stage,({10:'newborn',11:'fledged',12:'grown'})[sum]);
 }
 assert.equal(manual('ghost').generation.total,1);

@@ -331,7 +331,7 @@ async function test(page) {
         assert.equal(await page.locator('#encOutput [role=alert]').count(),0,article+' '+result);
         assert.doesNotMatch(result,/undefined|NaN|\[object Object\]/,article);
     }
-    console.log('Прямой вызов статей · '+articles.length);
+    console.log('Вариантов в поле статьи · '+articles.length);
     // Аудит XVIII. От формы до результата и открытия уже известного логова.
     const output = ()=>page.innerText('#encOutput');
     async function generate(name,total,faces) {
@@ -354,8 +354,15 @@ async function test(page) {
     assert.match(await output(),/Засада[\s\S]*20 бронзовых/);
     await edit('15','foraging');
     assert.match(await output(),/15[\s\S]*Добывает припасы/);
+    await edit('100001','ambush');
+    assert.equal(await page.locator('#encOutput [role=alert]').count(),1);
+    assert.match(await output(),/15[\s\S]*Добывает припасы/);
     assert.match(await generate('Дварф',15,[6,6,6]),/14 × Дварфы/);
     assert.match(await generate('Тролль',10,[]),/10 × Рядовые тролли/);
+    await generate('Тролль',15,[]);
+    await page.click('[data-act=pending-continue]');
+    assert.match(await output(),/Тролль × 15/);
+    assert.match(await generate('Крестьяне',null,[3,3]),/30 × Крестьяне/);
     assert.match(await generate('Мирные жители',null,[3,3]),/Груз[\s\S]*200 золотых/);
     assert.match(await generate('Джинн',1,[6,6]),/Заточён в сосуде/);
     assert.match(await generate('Трау',3,[6,6]),/детёныш.*9/);
@@ -386,6 +393,14 @@ async function test(page) {
         return output();
     }
     assert.match(await wild('mountains',[3,3,1,3,4,6,2,2]),/Грифон × 6[\s\S]*рудник/);
+    assert.match(await wild('mountains',[2,2,1,4,4,5]),/Рух × 2[\s\S]*Яиц в кладке · 3/);
+    await page.click('[data-act=lair-prepare]');
+    assert.equal(await page.locator('#lairOutput').getByText(/1 × Яйцо руха/).count(),3);
+    await page.click('[data-tab=encounter]');
+    assert.match(await wild('mountains',[2,2,1,5,6]),/Оперившиеся птенцы/);
+    await page.fill('[data-decision-id=chicks]','2');
+    await page.click('[data-act=pending-continue]');
+    assert.match(await output(),/Рух × 4/);
     assert.match(await wild('jungle',[1,1]),/без уточнения места/);
     await wild('jungle',[3,3]);
     await page.selectOption('#encPendingWater','none');
@@ -412,6 +427,10 @@ async function test(page) {
     assert.equal(await page.inputValue('#trSnow'),'pass');
     await page.click('#trButton');
     assert.match(await page.innerText('#trResult'),/5 км/);
+    await page.selectOption('#forecastDay','1');
+    assert.equal(await page.inputValue('#trSnow'),'');
+    assert.ok(await page.locator('#snowHint').isVisible());
+    await page.selectOption('#forecastDay','3');
     await page.check('#trMountainPass');
     await page.click('#trButton');
     assert.match(await page.innerText('#trResult'),/Перевалы закрыты/);
