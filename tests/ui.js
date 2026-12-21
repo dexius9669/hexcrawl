@@ -57,6 +57,36 @@ async function test(page) {
     await load({[campaign]:fixture});
     await page.evaluate(k=>{localStorage.setItem(k,'other');saveMapState()},key);
     assert.equal(await get(key),'other');
+    await load({});
+    await page.evaluate(()=>{
+        window.mapCalls = 0;
+        const serialize = serializeMapState;
+        serializeMapState = () => { window.mapCalls++; return serialize(); };
+        Math.random = () => 0.2;
+    });
+    await page.click('[data-tab=treasure]');
+    await page.selectOption('#treasureKind','human');
+    await page.click('#treasureButton');
+    assert.doesNotMatch(await page.innerText('#treasureOutput'),/ошибка|undefined|not defined/i);
+    await page.click('[data-tab=encounter]');
+    await page.click('#encNavTools summary');
+    await page.click('#navWithin');
+    assert.match(await page.innerText('#navResult'),/км/);
+    assert.equal(await get(campaign),null);
+    assert.equal(await page.evaluate(()=>window.mapCalls),0);
+    await page.selectOption('#encMode','manual');
+    await page.fill('#encArticle','Гоблин');
+    await page.click('#encDetails summary');
+    await page.selectOption('#encDetectMode','check');
+    await page.fill('#encDetectHiding','10');
+    await page.fill('#encDetectSearching','5');
+    await page.check('#encDetectBoth');
+    await page.click('#encGenerate');
+    assert.match(await page.innerText("#encOutput"),/Отряд обнаруживает противника[\s\S]*Противник обнаруживает отряд/);
+    await page.selectOption('#encDetectMode','none');
+    await page.check('#encLairContext');
+    await page.click('#encGenerate');
+    console.log((await page.innerText('#encOutput')).slice(0,600));
     assert.deepEqual(errors,[]);
 }
 (async()=>{
