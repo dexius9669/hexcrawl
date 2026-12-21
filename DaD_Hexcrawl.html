@@ -14227,6 +14227,19 @@ var PSIU316 = (function () {
         return parts;
     }
 
+    function civilianGeneration(articleId,civ) {
+        const parts = encounterHumanParts(civ);
+        const result = {status:'resolved',kind:'human',articleId,civilians:civ,parts,
+            total:encounterPartTotal(parts,true),rolls:civ.rolls,rng:true,source:civ.source};
+        if (civ.guardGroup?.status === 'needs-composition-choice') {
+            const [min,max] = civ.guardGroup.allowedInfantry;
+            result.status = 'needs-decision';
+            result.needs = [{id:'infantry',label:'Пешая охрана',kind:'count',min,max}];
+            result.partial = {kind:'civilian-guard',articleId,civ};
+        }
+        return result;
+    }
+
     function encounterHumanGenerate(articleId, opts, rng) {
         var record = encounterRecord(articleId);
         var label = record.name;
@@ -14257,22 +14270,9 @@ var PSIU316 = (function () {
             return result;
         }
         if (articleId === 'human-peasants' || articleId === 'human-caravan') {
-            var civ = rollCivilians({ kind: articleId === 'human-caravan' ? 'caravan' : 'peasants', terrain: opts.terrain, context: opts.context }, rng);
-            var civParts = encounterHumanParts(civ);
-            var civTotal = articleId === 'human-caravan'
-                ? (civ.guards || 0)
-                : (articleId === 'human-peasants' ? (civ.peasants || 0) : ((civ.merchants || 0) + (civ.guards || 0)));
-            return {
-                status: civ.status === 'resolved' ? 'resolved' : 'needs-decision',
-                kind: 'human',
-                articleId: articleId,
-                civilians: civ,
-                total: civTotal,
-                parts: civParts,
-                rolls: civ.rolls || [],
-                rng: true,
-                source: civ.source || record.source
-            };
+            var civ = rollCivilians({kind:articleId === 'human-caravan' ? 'caravan' : opts.civilianKind || opts.kind,
+                terrain:HUMAN_TABLES.composition[opts.terrain] ? opts.terrain : terrainForColumn(opts.terrain), context:opts.context}, rng);
+            return civilianGeneration(articleId,civ);
         }
         if (articleId === 'human-spellcaster') {
             var caster = rollSpellcaster(opts, rng);
@@ -14310,6 +14310,66 @@ var PSIU316 = (function () {
         throw new Error('Нет людской процедуры для статьи: ' + articleId);
     }
 
+    // Число из формы включает командиров, союзников и подчинённых.
+    // Перебираем допустимые составы без бросков и без изменения известных ролей.
+    function knownFaeCompositions(id, opts) {
+        const choices = [], total = opts.total, home = opts.location === 'lair';
+        function add(kind, rank, extra = {}) {
+            const row = {kind,rankAndFile:rank,...extra};
+            if (Object.keys(row).some(k => opts[k] !== undefined && opts[k] !== row[k])) return;
+            choices.push(row);
+        }
+        if (id === 'dwarf') {
+            if (total <= 6) add('hunt',total);
+            if (total >= 2 && total <= 11) add('noble-hunt',total-1,{masters:1});
+            if (total >= 11 && total <= 21) add('watch',total-1,{masters:1});
+            if (total % 6 === 0 && total <= 36) add('guard',total*5/6,{masters:total/6});
+            for (let lords=1;lords<=6;lords++) {
+                if (lords<=3 && total===202*lords) add('army',lords*200,{lords,masters:lords});
+                if (total===202*lords+1) add('great-army',lords*200,{lords,masters:lords,king:true});
+            }
+        } else {
+            if (!home) {
+                if (total<=3) add('hunt-one',total);
+                if (total<=10) add('hunt-many',total);
+                for (let lords=1;lords<=3;lords++) for (let ogres=1;ogres<=3;ogres++) {
+                    const rank = total-lords-ogres;
+                    if (rank>=11 && rank<=20) add('noble-hunt',rank,{lords,ogres});
+                }
+            }
+            for (let lords=1;lords<=13;lords++) for (const alliedSpellcaster of [false,true]) {
+                const remaining = total-lords-Number(alliedSpellcaster);
+                for (const kind of ['small-raid','large-raid','royal-army']) {
+                    const small = kind==='small-raid', large = kind==='large-raid';
+                    if (small ? lords>6 : large ? lords>10 : lords<2) continue;
+                    const king = !small && !!opts.king;
+                    const min = home ? 1 : small ? lords : large ? 11 : 2;
+                    const max = home ? 6 : small ? lords : large ? 20 : 12;
+                    for (let ogres=min;ogres<=max;ogres++) {
+                        const available = remaining-Number(king)-ogres;
+                        const trau = home ? 2 : small ? 0 : large ? lords : available-50*lords;
+                        const rank = available-trau;
+                        if (small && (rank%lords || rank<lords || rank>10*lords)) continue;
+                        if (large && rank!==20*lords) continue;
+                        if (!small && !large && (rank!==50*lords || trau<2 || trau>20)) continue;
+                        add(kind,rank,{lords,king,alliedSpellcaster,...(small?{rankPerLord:rank/lords}:{}),
+                            ...(home?{lairOgres:ogres,lairTrau:trau}:{ogres,trau})});
+                    }
+                }
+            }
+        }
+        return choices;
+    }
+
+    function faeCompositionLabel(row) {
+        const names = {'hunt-one':'Охота','hunt-many':'Охота',hunt:'Охота','noble-hunt':'Знатная охота',
+            watch:'Дозор',guard:'Стража',army:'Войско','great-army':'Великое войско',
+            'small-raid':'Малый набег','large-raid':'Большой набег','royal-army':'Королевское войско'};
+        const roles = {rankAndFile:'рядовых',masters:'мастеров',lords:'владык',ogres:'огров',lairOgres:'огров',trau:'трау',lairTrau:'трау'};
+        return [names[row.kind],...Object.keys(roles).filter(k=>row[k]).map(k=>roles[k]+' '+row[k]),
+            row.king && 'король',row.alliedSpellcaster && 'Заклинатель'].filter(Boolean).join(' · ');
+    }
+
     function encounterFaeGenerate(articleId, opts, rng) {
         var faeOpts = Object.assign({}, opts.fae || {});
         if (opts.total !== undefined) faeOpts.total = opts.total;
@@ -14319,6 +14379,20 @@ var PSIU316 = (function () {
         if (opts.decisions !== undefined) faeOpts.decisions = opts.decisions;
         if (articleId === 'goblin' && faeOpts.location === 'lair' && faeOpts.population === undefined && opts.total !== undefined) {
             faeOpts.population = ii5Whole(opts.total, 'Население логова');
+        }
+        if (opts.total !== undefined && ['dwarf','troll'].includes(articleId)) {
+            const choices = knownFaeCompositions(articleId,faeOpts);
+            if (!choices.length) throw Error('Нет состава по статье для общей численности ' + opts.total + ' с учётом командиров и сопровождающих.');
+            const labels = choices.map(faeCompositionLabel);
+            const selected = opts.decisions?.composition;
+            if (selected === undefined && choices.length>1 && !['hunt','hunt-one','hunt-many'].includes(choices[0].kind)) {
+                return {status:'needs-decision',kind:'fae',articleId,total:opts.total,
+                    needs:[{id:'composition',label:'Состав отряда',options:labels}],
+                    partial:{kind:'composition',articleId,options:opts},rolls:[],rng:false};
+            }
+            const choice = choices[selected === undefined ? 0 : labels.indexOf(selected)];
+            if (!choice) throw Error('Выберите допустимый состав отряда.');
+            Object.assign(faeOpts,choice);
         }
         var state = faeStartParty(articleId, faeOpts, rng);
         var partial = { kind: 'fae', articleId: articleId, state: state };
@@ -14574,6 +14648,8 @@ var PSIU316 = (function () {
         if (!partial) throw new Error('Нет приостановленной генерации');
         decisions = decisions || {};
         rng = rng || createRollSource([]);
+        if (partial.kind === 'composition')
+            return encounterFaeGenerate(partial.articleId,{...partial.options,decisions},rng);
         if (partial.kind === 'fae') {
             var party = faeFinishParty(partial.state, decisions);
             if (party.status === 'needs-decision') {
@@ -14591,6 +14667,14 @@ var PSIU316 = (function () {
                 total: party.total, allTotal: party.parts.reduce(function (s, p) { return s + p.count; }, 0),
                 parts: party.parts, rolls: partial.state.rolls || [], rng: false, source: partial.state.source
             };
+        }
+        if (partial.kind === 'civilian-guard') {
+            const civ = ii5Clone(partial.civ);
+            if (decisions.infantry !== undefined) {
+                civ.guardGroup = equipGroup(setComposition(civ.guardGroup,decisions.infantry),rng);
+                civ.status = 'resolved';
+            }
+            return civilianGeneration(partial.articleId,civ);
         }
         if (partial.kind === 'human-group') {
             var group = partial.group;
@@ -15760,7 +15844,7 @@ var PSIU316 = (function () {
         const d = () => rng.d6(name), three = () => rng.d3(name), pair = () => rng.d2d6(name);
         const article = {'Воинский отряд':'human-soldiers','Заклинатель':'human-spellcaster',
             'Разбойники':'human-bandits','Крестьяне':'human-peasants'}[name];
-        if (article) return {name,generation:encounterGenerate(article,{terrain:opts.outskirts ? terrainForColumn(opts.terrain) : 'city'},rng)};
+        if (article) return {name,generation:encounterGenerate(article,{civilianKind:name==='Крестьяне'?'peasants':undefined,terrain:opts.outskirts ? terrainForColumn(opts.terrain) : 'city'},rng)};
         if (name==='Животные') {
             const roll = pair();
             const animal = ['Необычное животное','Осёл','Мул','Лошадь','Кошки','Собаки','Крысы','Собаки','Крысы','Кошка','Необычное животное'][roll-2];
@@ -19953,19 +20037,20 @@ function renderGroupDetails(group) {
         if (group.kind === 'merchants') {
             items.push(['Купцы', fmt(group.merchants)]);
             items.push(['Охрана', fmt(group.guards)]);
+            items.push(['Имущество купцов',group.tradePropertyGoldPerMerchant.map(p=>fmt(p.gold)).join(' + ') + ' золотых']);
             if (group.tradePropertyGoldTotal) items.push(['Товар', fmt(group.tradePropertyGoldTotal) + ' золотых']);
         } else if (group.kind === 'caravan') {
             items.push(['Повозки', fmt(group.wagons)]);
             items.push(['Охрана', fmt(group.guards)]);
-            if (group.cargoGold) items.push(['Груз', fmt(group.cargoGold) + ' золотых']);
+            if (group.cargo?.gold) items.push(['Груз', fmt(group.cargo.gold) + ' золотых']);
         } else {
             items.push(['Крестьяне', fmt(group.peasants)]);
             if (group.weapons) items.push(['Оружие', esc(group.weapons)]);
         }
-        if (group.guardGroup) {
+        if (group.guardGroup?.status === 'resolved') {
             items.push(['Охрана: состав', fmt(group.guardGroup.cavalry || 0) + ' конных, ' + fmt(group.guardGroup.infantry || 0) + ' пеших']);
         }
-        return factList(items);
+        return factList(items) + (group.guardGroup?.stage === 'equipped' ? renderGroupDetails(group.guardGroup) : '');
     }
     if (group.type === 'human') {
         items.push(['Занятие', esc(group.occupation || 'решение Рефери')]);
@@ -20047,6 +20132,8 @@ function renderFaeDetails(gen) {
     var party = gen.party;
     if (!party) return '';
     var html = renderParts(party.parts);
+    if (['troll','dwarf'].includes(gen.articleId))
+        html = factList([['Рядовые',fmt(party.rankAndFile)],['Командиры и сопровождающие',fmt(party.total-party.rankAndFile)]]) + html;
     var magic = (party.parts || []).filter(function (part) { return part.magic && part.magic.repertoire; });
     if (magic.length) {
         html += '<details class="details"><summary>Песни и Руны</summary>';
@@ -20342,6 +20429,7 @@ function normalizeNeeds(needs, pending) {
         if (!id) return;
         specs.push({
             id: id,
+            options: need.options,
             label: need.label || NEED_LABELS[id] || 'Решение Рефери',
             min: need.min === undefined ? (need.kind === 'count' ? 1 : undefined) : need.min,
             max: need.max === undefined ? null : need.max,

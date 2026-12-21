@@ -45,3 +45,38 @@ for (const [id,total,faces] of [['ogre',1,[]],['trau',3,[1,1,1,1,6]]]) {
     const empty = manual(id,{total:1},[1,1]);
     assert.equal(L.searchParty(empty,dice([])).entries[0].profileResolution.sources[0].qualifyingCount,0);
 }
+
+// A03. Известно общее число участников.
+for (const [id,total,rank] of [['dwarf',6,6],['dwarf',15,14],['dwarf',202,200],['troll',10,10]]) {
+    const g = manual(id,{total}).generation;
+    assert.equal(g.total,total);
+    assert.equal(g.party.rankAndFile,rank);
+    assert.equal(g.parts.reduce((n,p)=>n+p.count,0),total);
+}
+assert.throws(()=>manual('dwarf',{total:22}),/Нет состава/);
+assert.throws(()=>manual('troll',{total:10,kind:'royal-army'}),/Нет состава/);
+{
+    const pending = manual('troll',{total:15});
+    for (const composition of pending.generation.needs[0].options) {
+        const done = E.advance(pending,{decisions:{composition}},dice([]));
+        assert.equal(done.generation.party.total,15);
+    }
+}
+
+// A04. Все суммы подтаблицы, отдельный выбор и переход из открытой местности.
+const twos = (...faces)=>dice(faces.concat(Array(1500).fill(2)));
+for(let n=2;n<=12;n++){
+    const st = E.run({mode:'additional',terrain:'open',column:'open',time:'day',skipActivity:true},
+        twos(3,4,1,Math.floor(n/2),Math.ceil(n/2)));
+    const g = st.generation, c = g.civilians;
+    assert.equal(c.kind,n<=5?'merchants':n<=7?'caravan':'peasants');
+    assert.equal(g.total,n<=5?4:20);
+    if(n<=7) {
+        assert.equal(c.guardGroup.infantry+c.guardGroup.cavalry,c.guards);
+        assert.equal(c.guardGroup.stage,'equipped');
+        assert.equal(c.tradePropertyGoldTotal,n<=5?40:200);
+        if(n>=6) assert.equal(c.wagons,2);
+    }
+}
+assert.equal(manual('human-peasants',{kind:'peasants'},[4]).generation.total,40);
+assert.equal(E.generate('human-caravan',{},twos(5)).civilians.wagons,5);
