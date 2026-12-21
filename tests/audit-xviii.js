@@ -246,4 +246,193 @@ const winter = (faces,opts={}) => P.journey.weather({season:'winter',start:'До
     for(const bad of ['','.',NaN,Infinity,'0.19999999999999999999','5.000000000000000001'])
         assert.throws(()=>sale(100,'customer',bad));
 }
+
+// Ревью ветки fix/xviii-audit-a01-a18: R01–R08 и согласованность вкладок.
+{
+    // R01. Изменение численности мирных жителей сохраняет вид, имущество и охрану.
+    {
+        const rng = dice([4,4,1,2,2]); // 2к6 вида = 8 (крестьяне), к6 = 1 → 10
+        const st = E.run({mode:'manual',articleId:'human-peasants',skipActivity:false},rng);
+        rng.assertExhausted();
+        assert.equal(st.generation.civilians.kind,'peasants');
+        assert.equal(st.generation.total,10);
+        const fixed = E.advance(E.correct(st,{total:20,activity:'ambush'}),null,dice([]));
+        assert.equal(fixed.generation.civilians.kind,'peasants');
+        assert.equal(fixed.generation.civilians.peasants,20);
+        assert.equal(fixed.generation.total,20);
+        assert.equal(fixed.activity.activity.id,'ambush');
+        assert.equal(manual('human-peasants',{total:20,civilianKind:'peasants'}).generation.civilians.peasants,20);
+        assert.throws(()=>manual('human-peasants',{total:17,civilianKind:'peasants'}),/кратно 10/);
+        assert.throws(()=>E.advance(E.correct(st,{total:17,activity:'ambush'}),null,dice([])),/кратно 10/);
+        assert.throws(()=>manual('human-peasants',{total:20}),/нескольким видам/);
+        // Купцы: изменённая численность сохраняет купцов и товар, охрана — остаток.
+        const m = E.run({mode:'manual',articleId:'human-peasants',skipActivity:true,kind:'merchants'},dice(Array(200).fill(2)));
+        assert.equal(m.status,'completed');
+        const mc = m.generation.civilians;
+        const mAfter = E.advance(E.correct(m,{total:mc.merchants+mc.guards+1}),null,dice(Array(200).fill(2)));
+        assert.equal(mAfter.generation.civilians.merchants,mc.merchants);
+        assert.deepEqual(mAfter.generation.civilians.tradePropertyGoldPerMerchant,mc.tradePropertyGoldPerMerchant);
+        assert.equal(mAfter.generation.civilians.guards,mc.guards+1);
+        // Обоз: груз и повозки сохраняются при изменении числа охраны.
+        const c = E.run({mode:'manual',articleId:'human-caravan',skipActivity:true},dice(Array(200).fill(2)));
+        const cc = c.generation.civilians;
+        const cAfter = E.advance(E.correct(c,{total:cc.guards+10}),null,dice(Array(200).fill(2)));
+        assert.equal(cAfter.generation.civilians.guards,cc.guards+10);
+        assert.equal(cAfter.generation.civilians.wagons,cc.wagons);
+        assert.deepEqual(cAfter.generation.civilians.cargo,cc.cargo);
+        // Смена одного действия не трогает известные имущество и охрану.
+        const mAct = E.advance(E.correct(m,{activity:'ambush'}),null,dice(Array(200).fill(2)));
+        assert.deepEqual(mAct.generation.civilians.tradePropertyGoldPerMerchant,mc.tradePropertyGoldPerMerchant);
+        assert.equal(mAct.generation.civilians.guardGroup.stage,'equipped');
+        const cAct = E.advance(E.correct(c,{activity:'hiding'}),null,dice(Array(200).fill(2)));
+        assert.deepEqual(cAct.generation.civilians.cargo,cc.cargo);
+        assert.equal(cAct.generation.civilians.guards,cc.guards);
+    }
+    // R02. Правка численности семьи руха сохраняет пару, возраст и первого птенца.
+    {
+        const st = E.run({mode:'manual',articleId:'roc',terrain:'mountains'},dice([5,6]));
+        const one = E.advance(st,{decisions:{chicks:1}},dice(Array(20).fill(2)));
+        assert.equal(one.generation.total,3);
+        const first = JSON.stringify(one.generation.result.chicks[0]);
+        const fixed = E.advance(E.correct(one,{total:4,activity:'ambush'}),null,dice(Array(20).fill(2)));
+        assert.equal(fixed.generation.total,4);
+        assert.deepEqual(fixed.generation.result.adults.map(a=>a.sex),['female','male']);
+        assert.equal(fixed.generation.result.chicks.length,2);
+        assert.equal(JSON.stringify(fixed.generation.result.chicks[0]),first);
+        assert.ok(fixed.generation.result.chicks.every(c=>c.stage==='fledged'));
+        assert.equal(fixed.activity.activity.id,'ambush');
+        assert.throws(()=>E.advance(E.correct(one,{total:5,activity:'ambush'}),null,dice([])),/численность семьи/);
+        assert.throws(()=>E.advance(E.correct(one,{total:2,activity:'ambush'}),null,dice([])),/несовместима/);
+        // Гнездо из встречи хранит ту же семью.
+        const nest = L.fromEncounter(fixed,{deferTreasure:true,rng:dice(Array(100).fill(2))});
+        assert.equal(nest.population.total,4);
+        assert.equal(nest.popInfo.roc.chicks.length,2);
+    }
+    // R03. Предупреждение кошачьих не сохраняется после отмены засады.
+    {
+        const st = E.run({mode:'manual',articleId:'tigbanua',total:2,skipActivity:false,
+            detection:{automatic:true},surprise:{sides:[{id:'party'},{id:'opponent'}]},catWarning:true},dice([1,1]));
+        assert.equal(st.status,'avoided');
+        const rng = dice([3,4]);
+        const fixed = E.advance(E.correct(st,{activity:'marching'}),null,rng);
+        rng.assertExhausted();
+        assert.equal(fixed.status,'direct');
+        assert.equal(fixed.detection.status,'automatic');
+        assert.deepEqual(fixed.surprise.sides.map(s=>[s.id,s.roll,s.threshold,s.surprised]),
+            [['party',3,2,false],['opponent',4,2,false]]);
+        const back = E.advance(E.correct(fixed,{activity:'ambush'}),null,dice([]));
+        assert.equal(back.status,'avoided');
+        assert.equal(back.detection.status,'avoided');
+        assert.equal(back.surprise,null);
+        assert.equal(back.contact,null);
+    }
+    // R04. День оттепели относится к своей неделе и не дублирует неделю.
+    {
+        const w = (o,f)=>P.journey.weather(Object.assign({season:'winter',start:'Ясно',days:7},o),dice(f));
+        assert.equal(w({freeze:2,thawDay:3},[1,3,3,3,3,3,3]).weeks[0].ice,0);
+        assert.equal(w({freeze:2,thawWeek:1},[1,3,3,3,3,3,3]).weeks[0].ice,0);
+        assert.equal(w({freeze:2,thawWeek:1,thawDay:3},[1,3,3,3,3,3,3]).weeks[0].ice,0);
+        assert.throws(()=>w({freeze:2,thawWeek:2,thawDay:3},[1,1,1,1,1,1,1]),/неделя/);
+        assert.equal(w({freeze:2,thawDay:7},[1,1,1,1,1,1,2]).weeks[0].ice,0);
+        assert.deepEqual(w({freeze:2,thawDay:8,days:14},[1,1,1,1,1,1,2,1,1,1,1,1,1,1]).weeks.map(x=>x.ice),[3,1]);
+    }
+    // R05, R06. Явные ограничения ролей и оба варианта короля.
+    {
+        const dwarf = manual('dwarf',{total:6,fae:{masters:1}});
+        assert.equal(dwarf.generation.total,6);
+        assert.equal(dwarf.generation.party.rankAndFile,5);
+        assert.equal(dwarf.generation.party.parts.filter(p=>p.key==='rune-masters')[0].count,1);
+        assert.throws(()=>manual('dwarf',{total:6,fae:{masters:9}}),/Нет состава/);
+        assert.equal(manual('dwarf',{total:6,fae:{masters:0}}).generation.party.rankAndFile,6);
+        assert.equal(manual('troll',{total:6,fae:{alliedSpellcaster:false}}).generation.party.rankAndFile,6);
+        assert.equal(manual('troll',{total:6,fae:{alliedSpellcaster:true}}).generation.party.rankAndFile,3);
+        const troll = manual('troll',{total:6,fae:{lords:1,alliedSpellcaster:true}});
+        assert.equal(troll.generation.total,6);
+        assert.equal(troll.generation.party.rankAndFile,3);
+        assert.equal(manual('troll',{total:697}).generation.total,697);
+        assert.equal(manual('troll',{total:697,fae:{king:true}}).generation.total,697);
+        assert.equal(manual('troll',{total:697}).generation.party.parts.filter(p=>p.key==='troll-king')[0].count,1);
+        assert.throws(()=>manual('troll',{total:697,fae:{king:false}}),/Нет состава/);
+        assert.throws(()=>manual('troll',{total:698}),/Нет состава/);
+        assert.equal(manual('troll',{total:696,fae:{king:false}}).generation.total,696);
+        assert.throws(()=>manual('troll',{total:6,fae:{king:true}}),/Нет состава/);
+    }
+    // R07. Обнаружение логова при известной численности наружной встречи не теряет проверки.
+    {
+        const st = E.run({mode:'prepared',prepared:{articleId:'troll'},articleId:'troll',total:1,terrain:'forest',
+            column:'forest',discoverLair:true,askShore:true},dice([5,6,1]));
+        assert.equal(st.generation.status,'referee');
+        assert.match(st.generation.note,/логово/);
+        assert.equal(st.discovery.inLair,true);
+        assert.equal(st.rolls.length,3);
+        assert.equal(E.advance(E.correct(st,{total:10}),null,dice(Array(200).fill(2))).paused,true);
+        assert.throws(()=>manual('troll',{total:1,context:{lair:true}}),/Нет состава/);
+        assert.equal(manual('troll',{total:1}).generation.total,1);
+    }
+    // Ревью: известная численность руха, кентавры и дварфы в логове, предупреждение егеря, время.
+    {
+        assert.equal(manual('roc',{total:2},[3]).generation.total,2);
+        assert.equal(manual('roc',{total:2},[3]).generation.result.adults.length,2);
+        assert.equal(manual('roc',{total:1},[3]).generation.total,1);
+        assert.throws(()=>manual('roc',{total:5}),/1–4/);
+        const rocSt = manual('roc',{total:3},[]);
+        assert.equal(rocSt.status,'referee');
+        const rocAge = E.advance(rocSt,{decisions:{rocStage:'Оперившиеся птенцы'}},dice(Array(40).fill(2)));
+        assert.equal(rocAge.generation.total,3);
+        assert.equal(rocAge.generation.result.chicks.length,1);
+        assert.equal(rocAge.generation.result.chicks[0].stage,'fledged');
+        // Результат 12: только подросшие птенцы — их численность тоже сохраняется.
+        {
+            const twelve = E.run({mode:'manual',articleId:'roc',terrain:'mountains'},dice([6,6]));
+            assert.equal(twelve.generation.result.adults.length,0);
+            const pair = E.advance(twelve,{decisions:{chicks:2}},dice(Array(20).fill(2)));
+            assert.equal(pair.generation.total,2);
+            const firstChick = JSON.stringify(pair.generation.result.chicks[0]);
+            const lone = E.advance(E.correct(pair,{total:1}),null,dice([]));
+            assert.equal(lone.generation.total,1);
+            assert.equal(JSON.stringify(lone.generation.result.chicks[0]),firstChick);
+            const back = E.advance(E.correct(lone,{total:2}),null,dice(Array(20).fill(2)));
+            assert.equal(back.generation.total,2);
+            assert.ok(back.generation.result.chicks.every(c=>c.stage==='grown'));
+            // Правка во время ожидания решения о птенцах тоже сохраняет возраст.
+            const waiting = E.advance(E.correct(twelve,{total:1}),null,dice(Array(20).fill(2)));
+            assert.equal(waiting.generation.total,1);
+            assert.equal(waiting.generation.result.chicks[0].stage,'grown');
+            assert.throws(()=>E.advance(E.correct(pair,{total:3}),null,dice([])),/несовместима/);
+        }
+        // Дозор дварфов сохраняется как предпочтительный вариант при равных ролях.
+        {
+            const watch = manual('dwarf',{total:11});
+            assert.equal(watch.generation.party.kind,'watch');
+            assert.equal(watch.generation.party.rankAndFile,10);
+            assert.equal(watch.generation.party.reinforcement.status,'not-created');
+        }
+        const camp = manual('centaur',{context:{lair:true}},[1,3,4,2,4,4,3,4,2,2,5]);
+        const site = L.fromEncounter(camp,{deferTreasure:true,rng:dice(Array(200).fill(2))});
+        assert.equal(site.population.total,camp.generation.total);
+        assert.equal(site.population.allTotal,camp.generation.allTotal);
+        const dw = manual('dwarf',{context:{lair:true},total:15});
+        const dwSite = L.fromEncounter(dw,{deferTreasure:true,rng:dice(Array(200).fill(2))});
+        assert.equal(dwSite.population.total,15);
+        assert.equal(dwSite.population.byRole.dwarves,14);
+        for(const rw of [false,true]) {
+            const tiger = E.run({mode:'manual',articleId:'tiger',total:2,skipActivity:false,activity:'ambush',
+                rollSurprise:true,confrontation:true,rangerWarning:rw},dice([2,2,3,3]));
+            assert.equal(tiger.surprise.sides.filter(s=>s.id==='party')[0].threshold,rw?1:3);
+        }
+        const clock = E.run({mode:'additional',column:'open',terrain:'open',articleId:'goblin',total:10,
+            skipActivity:true,skipPlacement:true,confrontation:true},dice(Array(12).fill(2)));
+        const night = E.advance(E.correct(clock,{time:'night'}),null,dice([]));
+        assert.equal(night.timePeriod,'eveningOrNight');
+        assert.equal(night.timeRoll,null);
+    }
+    // R08. Незаконченный ввод в поле числа не принимается за пустое необязательное поле.
+    {
+        const ui = html.match(/<script id="psiu316-ui">([\s\S]*?)<\/script>/)[1];
+        const readNumber = new Function(ui.match(/function readNumber\([\s\S]*?\n\}/)[0] + ';return readNumber;')();
+        assert.throws(()=>readNumber({value:'', validity:{badInput:true}}, 'Численность', 1, 100000, true), /недопустимое число/);
+        assert.equal(readNumber({value:'', validity:{badInput:false}}, 'Численность', 1, 100000, true), null);
+        assert.equal(readNumber({value:'10', validity:{badInput:false}}, 'Численность', 1, 100000, true), 10);
+    }
+}
 console.log('Сценарии аудита XVIII A01–A18 · логика A02–A18 проверена, импорт A01 проверяет tests/ui.js.');
