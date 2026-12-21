@@ -1865,6 +1865,10 @@ div.enc-cache {
             <button class="tool-btn" id="exportMd" type="button">Markdown</button>
             <button class="tool-btn" id="exportJson" type="button">JSON</button>
             <button class="tool-btn" id="importJsonButton" type="button">Импорт</button>
+            <details id="sources" hidden><summary>Прежние сохранения</summary>
+                <p>Скачайте исходный JSON для импорта в <a href="https://github.com/dexius9669/hexcrawl/blob/ff790f65d49a320fb94d7182ddb99c9bef3bd8a1/DaD_Hexcrawl.html">архивную версию</a>.</p>
+            </details>
+            <span id="mapStatus" role="status"></span>
             <input type="file" id="importJson" accept=".json,application/json" style="display:none">
         </div>
         <details class="map-more">
@@ -16163,6 +16167,85 @@ var PSIU316 = (function () {
 })();
 
 </script>
+<script>
+    function validateMap(map) {
+        const whole = n => Number.isSafeInteger(n) && n >= 0;
+        function requireThat(ok, message) { if (!ok) throw new Error(message); }
+        requireThat(
+            map && [2, 3, 4].includes(map.version) && map.meta && Array.isArray(map.hexes),
+            'Неподдерживаемый JSON карты.'
+        );
+        var m = map.meta;
+        requireThat(
+            Number.isInteger(m.width) &&
+                m.width >= 5 &&
+                m.width <= 50 &&
+                Number.isInteger(m.height) &&
+                m.height >= 5 &&
+                m.height <= 50,
+            'Неверные размеры карты.'
+        );
+        requireThat(map.hexes.length === m.width * m.height, 'Карта неполна.');
+        var cells = new Set(),
+            objects = new Set();
+        map.hexes.forEach(function (h) {
+            requireThat(
+                whole(h.col) &&
+                    h.col < m.width &&
+                    whole(h.row) &&
+                    h.row < m.height &&
+                    !cells.has(h.col + ':' + h.row),
+                'Повтор или неверные координаты гекса.'
+            );
+            cells.add(h.col + ':' + h.row);
+            requireThat(
+                h.terrain && typeof h.terrain.name === 'string' && Array.isArray(h.objects),
+                'Повреждён рельеф или список объектов.'
+            );
+            h.objects.forEach(function (o) {
+                requireThat(
+                    typeof o.id === 'string' && o.id.length && !objects.has(o.id),
+                    'Повтор идентификатора объекта карты.'
+                );
+                objects.add(o.id);
+                if (map.version >= 3)
+                    requireThat(
+                        Number.isInteger(o.q) &&
+                            Number.isInteger(o.r) &&
+                            Math.abs(o.q) < 2000 &&
+                            Math.abs(o.r) < 2000,
+                        'Неверные координаты объекта.'
+                    );
+                ['ox', 'oy', 'u', 'v', 'km', 'miles'].forEach(function (k) {
+                    if (o[k] != null)
+                        requireThat(
+                            typeof o[k] === 'number' && Number.isFinite(o[k]) && Math.abs(o[k]) < 10000,
+                            'Неверное положение объекта.'
+                        );
+                });
+            });
+        });
+        requireThat(
+            !map.features ||
+                (Array.isArray(map.features) &&
+                    map.features.every(function (f) {
+                        return (
+                            f &&
+                            Array.isArray(f.points) && f.points.length >= 2 &&
+                            f.points.every(function (p) {
+                                return Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+                            })
+                        );
+                    })),
+            'Повреждены дороги или реки.'
+        );
+        if (map.subhexOverrides)
+            Object.keys(map.subhexOverrides).forEach(function (key) {
+                requireThat(/^-?\d+\.-?\d+$/.test(key), 'Неверные координаты субгекса.');
+            });
+        return map;
+    }
+</script>
 <script id="psiu316-campaign">
 // Campaign persistence adapter. PSIU316 remains the only rules model.
 var PSIUCampaign = (function (P) {
@@ -16300,81 +16383,6 @@ var PSIUCampaign = (function (P) {
             }
             return value;
         });
-    }
-    function validateMap(map) {
-        requireThat(
-            map && [2, 3, 4].includes(map.version) && map.meta && Array.isArray(map.hexes),
-            'Неподдерживаемый JSON карты.'
-        );
-        var m = map.meta;
-        requireThat(
-            Number.isInteger(m.width) &&
-                m.width >= 5 &&
-                m.width <= 50 &&
-                Number.isInteger(m.height) &&
-                m.height >= 5 &&
-                m.height <= 50,
-            'Неверные размеры карты.'
-        );
-        requireThat(map.hexes.length === m.width * m.height, 'Карта неполна.');
-        var cells = new Set(),
-            objects = new Set();
-        map.hexes.forEach(function (h) {
-            requireThat(
-                whole(h.col) &&
-                    h.col < m.width &&
-                    whole(h.row) &&
-                    h.row < m.height &&
-                    !cells.has(h.col + ':' + h.row),
-                'Повтор или неверные координаты гекса.'
-            );
-            cells.add(h.col + ':' + h.row);
-            requireThat(
-                h.terrain && typeof h.terrain.name === 'string' && Array.isArray(h.objects),
-                'Повреждён рельеф или список объектов.'
-            );
-            h.objects.forEach(function (o) {
-                requireThat(
-                    typeof o.id === 'string' && o.id.length && !objects.has(o.id),
-                    'Повтор идентификатора объекта карты.'
-                );
-                objects.add(o.id);
-                if (map.version >= 3)
-                    requireThat(
-                        Number.isInteger(o.q) &&
-                            Number.isInteger(o.r) &&
-                            Math.abs(o.q) < 2000 &&
-                            Math.abs(o.r) < 2000,
-                        'Неверные координаты объекта.'
-                    );
-                ['ox', 'oy', 'u', 'v', 'km', 'miles'].forEach(function (k) {
-                    if (o[k] != null)
-                        requireThat(
-                            typeof o[k] === 'number' && Number.isFinite(o[k]) && Math.abs(o[k]) < 10000,
-                            'Неверное положение объекта.'
-                        );
-                });
-            });
-        });
-        requireThat(
-            !map.features ||
-                (Array.isArray(map.features) &&
-                    map.features.every(function (f) {
-                        return (
-                            f &&
-                            Array.isArray(f.points) &&
-                            f.points.every(function (p) {
-                                return Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
-                            })
-                        );
-                    })),
-            'Повреждены дороги или реки.'
-        );
-        if (map.subhexOverrides)
-            Object.keys(map.subhexOverrides).forEach(function (key) {
-                requireThat(/^-?\d+\.-?\d+$/.test(key), 'Неверные координаты субгекса.');
-            });
-        return map;
     }
     function validatePopulation(pop) {
         requireThat(
@@ -18461,8 +18469,7 @@ function renderScreen() {
 /* ================= MAP INIT / STATE ================= */
 
 function initMap(opts) {
-    if (window.PSIUCampaignUI && !confirm('Заменить активную карту? Записи кампании сохранятся на прежней карте.')) return;
-    if (!window.PSIUCampaignUI && !(opts && opts.silent) && hasManualWork()) {
+    if (!(opts && opts.silent) && hasManualWork()) {
         if (!confirm('На карте есть ручные объекты, линии или рельеф субгексов. Сгенерировать новую карту и потерять их?')) return;
     }
     const mapWidth = document.getElementById('mapWidth');
@@ -18539,8 +18546,7 @@ function initMap(opts) {
     placementNote = 'Карта сгенерирована. 1 гекс = ' + fmtKm(MAP_KM) + '; мелкий гекс ≈' + fmtKm(FINE_KM) + '.';
     document.getElementById('placementNote').textContent = placementNote;
     updateToolButtons();
-    if (window.PSIUCampaignUI) window.PSIUCampaignUI.mapReplaced();
-    else saveMapState();
+    if (!opts || !opts.silent) saveMapState();
 }
 
 function bootMap() {
@@ -18603,17 +18609,29 @@ function serializeMapState() {
     };
 }
 
+const standaloneKey = 'psiu:map:XVIII';
+let mapToken = null, mapLocked = false;
+const mapStatus = document.getElementById('mapStatus');
+
 function saveMapState() {
-    if (window.PSIUCampaignUI) { window.PSIUCampaignUI.mapChanged(); return; }
-    if (window.PSIUCampaignBoot) return; // initialized by the validated campaign adapter
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (mapLocked) return;
     try {
-        localStorage.setItem(MAP_STATE_KEY, JSON.stringify(serializeMapState()));
-    } catch (e) { }
+        const next = JSON.stringify(validateMap(serializeMapState()));
+        if (localStorage.getItem(standaloneKey) !== mapToken)
+            throw new Error('В другой вкладке изменена карта.');
+        localStorage.setItem(standaloneKey, next);
+        mapToken = next;
+        mapStatus.textContent = 'Карта сохранена';
+    } catch (error) {
+        mapLocked = true;
+        mapStatus.textContent = error.message + ' Сохранение остановлено. Выгрузите JSON.';
+    }
 }
 
 function scheduleSave() {
-    if (window.PSIUCampaignUI) { if (saveTimer) clearTimeout(saveTimer); window.PSIUCampaignUI.mapChanged(); return; }
-    if (saveTimer) clearTimeout(saveTimer);
+    clearTimeout(saveTimer);
     saveTimer = setTimeout(saveMapState, 250);
 }
 
@@ -18722,23 +18740,83 @@ function applyMapState(data, source) {
     else note = 'Карта восстановлена из автосохранения.';
     placementNote = note;
     document.getElementById('placementNote').textContent = note;
-    if (source === 'import' && window.PSIUCampaignUI) window.PSIUCampaignUI.mapReplaced();
     return true;
 }
 
+function extractMap(doc) {
+    if (doc && doc.schemaVersion != null) {
+        if (doc.schemaVersion !== 1 || typeof doc.id !== 'string' || !doc.id ||
+            !Number.isSafeInteger(doc.revision) || doc.revision < 0 || !doc.map)
+            throw new Error('Неверный формат кампании.');
+        return validateMap(doc.map.data);
+    }
+    return validateMap(doc);
+}
+
 function restoreMapState() {
-    var storage;
-    try { storage = localStorage; } catch (e) { storage = { getItem: function () { throw e; } }; }
-    var recovery = PSIUCampaign.read(storage);
-    window.PSIUCampaignBoot = recovery;
-    if (recovery.campaign) return applyMapState(recovery.campaign.map.data, 'campaign');
-    var keys = [MAP_STATE_KEY, MAP_STATE_KEY_V3, MAP_STATE_KEY_V2];
-    for (var i = 0; i < keys.length; i++) {
+    const archive = document.getElementById('sources');
+    const campaignKey = 'psiu316CampaignV1';
+    const keys = [standaloneKey, campaignKey, campaignKey + ':pending', campaignKey + ':backup',
+        MAP_STATE_KEY, MAP_STATE_KEY_V3, MAP_STATE_KEY_V2];
+    const records = [];
+    let damaged = false;
+    for (const key of keys) {
+        let raw;
         try {
-            var raw = storage.getItem(keys[i]); if (!raw) continue;
-            var data = PSIUCampaign.validateMap(JSON.parse(raw));
-            if (applyMapState(data, 'legacy')) { recovery.blocked = recovery.hasDocument; recovery.warning = recovery.warning ? (recovery.hasDocument ? 'Карта восстановлена из прежнего формата. Кампания повреждена: сохранение приостановлено, исходные данные сохранены.' : 'Карта восстановлена из прежней версии; повреждённые записи сохранены.') : ''; return true; }
-        } catch (e) { recovery.blocked = true; recovery.warning = 'Не удалось прочитать сохранение. Исходные данные сохранены. ' + e.message; }
+            raw = localStorage.getItem(key);
+            if (key === standaloneKey) mapToken = raw;
+            if (raw === null) continue;
+            const doc = JSON.parse(raw);
+            const data = extractMap(doc);
+            if (key.startsWith(campaignKey) !== (doc.schemaVersion === 1)) throw new Error();
+            records.push({ key, doc, data, raw });
+        } catch {
+            if (raw == null || key === standaloneKey) mapLocked = true;
+            damaged = true;
+            if (raw != null) records.push({key, raw});
+        }
+    }
+    const current = records.find(r => r.key === standaloneKey);
+    const valid = records.filter(r => r.data && r !== current);
+    const latest = valid.filter(r => !r.doc.schemaVersion ||
+        !valid.some(t => t.doc.id === r.doc.id && t.doc.revision > r.doc.revision));
+    const ambiguous = !current && latest.some(r => r.doc.id !== latest[0].doc.id ||
+        JSON.stringify(r.data) !== JSON.stringify(latest[0].data));
+    const needsChoice = ambiguous || (!current && damaged);
+    if (needsChoice) mapLocked = true;
+    for (const row of records) {
+        if (row === current && row.data) continue;
+        archive.hidden = false;
+        const line = document.createElement('p');
+        line.textContent = row.key + (row.doc?.schemaVersion ?
+            ' · ' + row.doc.name + ' · ' + row.doc.id + ' · ред. ' + row.doc.revision : '') + ' ';
+        const link = document.createElement('a');
+        link.download = row.key.replace(':', '-') + '.json';
+        link.href = URL.createObjectURL(new Blob([row.raw], {type:'application/json'}));
+        link.textContent = 'Исходный JSON';
+        line.append(link);
+        if (row.data) {
+            const button = document.createElement('button');
+            button.textContent = 'Открыть карту';
+            button.onclick = () => {
+                if (!confirm('Заменить текущую карту выбранной?')) return;
+                applyMapState(extractMap(JSON.parse(row.raw)), 'import');
+                if (needsChoice && mapToken === null) mapLocked = false;
+                saveMapState();
+            };
+            line.append(' ', button);
+        } else line.append(' · ошибка чтения');
+        archive.append(line);
+    }
+    if (mapLocked) {
+        archive.open = true;
+        mapStatus.textContent = 'Автосохранение остановлено. Проверьте прежние сохранения или выгрузите JSON.';
+    }
+    if (current?.data) return applyMapState(current.data, 'local');
+    if (!mapLocked && latest.length) {
+        applyMapState(latest[0].data, 'legacy');
+        saveMapState();
+        return true;
     }
     return false;
 }
@@ -18786,7 +18864,6 @@ function updateHexPanel() {
 }
 
 function updateObjectPanel() {
-    if (window.PSIUCampaignUI) window.PSIUCampaignUI.selectionChanged();
     const list = document.getElementById('objectList');
     const editor = document.getElementById('objectEditor');
     if (!list || !editor) return;
@@ -19383,8 +19460,7 @@ function bindWindowUi() {
         }, 120);
     });
     window.addEventListener('beforeunload', function () {
-        if (saveTimer) clearTimeout(saveTimer);
-        saveMapState();
+        if (saveTimer) saveMapState();
     });
 }
 
@@ -19572,11 +19648,11 @@ function exportJson() {
 }
 
 function importJsonFile(file) {
-    if (!confirm('Загрузить JSON вместо текущей карты? Записи кампании сохранятся на прежней карте.')) return;
+    if (!confirm('Загрузить JSON вместо текущей карты?')) return;
     const reader = new FileReader();
     reader.onload = function () {
         try {
-            const data = PSIUCampaign.validateMap(JSON.parse(reader.result));
+            const data = extractMap(JSON.parse(reader.result));
             if (!applyMapState(data, 'import')) throw new Error('bad map');
             saveMapState();
         } catch (e) {
@@ -19817,7 +19893,7 @@ var state = {
 var C = window.PSIUCampaign;
 var boot = window.PSIUCampaignBoot || {};
 var campaign = boot.campaign || C.create(serializeMapState());
-var blocked = !!boot.blocked;
+var blocked = true;
 var storageToken316 = boot.token || { primary: null, pending: null };
 var storageConflict316 = false;
 var saveTimer316 = null,

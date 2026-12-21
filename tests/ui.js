@@ -1,0 +1,66 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const url = require('node:url').pathToFileURL(require('node:path').resolve(__dirname, '../DaD_Hexcrawl.html')).href;
+const fixture = fs.readFileSync(__dirname+'/rules316/fixtures/campaign-ii6b.json','utf8');
+const campaign = 'psiu316CampaignV1';
+const key = 'psiu:map:XVIII';
+
+async function test(page) {
+    const errors = [];
+    page.on('pageerror', e => { errors.push(e); console.error(e); });
+    page.on('dialog', d => d.accept());
+    page.setDefaultTimeout(3000);
+    await page.goto(url);
+    async function load(data) {
+        await page.evaluate(data => {localStorage.clear(); Object.assign(localStorage, data);}, data);
+        await page.reload();
+        await page.click('#tabMapBtn');
+    }
+    const get = k => page.evaluate(k=>localStorage.getItem(k),k);
+    await load({[campaign]: fixture});
+    await page.evaluate(()=>selectObject(hexes[0],hexes[0].objects[0]));
+    assert.equal(await page.inputValue('#objNameInput'),'Дозор');
+    await page.fill('#objNoteInput','Следы');
+    const [download] = await Promise.all([page.waitForEvent('download'),page.click('#exportJson')]);
+    const file = await download.path();
+    const exported = JSON.parse(fs.readFileSync(file));
+    assert.deepEqual(exported.features,JSON.parse(fixture).map.data.features);
+    assert.ok(!exported.entities && !exported.map);
+    await page.setInputFiles('#importJson',file);
+    await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+    await page.reload();
+    const saved = await page.evaluate(()=>JSON.parse(JSON.stringify(serializeMapState())));
+    assert.deepEqual(saved, exported);
+    assert.equal(saved.hexes[0].objects[0].note,'Следы');
+    assert.equal(await get(campaign),fixture);
+    for(const version of [2,3,4]){
+        const data = JSON.parse(fixture).map.data;
+        data.version = version;
+        const obj = data.hexes[0].objects[0];
+        delete obj.km;
+        obj.miles = 3;
+        await load({['dadMapStateV'+version]:JSON.stringify(data)});
+        assert.equal(JSON.parse(await get(key)).hexes[0].objects[0].km,5);
+    }
+    const doc = JSON.parse(fixture);
+    doc.revision++;
+    doc.map.data.hexes[0].objects[0].note = 'новее';
+    await load({[campaign]:fixture,[campaign+':pending']:JSON.stringify(doc)});
+    assert.equal(JSON.parse(await get(key)).hexes[0].objects[0].note,'новее');
+    doc.id = 'other';
+    await load({[campaign]:fixture,[campaign+':backup']:JSON.stringify(doc)});
+    assert.equal(await get(key),null);
+    await load({[key]:'{'});
+    await page.reload();
+    assert.equal(await get(key),'{');
+    await load({[campaign]:fixture});
+    await page.evaluate(k=>{localStorage.setItem(k,'other');saveMapState()},key);
+    assert.equal(await get(key),'other');
+    assert.deepEqual(errors,[]);
+}
+(async()=>{
+    const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium', args:['--no-sandbox']});
+    try { await test(await browser.newPage()); console.log('UI OK'); }
+    finally { await browser.close(); }
+})().catch(err=>{console.error(err);process.exitCode=1});
