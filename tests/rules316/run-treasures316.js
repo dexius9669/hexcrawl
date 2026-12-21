@@ -120,7 +120,7 @@ test('тайники: самоцветный тайник даёт 2к6 камн
 });
 
 test('тайники: «П» вызывает магическую находку, «Т» — вещь', () => {
-  const magic = T.cache.roll({}, rng([1, 6, 4, 1, 1]));
+  const magic = T.cache.roll({}, rng([1, 6, 2, 3, 4, 1, 1]));
   assert.strictEqual(magic.magic.kind, 'amulet');
   const thing = T.cache.roll({}, rng([6, 4].concat(many(30))));
   assert.ok(thing.thing && thing.thing.name);
@@ -196,8 +196,9 @@ test('украшения: базовые камни прибавляются к 
 test('прочие сокровища: все 18 ячеек', () => {
   for (let row = 1; row <= 3; row++) {
     for (let col = 1; col <= 6; col++) {
-      const thing = T.things.roll(rng([col, d3face(row)].concat(many(60))));
-      assert.strictEqual(thing.name, FIX.things[row - 1][col - 1], col + '/' + row);
+      const thing = T.things.roll(rng([col, d3face(row), 3, 4, 3, 4].concat(many(60))));
+      if (col===6 && row===2) assert.ok(['document','map'].includes(thing.kind));
+      else assert.strictEqual(thing.name, FIX.things[row - 1][col - 1], col + '/' + row);
     }
   }
 });
@@ -470,7 +471,7 @@ test('магические предметы: общие таблицы силы 
 test('магическая находка: категории «П» и pending', () => {
   const category = { 1: 'sword', 2: 'sword', 3: 'armor', 4: 'amulet', 5: 'talisman', 6: 'artifact' };
   for (let roll = 1; roll <= 6; roll++) {
-    const item = T.magic.rollFind({}, rng([roll].concat(many(80))));
+    const item = T.magic.rollFind({}, rng([2,3,roll].concat(many(80))));
     if (roll <= 2) assert.strictEqual(item.kind, 'sword');
     if (roll === 3) assert.strictEqual(item.kind, 'armor');
     if (roll === 4) assert.strictEqual(item.kind, 'amulet');
@@ -604,39 +605,18 @@ test('предметы различают известные и неизвест
 
 test('клад: неизвестная стоимость магического предмета не превращается в деньги', () => {
   const h = H.dragon({ ageStep: 1, maximum: true }, rng([]));
-  H.expandItem(h, 'magic', 0, rng([4, 1, 1]));
+  H.expandItem(h, 'magic', 0, rng([3, 4, 4, 1, 1]));
   const totals = H.totals(h, { buyer: 'merchant' });
   assert.ok(totals.unknownValueItems >= 1);
   assert.strictEqual(totals.saleValueBronze, null);
   assert.ok(/не является наличными/.test(totals.note));
 });
 
-// ---------- наследство и статуя (II.6a) ----------
-
-test('наследство: 8+ даёт право, 7 зависит от удвоенного возраста', () => {
-  const yes = T.magic.inheritance.check({ age: 24 }, rng([4, 4]));
-  assert.strictEqual(yes.status, 'inherits');
-  assert.strictEqual(yes.doubledAge, 48);
-  const no = T.magic.inheritance.check({ age: 22 }, rng([3, 4, 2]));
-  assert.strictEqual(no.sum, 7);
-  assert.strictEqual(no.doubledAge, 44);
-  assert.strictEqual(no.threshold, 1);
-  assert.strictEqual(no.inherits, false);
-});
-
-test('наследство: семейный меч признаёт наследника без отдельного броска', () => {
-  const loot = T.magic.inheritance.loot({}, rng(Array(20).fill(1)));
-  assert.strictEqual(loot.sum, 2);
-  assert.strictEqual(loot.items.length, 1);
-  assert.strictEqual(loot.items[0].kind, 'sword');
-  assert.strictEqual(loot.items[0].relation.status, 'known');
-});
-
 test('статуя: к6 даёт оглушение, ранение, паралич, смерть или смену принадлежности', () => {
   const stun = T.magic.statueEffect({ roll: 1 }, rng([4]));
   assert.strictEqual(stun.stunRounds, 2);
   assert.strictEqual(stun.wound, false);
-  const four = T.magic.statueEffect({ roll: 4 }, rng([1, 6]));
+  const four = T.magic.statueEffect({ roll: 4 }, rng([6]));
   assert.strictEqual(four.wound, true);
   assert.strictEqual(four.paralysisRounds, 3);
   const six = T.magic.statueEffect({ roll: 6 }, rng([]));

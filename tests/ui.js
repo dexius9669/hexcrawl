@@ -96,6 +96,25 @@ async function test(page) {
     assert.match(await page.innerText('#encOutput'),/10 × Гоблины/);
     await page.click('[data-act=lair-prepare]');
     assert.match(await page.innerText('#lairOutput'),/48 × Гоблины[\s\S]*12 × Гоблины[\s\S]*15 × Багбиры/);
+    const dice = async faces=>page.evaluate(faces=>{
+        Math.random = () => ((faces.shift() || 2)-0.5)/6;
+    },faces);
+    await page.click('[data-tab=treasure]');
+    async function treasure(kind,faces) {
+        await page.selectOption('#treasureKind',kind);
+        await dice(faces);
+        await page.click('#treasureButton');
+        assert.equal(await page.locator('#treasureOutput [role=alert]').count(),0,await page.innerText('#treasureOutput'));
+        return page.innerText('#treasureOutput');
+    }
+    const silver = await treasure('cache',[5,4,1,1]);
+    assert.match(silver,/600 серебряных/);
+    assert.doesNotMatch(silver,/\b6 серебряных/);
+    assert.match(await treasure('cache',[1,6,5,6,5,3,4,6]),/Бирюза/);
+    await treasure('book',[3,4]);
+    await page.click('[data-act=verify]');
+    assert.equal(await page.locator('[data-act=verify]').count(),0);
+    for(const kind of ['document','map','artifact','material','naga','djinn','hoard','sale','sword','armor','gems']) await treasure(kind,[]);
     assert.deepEqual(errors,[]);
 }
 (async()=>{

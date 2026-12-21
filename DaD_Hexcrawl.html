@@ -2177,15 +2177,17 @@ div.enc-cache {
             <label>Процедура
                 <select id="treasureKind">
                     <optgroup label="Добыча и имущество">
+                        <option value="human">Что при человеке</option>
                         <option value="cache">Тайники в логове</option>
                         <option value="gems">Самоцветы</option>
                         <option value="jewelry">Украшения</option>
                         <option value="thing">Прочее сокровище</option>
                         <option value="barrel">Содержимое бочонка</option>
                         <option value="statue">Действие статуи при провале спасброска</option>
-                        <option value="human">Что при человеке</option>
-                        <option value="inheritance">Наследство при создании персонажа</option>
-                        <option value="inheritanceLoot">Состав полученного наследства</option>
+                        <option value="book">Книга или рукопись</option>
+                        <option value="map">Карта</option>
+                        <option value="document">Документ без карты</option>
+                        <option value="material">Природный магический материал</option>
                         <option value="sale">Выручка от продажи</option>
                     </optgroup>
                     <optgroup label="Магические находки">
@@ -2199,6 +2201,12 @@ div.enc-cache {
                     </optgroup>
                     <optgroup label="Клады">
                         <option value="hoard">Клад вирма</option>
+                        <option value="djinn">Клад джинна</option>
+                        <option value="naga">Дворец наг</option>
+                        <option value="ifrit">Клад ифрита</option>
+                        <option value="anakim">Клад анакима</option>
+                        <option value="ghoul">Клад гулей</option>
+                        <option value="rakshasa">Клад ракшаса</option>
                     </optgroup>
                 </select>
             </label>
@@ -4071,7 +4079,11 @@ var PSIU316 = (function () {
         }
         var status;
         var statusRoll = null;
-        if (opts.status) {
+        if (opts.monthlySilver != null && (!Number.isFinite(opts.monthlySilver) || opts.monthlySilver < 0))
+            throw new Error('Укажите месячный доход в серебряных.');
+        if (opts.monthlySilver != null && !opts.status && !opts.magicPlausible) {
+            status = {id:'known',name:'Доход известен',monthlySilver:opts.monthlySilver};
+        } else if (opts.status) {
             status = HUMAN_TABLES.humanStatus.filter(function (s) { return s.id === opts.status; })[0];
             if (!status) throw new Error('Неизвестное общественное положение: ' + opts.status);
         } else {
@@ -4079,7 +4091,7 @@ var PSIU316 = (function () {
             status = HUMAN_TABLES.humanStatus.filter(function (s) { return s.id === statusRoll.status; })[0];
         }
 
-        var monthlyBronze = status.monthlySilver * 100;
+        var monthlyBronze = (opts.monthlySilver ?? status.monthlySilver) * 100;
         var dailyBronze = Math.floor(monthlyBronze / 30);
         var propertyRoll = null;
         var propertyValue;
@@ -4091,11 +4103,11 @@ var PSIU316 = (function () {
             var f1 = rng.d6('2к6 имущества в дальнем путешествии');
             var f2 = rng.d6('2к6 имущества в дальнем путешествии');
             propertyRoll = { dice: [f1, f2], sum: f1 + f2 };
-            propertyValue = dailyBronze * (f1 + f2);
+            propertyValue = Math.floor(monthlyBronze * (f1 + f2) / 30);
         } else {
             var n = rng.d6('к6 имущества в родных местах');
             propertyRoll = { dice: [n], sum: n };
-            propertyValue = dailyBronze * n;
+            propertyValue = Math.floor(monthlyBronze * n / 30);
         }
 
         var magicItem;
@@ -4117,7 +4129,7 @@ var PSIU316 = (function () {
             source: 'Приложение III. Что при человеке',
             socialStatus: status.id,
             socialStatusName: status.name,
-            monthlyIncomeSilver: status.monthlySilver,
+            monthlyIncomeSilver: monthlyBronze / 100,
             dailyIncomeBronze: dailyBronze,
             circumstance: opts.circumstance,
             propertyValueBronze: propertyValue,
@@ -4402,8 +4414,8 @@ var PSIU316 = (function () {
 
     var THING_TABLE = [
         ['Гобелен', 'Бочонок', 'Утварь', 'Оружие', 'Седло', 'Одежда'],
-        ['Скульптура', 'Картина', 'Мебель', 'Бивень', 'Бочонок', 'Утварь'],
-        ['Одежда', 'Седло', 'Гобелен', 'Скульптура', 'Картина', 'Мебель']
+        ['Скульптура', 'Картина', 'Мебель', 'Бивень', 'Бочонок', 'Документ'],
+        ['Одежда', 'Седло', 'Гобелен', 'Скульптура', 'Картина', 'Книга']
     ];
 
     var THING_LOAD = {
@@ -4465,11 +4477,12 @@ var PSIU316 = (function () {
         return Math.ceil(totalGems / 12);
     }
 
-    function saleValue(valueBronze, buyer) {
+    function saleValue(valueBronze, buyer, market = 1) {
         if (!isWholeNumber(valueBronze) || valueBronze < 0) throw new Error('Стоимость должна быть неотрицательным целым в бронзе');
         var b = BUYERS[buyer];
         if (!b) throw new Error('Неизвестный покупатель: ' + buyer);
-        return Math.floor(valueBronze * b.factor[0] / b.factor[1]);
+        if (!Number.isFinite(market) || market < 0.2 || market > 5) throw new Error('Множитель рынка от 0,2 до 5.');
+        return Math.floor(valueBronze * market * b.factor[0] / b.factor[1]);
     }
 
     function parseCacheCell(text) {
@@ -4596,6 +4609,8 @@ var PSIU316 = (function () {
             source: 'Приложение III. Прочие сокровища'
         };
 
+        if (kind === 'Книга') return bookItem(rng);
+        if (kind === 'Документ') return rng.d2d6('Вид документа') >= 9 ? mapItem(rng) : documentItem(rng);
         if (kind === 'Бивень') {
             var iv = rng.d6('к6 бивня');
             item.valueSilver = iv * 10 * 100;
@@ -4704,14 +4719,6 @@ var PSIU316 = (function () {
             properties: { known: ['вид', 'базовая цена', 'камни', 'итоговая цена'], unknown: ['нагрузка'] },
             source: 'Приложение III. Украшения'
         };
-    }
-
-    function itemValueKnown(item) {
-        return item && item.valueBronze !== null && item.valueBronze !== undefined;
-    }
-
-    function itemLoadKnown(item) {
-        return item && item.loadKnown === true;
     }
 
     // ---------- magic items ----------
@@ -5141,106 +5148,17 @@ var PSIU316 = (function () {
         return result;
     }
 
-    function rollInheritance(opts, rng) {
-        opts = opts || {};
-        rng = rng || createRollSource([]);
-        var age = opts.age;
-        if (!isWholeNumber(age) || age < 20 || age > 30) {
-            throw new Error('Возраст до удвоения должен быть целым 20–30');
-        }
-        var doubledAge = age * 2;
-        var dice = [rng.d6('2к6 проверки наследства'), rng.d6('2к6 проверки наследства')];
-        var sum = dice[0] + dice[1];
-        var inherits = sum >= 8;
-        var thresholdRoll = null;
-        var limit = null;
-        if (sum === 7) {
-            if (doubledAge >= 58) inherits = true;
-            else if (doubledAge >= 56) limit = 5;
-            else if (doubledAge >= 52) limit = 4;
-            else if (doubledAge >= 50) limit = 3;
-            else if (doubledAge >= 46) limit = 2;
-            else if (doubledAge >= 44) limit = 1;
-            else limit = 0;
-            if (limit !== null && limit > 0) {
-                thresholdRoll = rng.d6('к6 наследства по возрасту');
-                inherits = thresholdRoll <= limit;
-            } else if (limit === 0) {
-                inherits = false;
-            }
-        }
-        return {
-            kind: 'inheritance-check',
-            status: inherits ? 'inherits' : 'none',
-            inherits: inherits,
-            age: age,
-            doubledAge: doubledAge,
-            dice: dice,
-            sum: sum,
-            thresholdRoll: thresholdRoll,
-            threshold: limit,
-            note: inherits ? 'Персонаж получает право на наследство' : 'Наследства нет',
-            source: 'Приложение III. Наследство при создании Персонажа'
-        };
-    }
-
-    function rollInheritanceLoot(opts, rng) {
-        opts = opts || {};
-        rng = rng || createRollSource([]);
-        var dice = [rng.d6('2к6 состава наследства'), rng.d6('2к6 состава наследства')];
-        var sum = dice[0] + dice[1];
-        var items = [];
-        var coinsSilver = 0;
-        var notes = [];
-        if (sum === 2) {
-            items.push(rollSword({ family: true }, rng));
-        } else if (sum <= 4) {
-            items.push(rollSword({ family: true }, rng));
-            items.push(rollArmorShield(rng));
-            coinsSilver = 50;
-        } else if (sum <= 9) {
-            coinsSilver = 20 * rng.d6('к6×20 серебряных наследства');
-            var amuletRoll = rng.d6('к6 амулета в наследстве');
-            if (amuletRoll === 1) items.push(rollAmulet(rng));
-        } else if (sum <= 11) {
-            items.push(rollAmulet(rng));
-            items.push(rollTalisman(rng));
-            coinsSilver = 10 * rng.d6('к6×10 серебряных наследства');
-        } else {
-            items.push(rollAmulet(rng));
-            items.push(rollTalisman(rng));
-            var extra = rng.d3('к3 дополнения к наследству');
-            if (extra === 1) {
-                items.push(rollSword({ family: true, giftId: 9 }, rng));
-                notes.push('Меч заклинаний может унаследовать любой Персонаж; его дар открывается Заклинателю.');
-            } else {
-                coinsSilver = 10 * rng.d6('к6×10 серебряных наследства');
-            }
-        }
-        return {
-            kind: 'inheritance-loot',
-            status: 'resolved',
-            dice: dice,
-            sum: sum,
-            items: items,
-            coinsSilver: coinsSilver,
-            coinsBronze: coinsSilver * 100,
-            notes: notes,
-            source: 'Приложение III. Наследство при создании Персонажа'
-        };
-    }
-
     function rollStatueEffect(opts, rng) {
         opts = opts || {};
         rng = rng || createRollSource([]);
         var face = opts.roll !== undefined ? opts.roll : rng.d6('к6 воздействия статуи');
         assertFace(face, 6);
-        var stunRounds = face <= 4 ? rng.d3('к3 оглушения статуи') : null;
+        var stunRounds = face <= 2 ? rng.d3('к3 оглушения статуи') : null;
         var wound = face === 3 || face === 4;
         var paralysisRounds = face === 4 ? rng.d3('к3 паралича статуи') : null;
         var lines = [];
         if (face <= 4) {
-            lines.push('Оглушение на ' + stunRounds + ' раунда.');
+            lines.push(stunRounds ? 'Оглушение на ' + stunRounds + ' раунда.' : 'Оглушение.');
             if (wound) lines.push('Одно ранение.');
             if (paralysisRounds !== null) lines.push('Паралич на ' + paralysisRounds + ' раунда.');
         } else if (face === 5) {
@@ -5266,6 +5184,7 @@ var PSIU316 = (function () {
 
     function rollMagicFind(opts, rng) {
         opts = opts || {};
+        if (rng.d2d6('Природный материал') >= 11) return naturalMaterial(rng);
         var roll = rng.d6('к6 находки магического предмета');
         var category = MAGIC_FIND_TABLE.filter(function (r) { return roll >= r.min && roll <= r.max; })[0].category;
         return generateMagicItem(category, opts, rng);
@@ -5338,7 +5257,7 @@ var PSIU316 = (function () {
         if (cache.gems) load += cache.gems.load;
         if (cache.thing && cache.thing.loadKnown) load += cache.thing.load || 0;
         if (cache.thing && !cache.thing.loadKnown) load += 0;
-        if (cache.magic && cache.magic.load && cache.magic.load.status === 'known') load += cache.magic.load.value;
+        if (cache.magic) load += itemLoadValue(cache.magic);
         cache.children.forEach(function (child) { load += child.load || 0; });
         return load;
     }
@@ -5465,18 +5384,84 @@ var PSIU316 = (function () {
         return hoard;
     }
 
-    function bookItem() {
-        return {
-            kind: 'book',
-            name: 'Книга',
-            valueBronze: null,
-            valueStatus: 'referee',
-            load: 1,
-            loadKnown: true,
-            known: ['книга как предмет'],
-            unknown: ['содержание', 'ценность'],
-            source: 'Дракон (Вирм). Клад. Книги'
-        };
+    function naturalMaterial(rng) {
+        const types = [
+            ['Белена','Белена','Лунная трава','Лунная трава','Корень кадиши','Корень кадиши','Рябина','Рябина','Портулак','Лунная роза','Лунная роза'],
+            ['Волчья шкура','Волчья шкура','Сердце чибиса','Лисья шкура','Пух птенца рух','Шкура беитира','Лисья шкура','Яд гигантского паука','Сердце чибиса','Яд гигантского паука','Беитириус'],
+            ['Лазурит','Лазурит','Лазурит','Бирюза','Бирюза','Бирюза','Бирюза','Белый кремень','Белый кремень','Белый кремень','Белый кремень']
+        ];
+        const column = rng.d3('Категория материала');
+        const name = types[column-1][rng.d2d6('Вид материала')-2];
+        const quantity = name === 'Лунная роза' ? '1 цветок' :
+            column === 1 || name === 'Яд гигантского паука' ? rng.d2d6('Количество доз') + ' доз' :
+            column === 3 || name === 'Беитириус' ? '1 экземпляр' : 'По виду и размеру существа';
+        const intrinsic = ['Белена','Пух птенца рух','Лунная роза'].includes(name);
+        return {kind:'material', name, quantity, awakened:intrinsic ? null : rng.d6('Пробуждение') === 6,
+            valueBronze:null, loadKnown:false};
+    }
+
+    function bookItem(rng) {
+        const titles = ['Магический журнал','Философский трактат','Правовой трактат','Обычаи и культура народа',
+            'Общая история','Обычный текст','Художественная литература','Частная история','Путевой журнал','Биография или автобиография'];
+        const prices = [150,200,20,50,10,3,10,30,60,30];
+        const book = {kind:'book', name:'Книга', load:1, loadKnown:true};
+        let sum = rng.d2d6('Содержание книги');
+        let factor = 1;
+        if (sum === 12) {
+            const quality = rng.d6('Книга исключительного качества');
+            if (quality >= 4) {
+                book.content = ['Малая книга Чар','Большая книга Чар','Магический том'][quality-4];
+                book.valueBronze = [5,15,50][quality-4] * 10000;
+                if (quality !== 6) book.formulas = quality === 4 ? rng.d3('Число формул') : rng.d6('Число формул');
+                return book;
+            }
+            do { sum = rng.d2d6('Содержание в драгоценном переплёте'); } while (sum === 12);
+            factor = rng.d6('Цена переплёта')+1;
+            book.binding = true;
+        }
+        book.content = titles[sum-2];
+        book.valueBronze = prices[sum-2]*100*factor;
+        return book;
+    }
+
+    function indicatedTreasure(rng) {
+        const gold = [10,20,40,80,160,320,500,750,1000,1500,null][rng.d2d6('Стоимость указанных сокровищ')-2];
+        return gold === null ? 'Верхний предел не установлен' : gold + ' золотых';
+    }
+
+    function mapItem(rng) {
+        const map = {kind:'map', name:'Карта', loadKnown:false, valueBronze:null};
+        if (rng.d6('Вид карты') === 1) {
+            const index = Math.min(7,rng.d2d6('Географическая карта')-2);
+            map.content = ['Метафизический мир','Иномирье','Мир','Континент','Государство','Область','Провинция','Поселение'][index];
+            map.valueBronze = [600000,100000,20000,3000,300,700,70,30][index];
+        } else {
+            map.content = 'Карта сокровищ';
+            map.indicated = indicatedTreasure(rng);
+        }
+        return map;
+    }
+
+    function documentItem(rng) {
+        const doc = {kind:'document', name:'Документ', loadKnown:false};
+        let sum = rng.d2d6('Содержание документа');
+        while (sum === 2) {
+            doc.encrypted = true;
+            sum = rng.d2d6('Содержание зашифрованного документа');
+        }
+        doc.content = ['Ценный указ или грамота','Медицинский рецепт','Старое письмо','Опись имущества','Обычное письмо',
+            'Старый указ или грамота','Ремесленный или алхимический рецепт','Ценное письмо','Магический рецепт','Местонахождение сокровищ'][sum-3];
+        doc.valueBronze = [10000,7000,null,30,null,300,3000,1000,30000,null][sum-3];
+        if (sum === 5 && rng.d2d6('Историческая ценность') >= 9) doc.content += ' исторической ценности';
+        if (sum === 12) doc.indicated = indicatedTreasure(rng);
+        return doc;
+    }
+
+    function verifyInformation(item, rng) {
+        if (item.reliability) return item.reliability;
+        const roll = rng.d2d6('Достоверность сведений');
+        return item.reliability = roll === 2 ? 'Намеренно ложные' : roll <= 4 ? 'Существенные ошибки' :
+            roll <= 6 ? 'Устаревшие или неполные' : roll <= 11 ? 'Достоверные' : 'Достоверные и исключительно подробные';
     }
 
     function expandHoardItem(hoard, category, index, rng) {
@@ -5489,8 +5474,9 @@ var PSIU316 = (function () {
         else if (category === 'jewelry') item = rollJewelry(rng);
         else if (category === 'other') item = rollThing(rng);
         else if (category === 'magic') item = rollMagicFind({ state: hoard.state }, rng);
-        else if (category === 'books') item = bookItem();
+        else if (category === 'books') item = bookItem(rng);
         else throw new Error('Неизвестная категория клада: ' + category);
+        if (item.value?.status === 'known') item.valueBronze = item.value.valueBronze;
         hoard.items[category][index] = item;
         return item;
     }
@@ -15756,6 +15742,7 @@ var PSIU316 = (function () {
             coins: { load: coinLoad, sale: saleValue, buyers: BUYERS, value: coinValue, breakdown: coinBreakdown, fromSilver: silverToBronze },
             gems: { roll: rollGem, rollMany: rollGems, load: gemLoad },
             jewelry: { roll: rollJewelry, table: JEWELRY_TABLE },
+            finds: {book:bookItem, map:mapItem, document:documentItem, material:naturalMaterial, verify:verifyInformation},
             things: { table: THING_TABLE, roll: rollThing, barrel: rollBarrel },
             magic: {
                 rollFind: rollMagicFind,
@@ -15768,7 +15755,6 @@ var PSIU316 = (function () {
                 artifact: rollArtifact,
                 artifactForm: rollArtifactForm,
                 artifactList: rollArtifactList,
-                inheritance: { check: rollInheritance, loot: rollInheritanceLoot },
                 statueEffect: rollStatueEffect,
                 fromHuman: generateMagicItemFromHuman,
                 rules: MAGIC_RULES,
@@ -19030,29 +19016,6 @@ function initDetection() {
     });
 }
 
-function remainingCacheLoad(cache) {
-    var coins = cache.coins
-        ? ['bronze', 'silver', 'gold'].reduce(function (n, k) {
-              return n + (cache.coins[k] || 0);
-          }, 0)
-        : 0;
-    var load = P.treasures.coins.load(coins);
-    if (cache.gems)
-        load += P.treasures.gems.load(
-            cache.gems.items
-                ? cache.gems.items.length
-                : cache.gems.count || 0
-        );
-    [cache.thing, cache.magic].forEach(function (item) {
-        if (!item) return;
-        if (typeof item.load === 'number') load += item.load;
-        else if (item.load && item.load.status === 'known') load += item.load.value;
-    });
-    (cache.children || []).forEach(function (child) {
-        load += remainingCacheLoad(child);
-    });
-    return load;
-}
 function profileSources(entry) {
     return P.hoards.profiles.sources(entry).map(function (source) { return source.profile; });
 }
@@ -20954,6 +20917,7 @@ function renderCoins(coins) {
 
 function bronzeText(bronze) {
     if (bronze === undefined || bronze === null || !isFinite(bronze)) return 'неизвестно';
+    if (bronze === 0) return '0 бронзовых';
     var parts = P.treasures.coins.breakdown(bronze);
     var text = [];
     if (parts.gold) text.push(coinText(parts.gold, 'gold'));
@@ -21014,7 +20978,7 @@ function renderItem(item, owner) {
     var items = [];
     var value = itemValueBronze(item);
     if (value !== null) items.push(['Оценка', bronzeText(value)]);
-    else if (item.value && item.value.status === 'referee') items.push(['Оценка', 'решает Рефери']);
+    else if (item.status !== 'unavailable') items.push(['Оценка', 'решает Рефери']);
     if (item.valueSilver !== undefined && item.valueBronze === undefined) items.push(['Оценка', bronzeText(P.treasures.coins.fromSilver(item.valueSilver))]);
     var load = itemLoadText(item);
     if (load) items.push(['Нагрузка', esc(load)]);
@@ -21056,18 +21020,29 @@ function renderItem(item, owner) {
     } else if (item.kind === 'thing' || item.kind === 'barrel') {
         if (item.content) items.push(['Содержимое', esc(item.content)]);
         if (item.special) items.push(['Особое', esc(item.special.name + ': ' + item.special.effect)]);
-    } else if (item.kind === 'book') {
-        items.push(['Содержание', 'неизвестно']);
+    } else if (item.kind === 'material') {
+        items.push(['Количество',esc(item.quantity)],['Свойства',item.awakened === null ? 'Природные' : item.awakened ? 'Пробуждены' : 'Не пробуждены']);
+    } else if (item.content) {
+        items.push(['Содержание',esc(item.content)]);
+        if (item.binding) items.push(['Переплёт','Драгоценный']);
+        if (item.formulas) items.push(['Формулы',fmt(item.formulas) + ' одной традиции по выбору Рефери']);
+        if (item.indicated) items.push(['Указанные сокровища',esc(item.indicated)]);
+        if (item.encrypted) items.push(['Зашифровано','Для заинтересованного покупателя цена удваивается']);
+        if (item.reliability) items.push(['Сведения',esc(item.reliability)]);
     }
-    if (item.properties && item.properties.unknown && item.properties.unknown.length) {
+    if (item.note && item.kind === 'thing') items.push(['Переноска',esc(item.note)]);
+    if (item.weaponName) items.push(['Оружие',esc(item.weaponName)]);
+    if (item.properties && item.properties.unknown && item.properties.unknown.length && item.kind !== 'thing') {
         items.push(['Неизвестно', esc(item.properties.unknown.join(', '))]);
     }
     html += factList(items);
     if (item.kind === 'gems' && item.items) {
-        html += '<ul class="psiu-expand">' + item.items.map(function (gem) {
+        html += '<details><summary>Камни по отдельности</summary><ul class="psiu-expand">' + item.items.map(function (gem) {
             return '<li>' + esc(gem.name) + ' — ' + bronzeText(gem.valueBronze) + (gem.flawed ? ' (с изъяном)' : '') + '</li>';
-        }).join('') + '</ul>';
+        }).join('') + '</ul></details>';
     }
+    if (['book','map','document'].includes(item.kind) && !item.reliability)
+        html += '<button type="button" data-act="verify" data-item-ref="' + itemReference(item) + '" data-owner="' + esc(owner) + '">Проверить достоверность</button>';
     if (item.kind === 'sword' && (!item.relation || item.relation.status === 'not-generated')) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="sword-claim" data-item-ref="' + itemReference(item) + '" data-owner="' + esc(owner) + '">Как клинок встречает носителя</button></div>';
     }
@@ -21082,15 +21057,14 @@ function renderCache(cache, owner) {
         html += '<p class="psiu-warning">Повторное «Ещё» означает разграбленный тайник.</p>';
     }
     html += '<div class="psiu-coinline"><span>' + renderCoins(cache.coins) + '</span>' + tag(cache.cell || '') + '</div>';
-    if (cache.coinTotal) html += '<div class="psiu-result-note">Монет всего: ' + fmt(cache.coinTotal) + '; известно: ' + bronzeText(cache.coinTotal) + '.</div>';
-    var value = 0;
-    if (cache.coins) value += P.treasures.coins.value(cache.coins);
-    if (cache.gems) value += itemValueBronze(cache.gems) || 0;
-    if (cache.thing) value += itemValueBronze(cache.thing) || 0;
-    if (cache.magic) value += itemValueBronze(cache.magic) || 0;
+
+    const items = [cache.gems,cache.thing,cache.magic].filter(Boolean);
+    const value = P.treasures.coins.value(cache.coins) + items.reduce((v,i)=>v+(itemValueBronze(i) ?? 0),0);
+    const unknown = items.some(i=>itemValueBronze(i) === null);
+    const unknownLoad = items.some(i=>i.loadKnown !== true && !['known','half'].includes(i.load?.status));
     html += factList([
-        ['Известная стоимость', bronzeText(value)],
-        ['Нагрузка', fmt(remainingCacheLoad(cache))]
+        ['Известная стоимость', (unknown && !value ? 'не определена' : bronzeText(value)) + (unknown && value ? ' + без оценки' : '')],
+        ['Нагрузка', fmt(cache.load || 0) + (unknownLoad ? ' + не определена для части находок' : '')]
     ]);
     if (cache.gems) html += renderItem(cache.gems, owner);
     if (cache.thing) html += renderItem(cache.thing, owner);
@@ -21174,6 +21148,7 @@ function renderHoard(hoard, owner, title) {
         ['Нагрузка', fmt(totals.load) + (totals.unknownLoadItems ? ' + ' + fmt(totals.unknownLoadItems) + ' неизв.' : '')]
     ]);
     html += '<p class="psiu-result-note">Оценочная стоимость имущества не является наличными деньгами.</p>';
+    if (hoard.interests?.length) html += '<p>Интересы · ' + hoard.interests.map(id=>esc(P.hoards.interestInfo[id].name)).join(', ') + '</p>';
     var buyer = state.treasureBuyers[buyerKey(owner)] || '';
     if (totals.totalSlots) html += '<div class="psiu-actions"><label class="field"><span>Покупатель</span><select data-sale-owner="' + esc(owner) + '"><option value="">не выбран</option>' +
         Object.keys(P.treasures.coins.buyers).map(function (id) {
@@ -21188,7 +21163,7 @@ function renderHoard(hoard, owner, title) {
         html += '<div class="psiu-subhead">' + esc({ gems: 'Самоцветы', jewelry: 'Украшения', magic: 'Магические находки', books: 'Книги', other: 'Прочее' }[category]) + ' · ' + fmt(count) + '</div>';
         if (list.length) {
             html += '<ul class="psiu-expand">' + list.map(function (item, index) {
-                return '<li>#' + (index + 1) + ' ' + renderItemInline(item) + '</li>';
+                return '<li>#' + (index + 1) + ' ' + '<details><summary>' + renderItemInline(item) + '</summary>' + renderItem(item,owner) + '</details></li>';
             }).join('') + '</ul>';
         }
         if (list.length < count) {
@@ -21205,7 +21180,6 @@ function renderItemInline(item) {
     var value = itemValueBronze(item);
     var text = esc(item.name || 'предмет');
     if (value !== null) text += ' — ' + bronzeText(value);
-    if (item.kind === 'book') text += ' — цена неизвестна';
     return text;
 }
 
@@ -21248,26 +21222,9 @@ function renderTreasure(value, owner) {
     if (Array.isArray(value)) return value.map(function (item, index) { return renderTreasure(item, owner + ':i' + index); }).join('');
     if (value.type === 'hoard') return renderHoard(value, owner);
     if (value.type === 'cache') return renderCache(value, owner);
-    if (value.kind === 'inheritance-check') {
-        var html = '<div class="psiu-treasure"><div class="psiu-treasure-title">Наследство</div>' +
-            factList([
-                ['Возраст', fmt(value.age) + ' → ' + fmt(value.doubledAge) + ' лет'],
-                ['Проверка', fmt(value.sum) + (value.thresholdRoll !== null ? '; к6: ' + fmt(value.thresholdRoll) : '')],
-                ['Итог', value.inherits ? 'наследство есть' : 'наследства нет']
-            ]) + '</div>';
-        if (value.inherits) {
-            html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="inheritance-loot">Составить наследство</button></div>';
-        }
-        return html;
-    }
-    if (value.kind === 'inheritance-loot') {
-        var lootHtml = '<div class="psiu-treasure"><div class="psiu-treasure-title">Состав наследства</div>' +
-            factList([['Монеты', value.coinsSilver ? coinText(value.coinsSilver, 'silver') : 'нет']]) + '</div>';
-        (value.items || []).forEach(function (item) { lootHtml += renderItem(item, owner); });
-        if (value.notes && value.notes.length) lootHtml += '<p class="psiu-result-note">' + esc(value.notes.join(' ')) + '</p>';
-        return lootHtml;
-    }
-    if (value.kind === 'cache-collection' || (value.items && value.kind !== 'inheritance-loot')) {
+    if (value.kind === 'cache-collection' || (Array.isArray(value.items) && value.kind !== 'gems')) {
+        if (value.items.length > 5) return value.items.map((item,index)=>'<details><summary>' +
+            esc(item.name || 'Тайник') + ' № ' + (index+1) + '</summary>' + renderTreasure(item,owner+':i'+index) + '</details>').join('');
         return (value.items || []).map(function (item, index) { return renderTreasure(item, owner + ':i' + index); }).join('');
     }
     if (value.kind === 'statue-effect') {
@@ -21278,6 +21235,7 @@ function renderTreasure(value, owner) {
     if (value.kind === 'human-property' || value.propertyValueBronze !== undefined) {
         var props = factList([
             ['Положение', esc(value.socialStatusName || '')],
+            ['Доход в месяц', fmt(value.monthlyIncomeSilver) + ' серебряных'],
             ['Имущество', bronzeText(value.propertyValueBronze)],
             ['Деньги', 'входят в стоимость имущества'],
             ['Магический предмет', value.magicItem ? humanMagicLabel(value.magicItem) : 'не указан']
@@ -21361,8 +21319,7 @@ function treasureButtonLabel(kind) {
         barrel: 'Открыть бочонок',
         statue: 'Бросить действие статуи',
         human: 'Определить имущество',
-        inheritance: 'Проверить наследство',
-        inheritanceLoot: 'Составить наследство',
+        book:'Определить книгу', map:'Определить карту', document:'Определить документ', material:'Найти материал',
         sale: 'Рассчитать выручку',
         magic: 'Найти магический предмет',
         sword: 'Создать меч',
@@ -21392,16 +21349,20 @@ function syncTreasureFields() {
             P.humans.tables.humanStatus.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('') +
             '</select></label>' +
             '<label class="field"><span>Магический предмет</span><select id="tHumanMagic"><option value="">решает Рефери</option><option value="true">правдоподобен</option><option value="false">неправдоподобен</option></select></label>' +
+            '<label class="field"><span>Доход в месяц, серебряных</span><input type="number" step="0.01" min="0" id="tIncome" placeholder="по положению"></label>' +
             '<label class="field"><span>Найдено денег, бронз.</span><input type="number" id="tHumanFound" min="0" max="100000000" inputmode="numeric" placeholder="не вычитать"></label>';
-    } else if (kind === 'inheritance') {
-        html = '<label class="field"><span>Возраст до удвоения</span><input type="number" id="tAge" min="20" max="30" value="24" inputmode="numeric"></label>';
     } else if (kind === 'sale') {
         html = '<label class="field"><span>Оценка, бронз.</span><input type="number" id="tAppraisal" min="0" max="1000000000" value="0" inputmode="numeric"></label>' +
+            '<label class="field"><span>Местный множитель</span><input id="market" type="number" list="markets" min="0.2" max="5" step="any" value="1"><datalist id="markets"><option value="0.5">Избыток</option><option value="1">Обычное предложение</option><option value="2">Дефицит</option></datalist></label>' +
             '<label class="field"><span>Покупатель</span><select id="tSaleBuyer">' +
             Object.keys(P.treasures.coins.buyers).map(function (id) {
                 var b = P.treasures.coins.buyers[id];
                 return '<option value="' + esc(id) + '">' + esc(b.name) + ' (' + b.factor[0] + '/' + b.factor[1] + ')</option>';
             }).join('') + '</select></label>';
+    } else if (kind === 'naga' || kind === 'ghoul') {
+        html = '<label>Численность<input type="number" min="1" id="hoardCount" value="1"></label>';
+    } else if (kind === 'djinn' || kind === 'ifrit') {
+        html = '<label class="check"><input type="checkbox" id="hoardSpecial">' + (kind === 'djinn' ? 'Повелитель' : 'Заточён') + '</label>';
     } else if (kind === 'hoard') {
         html = '<label class="field"><span>Возрастная ступень</span><input type="number" id="tHoardAge" min="1" max="40" value="1" inputmode="numeric"></label>' +
             '<label class="check"><input type="checkbox" id="tHoardMaximum"> Максимальное количество</label>' +
@@ -21417,6 +21378,11 @@ function syncTreasureFields() {
             '</select></label>';
     }
     $('treasureFields').innerHTML = html;
+    if (kind === 'human') {
+        const circumstance = $('tHumanCircumstance');
+        circumstance.onchange = () => { $('tHumanFound').closest('label').hidden = circumstance.value !== 'home'; };
+        circumstance.onchange();
+    }
     $('treasureButton').textContent = treasureButtonLabel(kind);
 }
 
@@ -21455,14 +21421,13 @@ function onTreasureGenerate(event) {
                 circumstance: $('tHumanCircumstance').value,
                 magicPlausible: magicPlausible
             };
+            if ($('tIncome').value) opts.monthlySilver = readDecimal($('tIncome'),'Доход',0,10000000,false);
             if ($('tHumanStatus').value) opts.status = $('tHumanStatus').value;
-            var found = readNumber($('tHumanFound'), 'Найдено денег', 0, 100000000, true);
+            var found = opts.circumstance !== 'home' ? null : readNumber($('tHumanFound'), 'Найдено денег', 0, 100000000, true);
             if (found !== null) opts.foundCoinsBronze = found;
             result = P.humans.humanProperty(opts, rng);
-        } else if (kind === 'inheritance') {
-            result = P.treasures.magic.inheritance.check({ age: readNumber($('tAge'), 'Возраст', 20, 30, false) }, rng);
-        } else if (kind === 'inheritanceLoot') {
-            result = P.treasures.magic.inheritance.loot({}, rng);
+        } else if (['map','book','material','document'].includes(kind)) {
+            result = P.treasures.finds[kind](rng);
         } else if (kind === 'statue') {
             result = P.treasures.magic.statueEffect({}, rng);
         } else if (kind === 'sale') {
@@ -21473,7 +21438,7 @@ function onTreasureGenerate(event) {
                 valueBronze: value,
                 buyer: buyer,
                 buyerName: P.treasures.coins.buyers[buyer].name,
-                proceeds: P.treasures.coins.sale(value, buyer)
+                proceeds: P.treasures.coins.sale(value, buyer, Number($('market').value))
             };
         } else if (kind === 'magic') {
             result = P.treasures.magic.rollFind({ state: state.artifactState }, rng);
@@ -21490,6 +21455,12 @@ function onTreasureGenerate(event) {
         } else if (kind === 'artifact') {
             var artifactId = $('tArtifact').value;
             result = P.treasures.magic.artifact({ state: state.artifactState, id: artifactId || undefined }, rng);
+        } else if (kind === 'naga') {
+            const count = readNumber($('hoardCount'),'Число наг',1,6,false);
+            result = {entries:Array.from({length:count},()=>({hoard:P.hoards.naga({},rng)}))};
+        } else if (['ghoul','ifrit','djinn','anakim','rakshasa'].includes(kind)) {
+            const special = $('hoardSpecial')?.checked;
+            result = P.hoards[kind]({lord:special,trapped:special,ghouls:kind === 'ghoul' ? readNumber($('hoardCount'),'Число гулей',1,10000,false) : undefined},rng);
         } else if (kind === 'hoard') {
             var interests = [];
             $('treasureFields').querySelectorAll('[data-hoard-interest]').forEach(function (input) {
@@ -21498,7 +21469,7 @@ function onTreasureGenerate(event) {
             result = P.hoards.generate({
                 ageStep: readNumber($('tHoardAge'), 'Возрастная ступень', 1, 40, false),
                 maximum: $('tHoardMaximum').checked,
-                interests: interests,
+                interests: interests.length ? interests : P.hoards.interests(rng),
                 state: state.artifactState
             }, rng);
         } else {
@@ -21526,15 +21497,20 @@ function onTreasureClick(event) {
     try {
         var act = button.getAttribute('data-act');
         var owner = button.getAttribute('data-owner') || 'tab';
+        if (act === 'verify') {
+            P.treasures.finds.verify(findItem(state,button.dataset.itemRef),source());
+            return refreshTreasureOwners(owner);
+        }
         if (act === 'profile-expand') return expandProfileFromUi(button);
         if (act === 'profile-complete') return completeProfileFromUi(button);
         if (act === 'sword-claim') {
             var sword = resolveTreasureNode(owner);
             var wanted = button.getAttribute('data-item-ref');
             if (wanted) sword = findItem(state, wanted);
+            if (sword?.relation?.status === 'known') return;
             if (!sword || sword.kind !== 'sword') throw new Error('Нужен созданный магический меч.');
             var claim = P.treasures.magic.swordClaim(sword, source());
-            sword.relation = claim;
+            sword.relation = {...claim, text:claim.relation, status:'known'};
             refreshTreasureOwners(owner);
         } else if (act === 'hoard-expand') {
             var hoard = resolveTreasureNode(owner);
@@ -21554,11 +21530,6 @@ function onTreasureClick(event) {
             var limit = Math.min((hoardAll.slots[categoryAll] || 0) - start, 20);
             for (var i = 0; i < limit; i++) applyTreasureMultiplier(hoardAll,categoryAll,P.hoards.expandItem(hoardAll, categoryAll, start + i, source()));
             refreshTreasureOwners(owner);
-        } else if (act === 'inheritance-loot') {
-            var loot = P.treasures.magic.inheritance.loot({}, source());
-
-            state.treasure = loot;
-            renderTreasureTab();
         }
     } catch (error) {
         showError('treasureOutput', error);
