@@ -181,3 +181,44 @@ for(const rangerEvasion of [false,true]) for(const smugglerEvasion of [false,tru
     const m = rangerEvasion || smugglerEvasion ? -1 : 0;
     assert.deepEqual(checks.map(c=>c.modifier-base),[m,m+1]);
 }
+
+// A16. Порядок переноса дней не меняет последствия уже выпавшей погоды.
+const winter = (faces,opts={}) => P.journey.weather({season:'winter',start:'Дождливо',days:faces.length,...opts},dice(faces)).days;
+{
+    const days = winter([3,3,2]);
+    assert.equal(days[0].snowUnknown,true);
+    assert.deepEqual(days.map(d=>d.snow),['','pass','pass']);
+    assert.deepEqual(winter([6,2,2]).map(d=>d.snow),['stop','pass','pass']);
+    assert.deepEqual(winter([3,2],{snowStart:'snow'}).map(d=>d.snow),['pass','pass']);
+    assert.deepEqual(winter([2,2,2],{snowStart:'closed',thawDay:2}).map(d=>d.snow),['pass','thaw','']);
+    assert.deepEqual(winter([1,3],{season:'spring',start:'Ясно',snowStart:'closed'}).map(d=>d.snow),['pass','thaw']);
+    assert.deepEqual(winter([3,3],{season:'spring',snowStart:'closed'}).map(d=>d.snow),['thaw','']);
+    const distance = (snow,mountainPass)=>P.travel.planDay({method:'foot',terrain:'mountains',snow,mountainPass}).travelled;
+    for(const state of ['pass','thaw']){
+        assert.equal(distance(state,true),0);
+        assert.equal(distance(state,false),0.5);
+    }
+    assert.equal(distance('',true),1);
+    assert.equal(distance('stop',false),0);
+}
+
+// A17, A18. Стоимость и Нагрузка считаются на одинаковом наборе находок.
+{
+    const T = P.treasures;
+    const cache = T.cache.roll({},dice([6,5,1,1,1,1]));
+    assert.equal(cache.load,1);
+    assert.equal(T.cache.totals(cache).valueBronze,60);
+    assert.equal(T.cache.totals(cache,false).valueBronze,0);
+    assert.equal(T.cache.totals(cache,false).load,0);
+    const sale = T.coins.sale;
+    for (const [buyer,a,b] of [['settlement',29,28],['merchant',43,43],['customer',58,57]]) {
+        assert.equal(sale(200,buyer,0.29),a);
+        assert.equal(sale(199,buyer,'0.29'),b);
+        assert.equal(sale(200,buyer,'2.9e-1'),a);
+    }
+    assert.equal(sale(200,'settlement','0.289999999999999999'),28);
+    assert.equal(sale(400,'merchant','0,29'),87);
+    for(const bad of ['','.',NaN,Infinity,'0.19999999999999999999','5.000000000000000001'])
+        assert.throws(()=>sale(100,'customer',bad));
+}
+console.log('Сценарии аудита XVIII A01–A18 · логика A02–A18 проверена, импорт A01 проверяет tests/ui.js.');

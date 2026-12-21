@@ -1968,6 +1968,8 @@ div.enc-cache {
             <div class="psiu-fields">
                 <label class="field"><span>Распутица</span><select id="trMud"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
                 <label class="field"><span>Состояние пути</span><select id="trSnow"><option value="">Обычное</option><option value="snow">Сильный снегопад</option><option value="pass">Перевалы закрыты снегом</option><option value="thaw">Первый день оттепели</option><option value="stop">Метель или песчаная буря</option></select></label>
+                <label class="check"><input id="trMountainPass" type="checkbox"> Путь через горный перевал</label>
+                <p id="snowHint" class="hint" hidden>Предыдущие снежные дни неизвестны. Уточните состояние пути.</p>
                 <label class="check"><input id="trFlood" type="checkbox"> Участок затоплен</label>
                 <label class="check"><input id="trPassage" type="checkbox"> В лесу есть проезд</label>
             </div></details>
@@ -1983,6 +1985,7 @@ div.enc-cache {
                 <label class="field"><span>Участок 2: местность</span><select id="trTerrain2"></select></label>
                 <label class="field"><span>Участок 2: расстояние</span><input type="number" id="trDistance2" min="0" step="0.1" placeholder="0"></label>
                 <label class="field"><span>Участок 2 · дорога</span><select id="trRoad2"><option value="">Как на первом</option><option value="none">Нет</option><option value="suitable">Основная</option><option value="minor">Второстепенная</option></select></label>
+                <label class="check"><input id="trMountainPass2" type="checkbox"> Участок 2 через горный перевал</label>
                 <label class="field"><span>Участок 2: активность</span><select id="trActivity2"></select></label>
             </div>
         </details>
@@ -4555,8 +4558,17 @@ var PSIU316 = (function () {
         if (!isWholeNumber(valueBronze) || valueBronze < 0) throw new Error('Стоимость должна быть неотрицательным целым в бронзе');
         var b = BUYERS[buyer];
         if (!b) throw new Error('Неизвестный покупатель: ' + buyer);
-        if (!Number.isFinite(market) || market < 0.2 || market > 5) throw new Error('Множитель рынка от 0,2 до 5.');
-        return Math.floor(valueBronze * market * b.factor[0] / b.factor[1]);
+        // Сохраняем десятичную запись рынка до единственного округления вниз.
+        const match = /^(\d*)(?:[.,](\d*))?(?:e([+-]?\d+))?$/i.exec(String(market).trim());
+        const invalid = () => new Error('Множитель рынка от 0,2 до 5.');
+        if (!match || !Number.isSafeInteger(valueBronze)) throw invalid();
+        const fraction = match[2] || '';
+        const shift = Number(match[3] || 0)-fraction.length;
+        if (Math.abs(shift)>1000 || match[1].length+fraction.length>1000) throw invalid();
+        const numerator = BigInt(match[1]+fraction)*10n**BigInt(Math.max(0,shift));
+        const denominator = 10n**BigInt(Math.max(0,-shift));
+        if (numerator*5n<denominator || numerator>denominator*5n) throw invalid();
+        return Number(BigInt(valueBronze)*numerator*BigInt(b.factor[0])/(denominator*BigInt(b.factor[1])));
     }
 
     function parseCacheCell(text) {
@@ -5321,19 +5333,40 @@ var PSIU316 = (function () {
                 out.children.push(rollCache({ depth: depth + 1, state: opts.state }, rng));
             }
         }
-        out.load = cacheLoad(out);
+        out.load = cacheTotals(out).load;
         return out;
     }
 
-    function cacheLoad(cache) {
-        var coins = cache.coinTotal || 0;
-        var load = coinLoad(coins);
-        if (cache.gems) load += cache.gems.load;
-        if (cache.thing && cache.thing.loadKnown) load += cache.thing.load || 0;
-        if (cache.thing && !cache.thing.loadKnown) load += 0;
-        if (cache.magic) load += itemLoadValue(cache.magic);
-        cache.children.forEach(function (child) { load += child.load || 0; });
-        return load;
+    function itemValueBronze(item) {
+        if (!item) return null;
+        if (item.kind === 'gems' && item.items) return item.items.reduce(function (s,g) { return s + (g.valueBronze || 0); },0);
+        if (typeof item.valueBronze === 'number') return item.valueBronze;
+        if (typeof item.valueSilver === 'number') return silverToBronze(item.valueSilver);
+        if (item.value && typeof item.value.valueBronze === 'number') return item.value.valueBronze;
+        if (item.value && typeof item.value.valueSilver === 'number') return silverToBronze(item.value.valueSilver);
+        return null;
+    }
+
+    // Монеты одного носильщика округляются вместе независимо от тайника и металла.
+    function cacheTotals(cache, includeChildren=true) {
+        const totals = {coins:0,gems:0,valueBronze:0,load:0,unknownValue:false,unknownLoad:false};
+        function collect(c) {
+            totals.coins += c.coinTotal;
+            totals.valueBronze += coinValue(c.coins);
+            totals.gems += c.gems?.count || 0;
+            for (const item of [c.gems,c.thing,c.magic].filter(Boolean)) {
+                const value = itemValueBronze(item);
+                if (value === null) totals.unknownValue = true;
+                else totals.valueBronze += value;
+                if (item === c.gems) continue;
+                if (item.loadKnown !== true && !['known','half'].includes(item.load?.status)) totals.unknownLoad = true;
+                else totals.load += itemLoadValue(item);
+            }
+            if (includeChildren) c.children.forEach(collect);
+        }
+        collect(cache);
+        totals.load += coinLoad(totals.coins)+gemLoad(totals.gems);
+        return totals;
     }
 
     // ---------- hoard generator (II.3a) ----------
@@ -12437,7 +12470,8 @@ var PSIU316 = (function () {
         let blocked = '';
         if (opts.flood) blocked = 'Путь затоплен.';
         else if (opts.snow === 'stop') blocked = 'Переждите бурю или метель.';
-        else if (opts.snow === 'pass' && terrain.id === 'mountains') blocked = 'Перевалы закрыты.';
+        else if (terrain.id==='mountains' && (segment.mountainPass ?? opts.mountainPass ?? opts.snow==='pass') &&
+            ['pass','thaw'].includes(opts.snow)) blocked = 'Перевалы закрыты.';
         else if (opts.mud === 3 && road !== 'suitable') blocked = 'Организованный марш невозможен. Проход малой группы определяет Рефери.';
         else if (cart && offRoad && opts.mud) blocked = 'В распутицу колёсный транспорт вне дорог не проходит.';
         else if (cart && offRoad && terrain.id === 'mountains') blocked = 'В горах нужна проезжая дорога.';
@@ -16073,6 +16107,31 @@ var PSIU316 = (function () {
 
     // Часть III. Каждый запрос независим. Начальные условия задаёт Рефери.
     const sky = ['Ясно', 'Облачно', 'Дождливо'];
+    // За пределами прогноза погода неизвестна. Не подставляем сухой день.
+    function snowConditions(days, o) {
+        let closed = o.snowStart === 'closed';
+        let yesterday = o.snowStart === 'snow';
+        let unknown = !o.snowStart && ['winter','spring'].includes(o.season);
+        let winter = o.season==='winter' || closed || yesterday || !!o.leavingWinter;
+        for (const day of days) {
+            const snowy = ['Снег','Сильный снегопад'].includes(day.name);
+            const blizzard = day.name==='Метель';
+            const rain = ['Дождь','Сильный дождь','Гроза'].includes(day.name) || (day.name==='Буря' && !o.dryStorm);
+            const frost = ['Заморозки','Сильный мороз'].includes(day.name);
+            const thaw = o.thawDay ? day.day===o.thawDay :
+                winter && (rain || (o.season!=='winter' && !frost && !snowy && !blizzard));
+            if (blizzard || (yesterday && snowy)) {
+                closed = true;
+                unknown = false;
+            }
+            day.snow = blizzard || day.name==='Песчаная буря' ? 'stop' :
+                thaw ? 'thaw' : closed ? 'pass' : day.name==='Сильный снегопад' ? 'snow' : '';
+            day.snowUnknown = unknown && !thaw;
+            yesterday = snowy;
+            if (thaw) closed = yesterday = unknown = winter = false;
+        }
+    }
+
     function weather(o, rng) {
       const seasons = {
         spring: ['Заморозки', 'Дождь', 'Сильный дождь', 'Буря'],
@@ -16134,6 +16193,7 @@ var PSIU316 = (function () {
           previousFlood = flood;
         }
       }
+      snowConditions(days,o);
       return { days, weeks, next: sky[col] };
     }
     function supplies(o, rng) {
@@ -16423,6 +16483,8 @@ var PSIU316 = (function () {
                 cell: cacheCell,
                 parse: parseCacheCell,
                 roll: rollCache,
+                totals: cacheTotals,
+                itemValue: itemValueBronze,
                 coinValues: cacheCoinValues
             },
             coins: { load: coinLoad, sale: saleValue, buyers: BUYERS, value: coinValue, breakdown: coinBreakdown, fromSilver: silverToBronze },
@@ -21838,13 +21900,7 @@ function bronzeText(bronze) {
 }
 
 function itemValueBronze(item) {
-    if (!item) return null;
-    if (item.kind === 'gems' && item.items) return item.items.reduce(function (s,g) { return s + (g.valueBronze || 0); },0);
-    if (typeof item.valueBronze === 'number') return item.valueBronze;
-    if (typeof item.valueSilver === 'number') return P.treasures.coins.fromSilver(item.valueSilver);
-    if (item.value && typeof item.value.valueBronze === 'number') return item.value.valueBronze;
-    if (item.value && typeof item.value.valueSilver === 'number') return P.treasures.coins.fromSilver(item.value.valueSilver);
-    return null;
+    return P.treasures.cache.itemValue(item);
 }
 
 function itemLoadText(item) {
@@ -21969,14 +22025,18 @@ function renderCache(cache, owner) {
     }
     html += '<div class="psiu-coinline"><span>' + renderCoins(cache.coins) + '</span>' + tag(cache.cell || '') + '</div>';
 
-    const items = [cache.gems,cache.thing,cache.magic].filter(Boolean);
-    const value = P.treasures.coins.value(cache.coins) + items.reduce((v,i)=>v+(itemValueBronze(i) ?? 0),0);
-    const unknown = items.some(i=>itemValueBronze(i) === null);
-    const unknownLoad = items.some(i=>i.loadKnown !== true && !['known','half'].includes(i.load?.status));
-    html += factList([
-        ['Известная стоимость', (unknown && !value ? 'не определена' : bronzeText(value)) + (unknown && value ? ' + без оценки' : '')],
-        ['Нагрузка', fmt(cache.load || 0) + (unknownLoad ? ' + не определена для части находок' : '')]
-    ]);
+    function summary(inclusive) {
+        const t = P.treasures.cache.totals(cache,inclusive);
+        return factList([
+            ['Известная стоимость', (t.unknownValue && !t.valueBronze ? 'не определена' : bronzeText(t.valueBronze)) +
+                (t.unknownValue && t.valueBronze ? ' + без оценки' : '')],
+            [inclusive ? 'Нагрузка одного носильщика' : 'Нагрузка', fmt(t.load) +
+                (t.unknownLoad ? ' + не определена для части находок' : '')]
+        ]);
+    }
+    if (cache.children.length) html += '<div class="psiu-subhead">Только этот тайник</div>';
+    html += summary(false);
+    if (cache.children.length) html += '<div class="psiu-subhead">Вместе с вложенными тайниками</div>' + summary(true);
     if (cache.gems) html += renderItem(cache.gems, owner);
     if (cache.thing) html += renderItem(cache.thing, owner);
     if (cache.magic) html += renderItem(cache.magic, owner);
@@ -22349,7 +22409,7 @@ function onTreasureGenerate(event) {
                 valueBronze: value,
                 buyer: buyer,
                 buyerName: P.treasures.coins.buyers[buyer].name,
-                proceeds: P.treasures.coins.sale(value, buyer, Number($('market').value))
+                proceeds: P.treasures.coins.sale(value, buyer, $('market').value)
             };
         } else if (kind === 'magic') {
             result = P.treasures.magic.rollFind({ state: state.artifactState }, rng);
@@ -22503,6 +22563,7 @@ function onTravel() {
         opts.driven = method==='horse' && $('trDriven').checked;
         opts.mud = Number($('trMud').value);
         opts.snow = $('trSnow').value;
+        opts.mountainPass = $('trMountainPass').checked;
         opts.flood = $('trFlood').checked;
         opts.passage = $('trPassage').checked;
         if (baseSpeed !== null) opts.slowest = baseSpeed;
@@ -22510,7 +22571,7 @@ function onTravel() {
             if (distance === null) throw Error('Укажите расстояние первого участка.');
             opts.segments = [
                 { terrain: terrain, distance: distance === null ? Infinity : distance },
-                { terrain: $('trTerrain2').value, distance: distance2, road:$('trRoad2').value || road, activity: $('trActivity2').value }
+                { terrain: $('trTerrain2').value, mountainPass:$('trMountainPass2').checked, distance: distance2, road:$('trRoad2').value || road, activity: $('trActivity2').value }
             ];
         } else {
             opts.terrain = terrain;
@@ -23088,6 +23149,12 @@ function initJourney() {
       number('mud', 'Распутица в начале недели, если известна', 0, 3) +
       number('dryWeeks', 'Сухих недель до начала, если водоёмы не промерзают', 0, 1000) +
       number('freeze', 'Начальное промерзание, если известно', 0, 3) +
+      choice('snowStart','Перед началом прогноза',[
+        ['','Состояние пути неизвестно'],['open','Путь открыт, вчера без снега'],
+        ['snow','Вчера первый день снега'],['closed','Перевалы уже закрыты']
+      ]) +
+      check('leavingWinter','Выход из зимней строки таблицы погоды') +
+      number('thawDay','Первый день оттепели, если известен',1,366) +
       number('thawWeek', 'Неделя оттепели, если была', 1, 52) +
       check('previousFlood', 'На прошлой неделе 3+ дня сильных осадков'),
     supplies:
@@ -23189,6 +23256,8 @@ function initJourney() {
               '</td><td>' +
               d.name +
               (d.fog ? ', туман до полудня' : '') +
+              (d.snow==='pass' ? ' · перевалы закрыты, прочие пути ×½' :
+               d.snow==='thaw' ? ' · оттепель, путь откроется утром' : '') +
               '</td></tr>',
           )
           .join('') +
@@ -23319,6 +23388,8 @@ function initJourney() {
         show('low', ['autumn', 'winter'].includes(el.season.value));
         show('dryStorm', ['autumn', 'spring'].includes(el.season.value));
         show('dryWeeks', el.days.valueAsNumber >= 7 && el.season.value !== 'winter');
+        show('snowStart thawDay', ['winter','spring','autumn'].includes(el.season.value));
+        show('leavingWinter', ['spring','autumn'].includes(el.season.value));
         show('freeze thawWeek', el.days.valueAsNumber >= 7 && el.season.value === 'winter');
         show('mud previousFlood', el.days.valueAsNumber >= 7);
         form.querySelector('details').hidden = !form.querySelector('details label:not([hidden])');
@@ -23396,8 +23467,9 @@ function initJourney() {
   $('forecastDay').onchange = e => {
       const d = forecast.days[Number(e.target.value)-1];
       if (!d) return;
-      $('trSnow').value = ['Метель','Песчаная буря'].includes(d.name) ? 'stop' :
-          d.name === 'Сильный снегопад' ? 'snow' : '';
+      $('snowHint').hidden = !d.snowUnknown;
+      if (!d.snowUnknown || d.snow==='stop' || $('trSnow').value!=='pass')
+          $('trSnow').value = d.snow;
       const week = forecast.weeks[Math.floor((d.day-1)/7)-1];
       if (week?.mud != null) $('trMud').value = week.mud;
       $('trMud').closest('details').open = true;
