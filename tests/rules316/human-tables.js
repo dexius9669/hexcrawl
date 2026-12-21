@@ -1,5 +1,5 @@
-// Independent normative fixture for the 3.3.16 human procedures.
-// Transcribed from «Поиски Славы и Удачи» 3.3.16 (11.12.2026):
+// Independent normative fixture for the 3.3.22 XVIII human procedures.
+// Transcribed from «Поиски Славы и Удачи» 3.3.22 XVIII (19.12.2026):
 // «Люди» (Солдаты, Разбойники, Мирные жители, Заклинатель),
 // «Принадлежность Заклинателя», Приложение II (таблицы Чар),
 // Приложение III, «Что при человеке».
@@ -61,5 +61,5 @@ module.exports = {
     dark: { light: null, independent: 2, dark: 1, undefined: null }
   },
 
-  formulaGroups: { common: 28, special: 23, light: 17, dark: 17 }
+  formulaGroups: { common: 29, special: 24, light: 19, dark: 19 }
 };

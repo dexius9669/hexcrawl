@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Нормативные тесты итерации II.2 (ПсИУ 3.3.16): люди, отряды, Заклинатель,
-// каталог 85 формул и «Что при человеке».
+// каталог 91 формула и «Что при человеке».
 'use strict';
 
 const fs = require('fs');
@@ -53,15 +53,15 @@ function band(bands, value) {
   return null;
 }
 
-// ---------- каталог 85 формул ----------
+// ---------- каталог 91 формула ----------
 
-test('каталог: 85 формул, группы 28/23/17/17', () => {
-  assert.strictEqual(F.all.length, 85);
+test('каталог: 91 формула, группы 29/24/19/19', () => {
+  assert.strictEqual(F.all.length, 91);
   assert.deepStrictEqual(F.counts, FIX.formulaGroups);
-  assert.strictEqual(F.all.filter(x => x.group === 'common').length, 28);
-  assert.strictEqual(F.all.filter(x => x.group === 'special').length, 23);
-  assert.strictEqual(F.all.filter(x => x.group === 'light').length, 17);
-  assert.strictEqual(F.all.filter(x => x.group === 'dark').length, 17);
+  assert.strictEqual(F.all.filter(x => x.group === 'common').length, 29);
+  assert.strictEqual(F.all.filter(x => x.group === 'special').length, 24);
+  assert.strictEqual(F.all.filter(x => x.group === 'light').length, 19);
+  assert.strictEqual(F.all.filter(x => x.group === 'dark').length, 19);
 });
 
 test('каталог совпадает с независимой фикстурой', () => {
@@ -97,14 +97,14 @@ test('каталог: уникальные id и корректные режим
     x.modes.forEach(m => {
       assert.ok(Number.isInteger(m.cost) && m.cost > 0, x.id + ' cost');
       assert.ok(Number.isInteger(m.prep) && m.prep > 0, x.id + ' prep');
-      assert.ok(/^\d+\+$/.test(m.save), x.id + ' save');
+      assert.ok(m.save === null || /^\d+\+$/.test(m.save), x.id + ' save');
     });
   });
 });
 
 test('каталог: три начальные Общие формулы имеют режим не выше 3', () => {
   const candidates = F.initialCommonCandidates();
-  assert.strictEqual(candidates.length, 16);
+  assert.strictEqual(candidates.length, 17);
   candidates.forEach(x => {
     assert.strictEqual(x.group, 'common');
     assert.ok(x.modes.some(m => m.cost <= 3), x.id);
@@ -176,10 +176,11 @@ test('состав: 7 строк × 11 сумм, части равны цело�
 });
 
 test('смешанный состав: целые границы и решение Рефери', () => {
-  const impossible = H.rollComposition('open', 4, rng([3, 3]));
-  assert.strictEqual(impossible.kind, 'mixed');
-  assert.strictEqual(impossible.status, 'referee');
-  assert.deepStrictEqual(impossible.allowedInfantry, [1, 0]);
+  const retry = rng([3,3,1,1]);
+  const result = H.rollComposition('open',4,retry);
+  assert.strictEqual(result.infantry,4);
+  assert.strictEqual(result.total,4);
+  retry.assertExhausted();
 
   const five = H.rollComposition('open', 5, rng([3, 3]));
   assert.strictEqual(five.status, 'needs-composition-choice');
@@ -606,7 +607,7 @@ test('Заклинатель: Ум, ПН и контрольный пример 
   assert.deepStrictEqual([r.allocation.own.count, r.allocation.common.count, r.allocation.foreign.count], [5, 3, 2]);
   assert.strictEqual(r.allocation.own.group, 'light');
   assert.strictEqual(r.allocation.foreign.group, 'special');
-  assert.strictEqual(r.initialCommon.candidates.length, 16);
+  assert.strictEqual(r.initialCommon.candidates.length, 17);
   assert.strictEqual(r.riding, true);
   assert.strictEqual(r.companions, 3);
   assert.strictEqual(r.magicItems.self.category, 'talisman');

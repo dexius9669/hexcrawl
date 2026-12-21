@@ -1,0 +1,325 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const url = require('node:url').pathToFileURL(require('node:path').resolve(__dirname, '../DaD_Hexcrawl.html')).href;
+const fixture = fs.readFileSync(__dirname+'/rules316/fixtures/campaign-ii6b.json','utf8');
+const campaign = 'psiu316CampaignV1';
+const key = 'psiu:map:XVIII';
+
+async function test(page) {
+    const errors = [];
+    page.on('pageerror', e => { errors.push(e); console.error(e); });
+    page.on('dialog', d => d.accept());
+    page.setDefaultTimeout(3000);
+    await page.goto(url);
+    async function load(data) {
+        await page.evaluate(data => {localStorage.clear(); Object.assign(localStorage, data);}, data);
+        await page.reload();
+        await page.click('#tabMapBtn');
+    }
+    const get = k => page.evaluate(k=>localStorage.getItem(k),k);
+    await load({[campaign]: fixture});
+    await page.evaluate(()=>selectObject(hexes[0],hexes[0].objects[0]));
+    assert.equal(await page.inputValue('#objNameInput'),'Дозор');
+    await page.fill('#objNoteInput','Следы');
+    const [download] = await Promise.all([page.waitForEvent('download'),page.click('#exportJson')]);
+    const file = await download.path();
+    const exported = JSON.parse(fs.readFileSync(file));
+    assert.deepEqual(exported.features,JSON.parse(fixture).map.data.features);
+    assert.deepEqual(exported.subhexOverrides,JSON.parse(fixture).map.data.subhexOverrides);
+    for(const k of ['q','r','ox','oy','km']) assert.equal(exported.hexes[0].objects[0][k],JSON.parse(fixture).map.data.hexes[0].objects[0][k]);
+    assert.ok(!exported.entities && !exported.map);
+    await page.setInputFiles('#importJson',file);
+    await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+    await page.reload();
+    await page.click('[data-tab=map]');
+    const [original] = await Promise.all([page.waitForEvent('download'),(async()=>{
+        await page.locator('#sources summary').click();
+        await page.locator('#sources a[download]').first().click();
+    })()]);
+    assert.equal(fs.readFileSync(await original.path(),'utf8'),fixture);
+    const saved = await page.evaluate(()=>JSON.parse(JSON.stringify(serializeMapState())));
+    assert.deepEqual(saved, exported);
+    assert.equal(saved.hexes[0].objects[0].note,'Следы');
+    assert.equal(await get(campaign),fixture);
+    const beforeImport = await get(key);
+    for (const [version, q, r] of [[4, 999, 999], [3, 9, 5], [4, -1, 2]]) {
+        // 9.5 is a real cell of a different parent hex.
+        const bad = JSON.parse(fixture).map.data;
+        bad.version = version;
+        Object.assign(bad.hexes[0].objects[0], {q, r, note:'Повреждённая карта'});
+        await page.setInputFiles('#importJson', {
+            name:'damaged.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(bad))
+        });
+        await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+        assert.match(await page.innerText('#placementNote'), /Не удалось/);
+        assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(serializeMapState()))), saved);
+        assert.equal(await get(key), beforeImport);
+        assert.equal(await get(campaign), fixture);
+        await page.reload();
+        await page.click('#tabMapBtn');
+        assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(serializeMapState()))), saved);
+    }
+    await page.evaluate(()=>selectObject(hexes[0],hexes[0].objects[0]));
+    await page.click('[data-tab=path]');
+    await page.selectOption('#pathTask','nav');
+    await page.click('#navWithin');
+    await page.locator('#pathTab').getByRole('button',{name:'Вставить в заметку'}).click();
+    await page.click('[data-tab=map]');
+    assert.match(await page.inputValue('#objNoteInput'),/^Следы\n[\s\S]*км/);
+    assert.equal(await get(campaign),fixture);
+    await page.setInputFiles('#importJson',{name:'campaign.json',mimeType:'application/json',buffer:Buffer.from(fixture)});
+    await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+    assert.equal(await get(campaign),fixture);
+
+    for(const version of [2,3,4]){
+        const data = JSON.parse(fixture).map.data;
+        data.version = version;
+        const obj = data.hexes[0].objects[0];
+        delete obj.km;
+        obj.miles = 3;
+        await load({['dadMapStateV'+version]:JSON.stringify(data)});
+        assert.equal(JSON.parse(await get(key)).hexes[0].objects[0].km,5);
+    }
+    const doc = JSON.parse(fixture);
+    doc.revision++;
+    doc.map.data.hexes[0].objects[0].note = 'новее';
+    await load({[campaign]:fixture,[campaign+':pending']:JSON.stringify(doc)});
+    assert.equal(JSON.parse(await get(key)).hexes[0].objects[0].note,'новее');
+    const damaged = JSON.parse(JSON.stringify(doc));
+    damaged.map.data.hexes[0].objects[0].q = 999;
+    await load({[campaign]:fixture,[campaign+':pending']:JSON.stringify(damaged)});
+    assert.equal(await get(key),null);
+    assert.equal(await get(campaign),fixture);
+    assert.equal(await get(campaign+':pending'),JSON.stringify(damaged));
+    assert.match(await page.innerText('#mapStatus'),/остановлено/);
+    const brokenMap = JSON.stringify(damaged.map.data);
+    await load({[key]:brokenMap});
+    assert.equal(await get(key),brokenMap);
+    assert.match(await page.innerText('#mapStatus'),/остановлено/);
+    doc.id = 'other';
+    await load({[campaign]:fixture,[campaign+':backup']:JSON.stringify(doc)});
+    assert.equal(await get(key),null);
+    await load({[key]:'{'});
+    await page.reload();
+    assert.equal(await get(key),'{');
+    await load({[campaign]:fixture});
+    await page.evaluate(k=>{localStorage.setItem(k,'other');saveMapState()},key);
+    assert.equal(await get(key),'other');
+    await load({});
+    await page.evaluate(()=>{
+        window.mapCalls = 0;
+        const serialize = serializeMapState;
+        serializeMapState = () => { window.mapCalls++; return serialize(); };
+        Math.random = () => 0.2;
+    });
+    await page.click('[data-tab=treasure]');
+    await page.selectOption('#treasureKind','human');
+    await page.click('#treasureButton');
+    assert.doesNotMatch(await page.innerText('#treasureOutput'),/ошибка|undefined|not defined/i);
+    await page.click('[data-tab=path]');
+    await page.selectOption('#pathTask','nav');
+    await page.click('#navWithin');
+    assert.match(await page.innerText('#navResult'),/км/);
+    assert.equal(await get(campaign),null);
+    assert.equal(await page.evaluate(()=>window.mapCalls),0);
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','manual');
+    await page.fill('#encArticle','Гоблин');
+    await page.click('#encDetails summary');
+    await page.selectOption('#encDetectMode','check');
+    await page.fill('#encDetectHiding','10');
+    await page.fill('#encDetectSearching','5');
+    await page.check('#encDetectBoth');
+    await page.click('#encGenerate');
+    assert.match(await page.innerText("#encOutput"),/Отряд обнаруживает противника[\s\S]*Противник обнаруживает отряд/);
+    if(!await page.locator('#encDetectMode').isVisible())await page.click('#encDetails summary');
+    await page.selectOption('#encDetectMode','none');
+    await page.check('#encLairContext');
+    await page.click('#encGenerate');
+    const inside = await page.innerText("#encOutput");
+    for (const row of ["48 × Гоблины","12 × Гоблины","15 × Багбиры","1 × Гоблинский король"]) assert.ok(inside.includes(row),inside);
+    await page.click('[data-act=lair-prepare]');
+    assert.match(await page.innerText('#lairOutput'),/48 × Гоблины[\s\S]*12 × Гоблины[\s\S]*15 × Багбиры/);
+    await page.click('[data-tab=encounter]');
+    await page.uncheck('#encLairContext');
+    await page.click('#encGenerate');
+    assert.match(await page.innerText('#encOutput'),/10 × Гоблины/);
+    await page.click('[data-act=treasure-prepare]');
+    assert.match(await page.innerText('#encOutput'),/20 бронзовых/);
+    assert.doesNotMatch(await page.innerText('#encOutput'),/Стража главного входа/);
+    await page.click('[data-act=lair-prepare]');
+    assert.match(await page.innerText('#lairOutput'),/48 × Гоблины[\s\S]*12 × Гоблины[\s\S]*15 × Багбиры/);
+    const dice = async faces=>page.evaluate(faces=>{
+        Math.random = () => ((faces.shift() || 2)-0.5)/6;
+    },faces);
+    await page.click('[data-tab=treasure]');
+    async function treasure(kind,faces) {
+        await page.selectOption('#treasureKind',kind);
+        await dice(faces);
+        await page.click('#treasureButton');
+        assert.equal(await page.locator('#treasureOutput [role=alert]').count(),0,await page.innerText('#treasureOutput'));
+        return page.innerText('#treasureOutput');
+    }
+    const silver = await treasure('cache',[5,4,1,1]);
+    assert.match(silver,/600 серебряных/);
+    assert.doesNotMatch(silver,/\b6 серебряных/);
+    assert.match(await treasure('cache',[1,6,5,6,5,3,4,6]),/Бирюза/);
+    await treasure('book',[3,4]);
+    await page.click('[data-act=verify]');
+    assert.equal(await page.locator('[data-act=verify]').count(),0);
+    for(const kind of ['document','map','artifact','material','naga','djinn','hoard','sale','sword','armor','gems']) await treasure(kind,[]);
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','town');
+    await page.selectOption('#district','2');
+    await page.selectOption('#townTime','night');
+    await page.check('#townKnown');
+    for(const choice of ['Сторожа','Преступники']) {
+        await dice([2,3,1]);
+        await page.click('#encGenerate');
+        await page.getByRole('button',{name:choice,exact:true}).click();
+        assert.match(await page.innerText('#encOutput'),choice==='Сторожа' ? /Сторожа/ : /Наёмный убийца/);
+    }
+    await page.selectOption('#encMode','outskirts');
+    await page.uncheck('#townKnown');
+    await dice([1,6,3,4,3,4,5,6]);
+    await page.click('#encGenerate');
+    assert.match(await page.innerText('#encOutput'),/Работники × 11/);
+    await page.click('[data-tab=path]');
+    const path=key=>page.selectOption('#pathTask',key);
+    const field=(key,name)=>page.locator('[data-task="'+key+'"] [name="'+name+'"]');
+    async function run(key,faces){
+        await dice(faces);
+        await page.click('[data-task="'+key+'"] button[type=submit]');
+        return page.innerText('#'+key+'Result');
+    }
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','daily');
+    await page.selectOption('#encTerrain','changing');
+    await dice([1,1]);
+    await page.click('#encGenerate');
+    assert.match(await page.innerText('#encOutput'),/Утро/);
+    await page.selectOption('#encPendingTerrain','open');
+    await page.click('[data-act=pending-continue]');
+    assert.match(await page.innerText('#encOutput'),/Утро.*Встречи нет/);
+    await page.selectOption('#encMode','manual');
+    assert.match(await page.innerText('#encOutput'),/20 бронзовых/);
+    await page.selectOption('#encMode','daily');
+    await page.selectOption('#encTerrain','open');
+    await page.selectOption('#preparedMode','text');
+    await page.fill('#preparedText','Следы волков');
+    await dice([2,6]);
+    await page.click('#encGenerate');
+    assert.match(await page.innerText('#encOutput'),/Следы волков/);
+    await page.click('[data-tab=path]');
+    await path('weather');
+    await field('weather','days').fill('2');
+    await field('weather','start').selectOption('Облачно');
+    assert.match(await run('weather',[6,5]),/Небо затягивается[\s\S]*Сильный дождь/);
+    await path('supplies');
+    await field('supplies','food').check();
+    assert.match(await run('supplies',[3,3,4,2,3,2,6]),/Бурдюков воды · 6/);
+    await path('sail');
+    await field('sail','ship').selectOption('2');
+    await field('sail','zone').selectOption('1');
+    await field('sail','current').selectOption('1');
+    assert.match(await run('sail',[]),/30 км/);
+    await path('wind');
+    assert.match(await run('wind',[2,6,6]),/Шквал/);
+    await path('storm');
+    await field('storm','count').fill('2');
+    assert.match(await run('storm',[1,1,6]),/Скалы[\s\S]*разбито[\s\S]*спасены/);
+    await path('crossing');
+    assert.match(await run('crossing',[]),/Брод открыт/);
+    await path('travel');
+    await page.selectOption('#trMethod','horse');
+    await page.fill('#trHours','6');
+    await page.click('#trButton');
+    assert.match(await page.innerText('#trResult'),/20 км/);
+    await page.click('[data-tab=roll]');
+    await page.click('#rollBattle');
+    await page.selectOption('#battlePen','building');
+    await page.click('#battleCanvas');
+    await page.click('#battleRoll');
+    assert.match(await page.innerText('#battleMarks'),/1/);
+    const [png] = await Promise.all([page.waitForEvent('download'),page.click('#battlePng')]);
+    assert.equal(fs.readFileSync(await png.path()).readUInt32BE(16),4000);
+    await page.click('#battleClose');
+    await page.click('[data-tab=map]');
+    await page.click('#hexCanvas');
+    await page.click('#mapBattle');
+    await page.click('#battleClose');
+    await page.selectOption('#objectType','bridge');
+    await page.click('#addObjectButton');
+    await page.fill('#objNumber','42');
+    await page.locator('#objNumber').blur();
+    for(const id of ['toolTrail','toolRiver']){
+        await page.selectOption('#riverSize','riverLarge');
+        await page.click('#'+id);
+        const box=await page.locator('#hexCanvas').boundingBox();
+        await page.mouse.move(box.x+80,box.y+80);
+        await page.mouse.down();
+        await page.mouse.move(box.x+180,box.y+130,{steps:10});
+        await page.mouse.up();
+    }
+    const [area]=await Promise.all([page.waitForEvent('download'),page.click('#exportJson')]);
+    const drawn=JSON.parse(fs.readFileSync(await area.path(),'utf8'));
+    assert.ok(drawn.hexes.some(h=>h.objects.some(o=>o.kind==='bridge' && o.poi===42)));
+    assert.deepEqual(drawn.features.slice(-2).map(f=>f.type),['trail','riverLarge']);
+    const [md]=await Promise.all([page.waitForEvent('download'),page.click('#exportMd')]);
+    const markdown = fs.readFileSync(await md.path(),'utf8');
+    for(const label of ['Мост №42','Крупная река','Тропа','Dragons at Dawn']) assert.ok(markdown.includes(label),label);
+    await page.setInputFiles('#importJson',await area.path());
+    await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+    await page.reload();
+    await page.click('[data-tab=map]');
+    const loaded=JSON.parse(await get(key));
+    assert.deepEqual(loaded.features,drawn.features);
+    assert.ok(loaded.hexes.some(h=>h.objects.some(o=>o.kind==='bridge' && o.poi===42)));
+    for(const width of [360,1440]){
+        await page.setViewportSize({width,height:820});
+        await page.click('#themeToggle');
+        for(const tab of ['map','roll','encounter','path','treasure','lair']){
+            await page.click('[data-tab='+tab+']');
+            if(tab==='path')await path('sail');
+            const excess=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+            assert.ok(excess<=1,tab+' '+width+'px excess '+excess);
+        }
+    }
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','manual');
+    if(!await page.locator('#encDetectMode').isVisible())await page.click('#encDetails summary');
+    await page.selectOption('#encDetectMode','none');
+    await page.locator('#encArticle').fill('');
+    await page.locator('#encArticle').pressSequentially('Вирм');
+    await page.click('#encGenerate');
+    assert.doesNotMatch(await page.innerText('#encOutput'),/не найдена/);
+    const articles=await page.locator('#encCreatureList option').evaluateAll(nodes=>nodes.map(el=>el.value));
+    await page.evaluate(()=>{
+        let n=142;
+        Math.random=()=>((n=16807*n%2147483647)/2147483647);
+    });
+    for(const article of articles){
+        await page.fill('#encArticle',article);
+        await page.click('#encGenerate');
+        const result=await page.innerText('#encOutput');
+        assert.equal(await page.locator('#encOutput [role=alert]').count(),0,article+' '+result);
+        assert.doesNotMatch(result,/undefined|NaN|\[object Object\]/,article);
+    }
+    console.log('Прямой вызов статей · '+articles.length);
+    const readonly=await page.context().newPage();
+    readonly.on('pageerror',err=>errors.push(err));
+    await readonly.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new Error('Недоступно')}}));
+    await readonly.goto(url);
+    await readonly.click('#tabMapBtn');
+    assert.match(await readonly.innerText('#mapStatus'),/остановлено/);
+    const [emergency]=await Promise.all([readonly.waitForEvent('download'),readonly.click('#exportJson')]);
+    assert.equal(JSON.parse(fs.readFileSync(await emergency.path())).hexes.length,25);
+    await readonly.close();
+    assert.deepEqual(errors,[]);
+}
+(async()=>{
+    const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium', args:['--no-sandbox']});
+    try { const context = await browser.newContext(); await test(await context.newPage()); console.log('UI OK'); }
+    finally { await browser.close(); }
+})().catch(err=>{console.error(err);process.exitCode=1});

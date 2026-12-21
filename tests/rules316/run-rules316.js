@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Нормативные тесты итерации II.1 (ПсИУ 3.3.16).
+// Нормативные тесты итерации II.1 (ПсИУ 3.3.22 XVIII).
 // Запуск: node tests/rules316/run-rules316.js
 'use strict';
 
@@ -84,9 +84,9 @@ const pop = PSIU.population;
 
 // ---------- tests ----------
 
-test('движок объявляет редакцию 3.3.16', () => {
-  assert.strictEqual(PSIU.VERSION, '3.3.16');
-  assert.strictEqual(PSIU.REVISION, '11.12.2026');
+test('движок объявляет редакцию 3.3.22 XVIII', () => {
+  assert.strictEqual(PSIU.VERSION, '3.3.22 XVIII');
+  assert.strictEqual(PSIU.REVISION, '19.12.2026');
 });
 
 test('все 11 столбцов совпадают с фикстурой', () => {
@@ -116,7 +116,7 @@ test('реестр не содержит старых групп 2.0', () => {
   });
 });
 
-test('людские ветви ссылаются на статьи 3.3.16 «Человек/Солдаты/Разбойники/Мирные жители/Заклинатель»', () => {
+test('людские ветви ссылаются на статьи 3.3.22 XVIII «Человек/Солдаты/Разбойники/Мирные жители/Заклинатель»', () => {
   const allowed = ['human', 'human-soldiers', 'human-bandits', 'human-peasants', 'human-spellcaster',
     'human-hunter', 'human-woodcutter', 'human-shepherd', 'human-drover', 'human-guide',
     'human-caravan', 'human-fishermen', 'human-ferryman'];
@@ -151,7 +151,7 @@ test('базовая карточка: ранения, атаки, Мораль 
   });
 });
 
-test('ключевые статьи 3.3.16 имеют новые показатели', () => {
+test('ключевые статьи 3.3.22 XVIII имеют новые показатели', () => {
   const at = (id, field) => PSIU.creature(id)[field];
   assert.deepStrictEqual(at('anakim', 'wounds'), { kind: 'fixed', value: 15 });
   assert.deepStrictEqual(at('bugbear', 'wounds'), { kind: 'fixed', value: 4 });
@@ -182,18 +182,11 @@ test('статья «Гоблин» на болоте 6 сохраняется �
   assert.strictEqual(res.selected, 'goblin');
 });
 
-test('ночная ячейка лесистых холмов 10: днём только тэнгу, ночью выбор из двух', () => {
-  let rng = rngFactory([]);
-  const day = PSIU.resolveCell('woodedHills', 10, { time: 'day' }, rng);
-  assert.strictEqual(day.status, 'resolved');
-  assert.strictEqual(day.selected, 'tengu');
-  assert.strictEqual(rng.used(), 0);
-
-  rng = rngFactory([4]);
-  const night = PSIU.resolveCell('woodedHills', 10, { time: 'night' }, rng);
-  assert.strictEqual(night.status, 'resolved');
-  assert.strictEqual(night.selected, 'goblin');
-  assert.strictEqual(rng.used(), 1);
+test('ночью у реки на 4 доступны асраи', () => {
+  const night = PSIU.resolveCell('rivers',4,{time:'night',water:'river'},rngFactory([6]));
+  assert.strictEqual(night.selected,'asrai');
+  const day = PSIU.resolveCell('rivers',4,{time:'day',water:'river'},rngFactory([6]));
+  assert.deepStrictEqual(day.candidates,['naga','fairy']);
 });
 
 test('без времени суток ночная ячейка требует уточнения и не бросает', () => {
@@ -255,7 +248,7 @@ test('чащоба 11: тропа включает замену на 4–6 (к6)
 
 test('болото 9: гать включает замену на 4–6 (к6)', () => {
   const rng = rngFactory([4]);
-  const res = PSIU.resolveCell('swamp', 9, { ford: true }, rng);
+  const res = PSIU.resolveCell('swamp', 9, { causeway: true }, rng);
   assert.strictEqual(res.selected, 'human-bandits');
   assert.strictEqual(rng.used(), 1);
 });

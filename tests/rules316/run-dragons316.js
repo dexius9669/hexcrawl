@@ -201,24 +201,24 @@ test('магия: Ум 9 не даёт доступа, Ум 10 даёт', () => 
 
   const high = D.create(known({ int: 10 }), rng([]));
   assert.strictEqual(high.magic.magicAccess, true);
-  assert.strictEqual(high.magic.spells.length, 23);
+  assert.strictEqual(high.magic.spells.length, 24);
   assert.ok(high.magic.spells.every(f => f.id.indexOf('common-') !== 0));
 });
 
-test('магия: три каталога принадлежности 17/23/17', () => {
+test('магия: три каталога принадлежности 19/24/19', () => {
   const light = D.create(known({ traits: ['Храбрый', 'Кровожадный', 'Болтливый'] }), rng([]));
   assert.strictEqual(light.affiliation, 'light');
-  assert.strictEqual(light.magic.spells.length, 17);
+  assert.strictEqual(light.magic.spells.length, 19);
   assert.ok(light.magic.spells.every(f => f.id.indexOf('light-') === 0));
 
   const neutral = D.create(known({ traits: ['Трусливый', 'Кровожадный', 'Болтливый'] }), rng([]));
   assert.strictEqual(neutral.affiliation, 'neutral');
-  assert.strictEqual(neutral.magic.spells.length, 23);
+  assert.strictEqual(neutral.magic.spells.length, 24);
   assert.ok(neutral.magic.spells.every(f => f.id.indexOf('special-') === 0));
 
   const dark = D.create(known({ greed: 8, traits: ['Обжора', 'Кровожадный', 'Болтливый'] }), rng([]));
   assert.strictEqual(dark.affiliation, 'dark');
-  assert.strictEqual(dark.magic.spells.length, 17);
+  assert.strictEqual(dark.magic.spells.length, 19);
   assert.ok(dark.magic.spells.every(f => f.id.indexOf('dark-') === 0));
 });
 

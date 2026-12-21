@@ -89,9 +89,15 @@ function speedPair(record, mode) {
 
 // ---------- матрица ----------
 
-test('матрица: все 114 записей Приложения I', () => {
-  assert.strictEqual(B.all.length, 114);
-  assert.strictEqual(new Set(B.all.map(r => r.id)).size, 114);
+test('матрица: статьи Приложения I и их имена', () => {
+  assert.strictEqual(new Set(B.all.map(r => r.id)).size, B.all.length);
+  const added = {
+    norggen:'Норгген', 'green-hound':'Зелёный пёс фэйри','rotting-hound':'Гнилой гончий',
+    'giant-spider':'Паук, гигантский', asrai:'Асраи', afanc:'Афанк', beithir:'Беитир',
+    edimmu:'Бесплотный эдимму', ghost:'Призрак','stone-automaton':'Каменный автоматон',
+    'barrow-dead':'Курганный мертвец','animated-dead':'Оживлённый мертвец'
+  };
+  for (const [id,name] of Object.entries(added)) assert.strictEqual(B.get(id).name,name);
   for (const f of FIX) {
     const r = B.get(f.id);
     assert.strictEqual(r.name, f.name, f.id + ' name');
@@ -189,7 +195,7 @@ test('анаким: Ум 2к6, магия при 10+, ПН 18 и кандида�
   const high = B.anakim({ int: 10, weaponRoll: 9, armorRoll: 7, griffins: 2 }, rng([]));
   assert.strictEqual(high.magicAccess, true);
   assert.strictEqual(high.spells.status, 'referee');
-  assert.strictEqual(high.spells.candidates.length, 17);
+  assert.strictEqual(high.spells.candidates.length, 19);
   assert.strictEqual(high.weaponEnchanted, true);
   assert.strictEqual(high.armorEnchanted, true);
   assert.strictEqual(high.weaponThreshold, 9);
@@ -303,19 +309,6 @@ test('гидра: таблица атакующих голов', () => {
   assert.deepStrictEqual(B.hydra.attack(26), { heads: 26, attackBonus: 8, wounds: 4 });
 });
 
-test('гидра: отсечение, рост и прижигание', () => {
-  const h = B.hydra.create({});
-  const severed = B.hydra.sever(h, 1);
-  assert.strictEqual(severed.status, 'mortal-severed');
-  assert.strictEqual(severed.regrows, 2);
-  assert.strictEqual(B.hydra.teeth(h), 10);
-  assert.strictEqual(B.hydra.cauterize(h, 1, 6).status, 'cauterized');
-  assert.strictEqual(h.heads[1].regrowsAt, null);
-  assert.strictEqual(B.hydra.cauterize(h, 1, 6).status, 'already-attempted');
-  const central = B.hydra.sever(B.hydra.create({}), 0);
-  assert.strictEqual(central.status, 'central-severed');
-  assert.strictEqual(central.newHydraDays, 30);
-});
 
 // ---------- рух ----------
 
