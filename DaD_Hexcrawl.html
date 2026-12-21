@@ -16396,6 +16396,19 @@ var PSIU316 = (function () {
 
 </script>
 <script>
+    function belongsToHex(o, h, earlier) {
+        if (!Number.isSafeInteger(o.q) || !Number.isSafeInteger(o.r) || o.q < 0 || o.r < 0) return false;
+        const c = fineCenter(o.q, o.r);
+        if (!pointInHex(centerOf(h.col, h.row), c.x, c.y)) return false;
+        // buildFineGrid assigns a shared boundary to the first parent in file order.
+        for (let col = h.col - 1; col <= h.col + 1; col++) {
+            for (let row = h.row - 1; row <= h.row + 1; row++) {
+                if (earlier.has(col + ':' + row) && pointInHex(centerOf(col, row), c.x, c.y)) return false;
+            }
+        }
+        return true;
+    }
+
     function validateMap(map) {
         const whole = n => Number.isSafeInteger(n) && n >= 0;
         function requireThat(ok, message) { if (!ok) throw new Error(message); }
@@ -16425,7 +16438,6 @@ var PSIU316 = (function () {
                     !cells.has(h.col + ':' + h.row),
                 'Повтор или неверные координаты гекса.'
             );
-            cells.add(h.col + ':' + h.row);
             requireThat(
                 h.terrain && typeof h.terrain.name === 'string' && Array.isArray(h.objects),
                 'Повреждён рельеф или список объектов.'
@@ -16440,13 +16452,7 @@ var PSIU316 = (function () {
                     requireThat(o[field] == null || typeof o[field] === 'string', 'Повреждено описание объекта.');
                 objects.add(o.id);
                 if (map.version >= 3)
-                    requireThat(
-                        Number.isInteger(o.q) &&
-                            Number.isInteger(o.r) &&
-                            Math.abs(o.q) < 2000 &&
-                            Math.abs(o.r) < 2000,
-                        'Неверные координаты объекта.'
-                    );
+                    requireThat(belongsToHex(o, h, cells), 'Объект карты находится вне указанного гекса.');
                 ['ox', 'oy', 'u', 'v', 'km', 'miles'].forEach(function (k) {
                     if (o[k] != null)
                         requireThat(
@@ -16455,6 +16461,7 @@ var PSIU316 = (function () {
                         );
                 });
             });
+            cells.add(h.col + ':' + h.row);
         });
         requireThat(
             !map.features ||
@@ -18259,9 +18266,6 @@ function applyMapState(data, source) {
                 const x = h.x + o.u * HEX;
                 const y = h.y + o.v * HEX;
                 const cell = fineCellAtPoint(h, x, y) || nearestFineCell(h, x, y);
-                if (cell) { o.q = cell.q; o.r = cell.r; o.ox = 0; o.oy = 0; }
-            } else if (!fineCellForObject(o) || fineCellForObject(o).parent !== h) {
-                const cell = nearestFineCell(h, h.x, h.y);
                 if (cell) { o.q = cell.q; o.r = cell.r; o.ox = 0; o.oy = 0; }
             }
             delete o.u;

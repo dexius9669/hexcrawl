@@ -42,6 +42,24 @@ async function test(page) {
     assert.deepEqual(saved, exported);
     assert.equal(saved.hexes[0].objects[0].note,'Следы');
     assert.equal(await get(campaign),fixture);
+    const beforeImport = await get(key);
+    for (const [version, q, r] of [[4, 999, 999], [3, 9, 5], [4, -1, 2]]) {
+        // 9.5 is a real cell of a different parent hex.
+        const bad = JSON.parse(fixture).map.data;
+        bad.version = version;
+        Object.assign(bad.hexes[0].objects[0], {q, r, note:'Повреждённая карта'});
+        await page.setInputFiles('#importJson', {
+            name:'damaged.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(bad))
+        });
+        await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+        assert.match(await page.innerText('#placementNote'), /Не удалось/);
+        assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(serializeMapState()))), saved);
+        assert.equal(await get(key), beforeImport);
+        assert.equal(await get(campaign), fixture);
+        await page.reload();
+        await page.click('#tabMapBtn');
+        assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(serializeMapState()))), saved);
+    }
     await page.evaluate(()=>selectObject(hexes[0],hexes[0].objects[0]));
     await page.click('[data-tab=path]');
     await page.selectOption('#pathTask','nav');
@@ -68,6 +86,17 @@ async function test(page) {
     doc.map.data.hexes[0].objects[0].note = 'новее';
     await load({[campaign]:fixture,[campaign+':pending']:JSON.stringify(doc)});
     assert.equal(JSON.parse(await get(key)).hexes[0].objects[0].note,'новее');
+    const damaged = JSON.parse(JSON.stringify(doc));
+    damaged.map.data.hexes[0].objects[0].q = 999;
+    await load({[campaign]:fixture,[campaign+':pending']:JSON.stringify(damaged)});
+    assert.equal(await get(key),null);
+    assert.equal(await get(campaign),fixture);
+    assert.equal(await get(campaign+':pending'),JSON.stringify(damaged));
+    assert.match(await page.innerText('#mapStatus'),/остановлено/);
+    const brokenMap = JSON.stringify(damaged.map.data);
+    await load({[key]:brokenMap});
+    assert.equal(await get(key),brokenMap);
+    assert.match(await page.innerText('#mapStatus'),/остановлено/);
     doc.id = 'other';
     await load({[campaign]:fixture,[campaign+':backup']:JSON.stringify(doc)});
     assert.equal(await get(key),null);
