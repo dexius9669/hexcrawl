@@ -11630,7 +11630,8 @@ var PSIU316 = (function () {
             var profile = source.profile;
             var eligible = [], presenceChecks = [];
             if (!historical) for (var n = 0; n < population; n++) {
-                var check = profile.on2d6 ? rng.d2d6('Наличие сокровищ') : null;
+                // У первого владельца наличие уже могло определиться при встрече.
+                var check = profile.on2d6 ? ((n === 0 ? entry.firstPresence : null) ?? rng.d2d6('Наличие сокровищ')) : null;
                 var present = check === null || (check >= profile.on2d6.min && check <= profile.on2d6.max);
                 if (check !== null) presenceChecks.push({ inhabitant: n, sum: check, present: present });
                 if (present) eligible.push(n);
@@ -11909,11 +11910,11 @@ var PSIU316 = (function () {
             return state.treasure;
         }
         if (cls.treasure === 'special:ogre') {
-            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('ogre-money', 'individual', { owner: 'Огры', roleKey: 'ogres', count: pop.byRole['ogres'] || 0, profile: FAE_TREASURE.troll.ogre, note: 'Отдельная проверка 11–12 (2к6) для каждого огра' })] };
+            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('ogre-money', 'individual', { owner: 'Огры', roleKey: 'ogres', count: pop.byRole['ogres'] || 0, profile: FAE_TREASURE.troll.ogre, firstPresence: state.firstPresence, note: 'Отдельная проверка 11–12 (2к6) для каждого огра' })] };
             return state.treasure;
         }
         if (cls.treasure === 'special:trau') {
-            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('trau-gems', 'individual', { owner: 'Трау', roleKey: 'trau', count: pop.byRole['trau'] || 0, profile: FAE_TREASURE.troll.trau, note: 'Отдельная проверка 11–12 (2к6) для каждого трау' })] };
+            state.treasure = { status: 'aggregate', final: true, entries: [lairTreasureEntry('trau-gems', 'individual', { owner: 'Трау', roleKey: 'trau', count: pop.byRole['trau'] || 0, profile: FAE_TREASURE.troll.trau, firstPresence: state.firstPresence, note: 'Отдельная проверка 11–12 (2к6) для каждого трау' })] };
             return state.treasure;
         }
         if (cls.treasure === 'special:cyclops') {
@@ -12089,7 +12090,10 @@ var PSIU316 = (function () {
         }
         var rng = opts.rng || createRollSource([]);
         if (articleId === 'naga' && generation.result?.palace) copy.naga = generation.result.palaceNaga;
+        if (lairEncounterInLair(encounter, generation) && encounter.treasure?.entries)
+            copy.treasure = lairClone(encounter.treasure);
         var state = lairStart(articleId, copy, rng);
+        if (lairEncounterInLair(encounter, generation)) state.firstPresence = generation.result?.treasureRoll;
         if (state.status === 'not-applicable') return state;
         state.encounterLinked = true;
         if (opts.treasure !== undefined) state.treasure = state.knownTreasure = lairClone(opts.treasure);
@@ -14435,7 +14439,10 @@ var PSIU316 = (function () {
         var handler = BESTIARY_SPECIAL[articleId];
         if (!handler) throw new Error('Нет особой процедуры для статьи: ' + articleId);
         var before = rng.log ? rng.log().length : 0;
+        if (articleId === 'trau' && opts.total !== undefined) opts = {...opts, count:opts.total};
         var result = bestiarySpecial(articleId, opts, rng);
+        if (articleId === 'trau' && result.count === 3)
+            result.wounds = {kind:'text', text:'взрослые (2) — 12, детёныш (1) — 9'};
         var rolls = rng.log ? rng.log().slice(before) : [];
         if (result.status === 'needs-decision' || result.status === 'needs-context' || result.status === 'needs-form' || result.status === 'needs-age-step') {
             return {
@@ -15448,7 +15455,11 @@ var PSIU316 = (function () {
                 lair: ['lair', 'treasure', 'terminal'],
                 treasure: ['treasure', 'terminal']
             };
-            (fields[stageName] || []).forEach(function (field) { out[field] = null; });
+            (fields[stageName] || []).forEach(function (field) {
+                if (index > order.indexOf('generation') && index < order.indexOf('lair') &&
+                    (field === 'lair' || field === 'treasure')) return;
+                out[field] = null;
+            });
             out.stage = stageName;
             out.status = 'started';
             out.paused = false;
@@ -15456,7 +15467,37 @@ var PSIU316 = (function () {
             out.terminal = null;
             if (['time', 'check', 'table', 'generation', 'activity', 'placement', 'detection'].indexOf(stageName) >= 0) out.contact = null;
         }
-        if (patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined || patch.night !== undefined) {
+        // Поля одной формы относятся к уже состоявшейся встрече.
+        // Сначала проверяем всю поправку на копии, до продолжения и бросков.
+        if (out.generation && Object.keys(patch).length &&
+            Object.keys(patch).every(k => ['time','terrain','activity','total'].includes(k))) {
+            if (patch.time !== undefined) {
+                encounterApplyTimePatch(out, patch);
+                if (out.timePeriod !== 'eveningOrNight') out.night = out.input.night = false;
+                out.context.time = encounterContextTime(out.timePeriod, out.night);
+                out.input.context = ii5Clone(out.context);
+            }
+            if (patch.terrain !== undefined) out.terrain = out.input.terrain = travelTerrain(patch.terrain).id;
+            if (patch.activity !== undefined) {
+                out.activity = encounterActivity({known:patch.activity});
+                out.input.activity = patch.activity;
+            }
+            if (patch.total !== undefined && ii5Whole(patch.total, 'Численность', true) !== out.generation.total) {
+                if (out.articleId === 'goblin' && out.generation.party?.rolled?.bugbearCheck != null) {
+                    out.input.fae = {...out.input.fae, bugbearCheck:out.generation.party.rolled.bugbearCheck >= 8};
+                }
+                out.input.total = patch.total;
+                out.input.knownPopulation = true;
+                out.decisions = {};
+                out.generation = out.lair = out.treasure = null;
+                out.stage = 'generation';
+            } else {
+                out.stage = out.generation.status === 'resolved' ? 'placement' : 'generation';
+            }
+            out.placement = out.pending = out.terminal = null;
+            out.status = 'started';
+            out.paused = false;
+        } else if (patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined || patch.night !== undefined) {
             invalidateFrom('time');
             encounterApplyTimePatch(out, patch);
         } else if (patch.terrain !== undefined || patch.route !== undefined || patch.periodTerrain !== undefined) {
@@ -15644,7 +15685,7 @@ var PSIU316 = (function () {
         for (const part of g.parts || []) byRole[part.key] = (byRole[part.key] || 0) + part.count;
         if (st.articleId === 'ogre') byRole.ogres = g.total;
         if (st.articleId === 'trau') byRole.trau = g.total;
-        const loot = lairBuildTreasure({articleId:st.articleId, outside, population:{byRole}}, {}, rng);
+        const loot = lairBuildTreasure({articleId:st.articleId, outside, firstPresence:g.result?.treasureRoll, population:{byRole}}, {}, rng);
         if (outside) {
             delete loot.communal;
             for (const entry of loot.entries) delete entry.lairExtraProfile;
@@ -20968,6 +21009,8 @@ function applyCorrection() {
     if (!Object.keys(patch).length) throw new Error('Не выбрано ни одного исправления.');
     var st = P.encounters.correct(state.encounter, patch);
     st = P.encounters.advance(st, null, source());
+    if (state.lairOrigin === 'encounter' && !st.lair && patch.total !== undefined &&
+        patch.total !== state.encounter.generation?.total) state.lairOrigin = 'independent';
     state.encounter = st;
     renderEncounter();
 }
