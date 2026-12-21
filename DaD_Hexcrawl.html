@@ -2068,6 +2068,7 @@ div.enc-cache {
                 <label class="field"><span>Водоём</span>
                     <select id="encWater">
                         <option value="">Не указан</option>
+                        <option value="none">Вдали от воды</option>
                         <option value="river">Река</option>
                         <option value="lake">Озеро</option><option value="lake-big">Большое озеро</option>
                     </select>
@@ -2085,6 +2086,10 @@ div.enc-cache {
                 <label class="check"><input type="checkbox" id="encConfrontation"> Прямое столкновение</label>
                 <label class="check"><input type="checkbox" id="encRollSurprise"> Проверить внезапность</label>
                 <label class="check"><input type="checkbox" id="encRollReaction"> Проверить реакцию</label>
+                <label class="check"><input type="checkbox" id="encGraveyard"> Группа призраков на кладбище или месте массовой гибели</label>
+                <label class="check"><input type="checkbox" id="encHumanWoman"> Среди путников есть человеческая женщина (кентавры)</label>
+                <label class="check"><input type="checkbox" id="encRangerWarning"> Егерь в знакомом лесу предупредил отряд</label>
+                <label class="check"><input type="checkbox" id="encCatWarning"> Кошачьи предупредили о засаде тигбануа</label>
                 <label class="check"><input type="checkbox" id="encIntentionsKnown"> Намерения известны</label>
             </div>
             <fieldset class="psiu-fieldset">
@@ -2128,6 +2133,7 @@ div.enc-cache {
                     <label class="check"><input type="checkbox" id="encDetectTracks"> Следы</label>
                     <label class="check"><input type="checkbox" id="encDetectDirect"> Прямое обнаружение</label>
                     <label class="check"><input type="checkbox" id="encDetectRangerSearch"> Егерь ищет</label>
+                    <label class="check"><input type="checkbox" id="encDetectSmuggler"> Уклонением руководит Контрабандист в знакомых обстоятельствах</label>
                     <label class="check"><input type="checkbox" id="encDetectRangerEvasion"> Егерь уклоняется</label>
                     <label class="check"><input type="checkbox" id="encDetectRangerFamiliar"> Знакомая среда</label>
                 </div>
@@ -2618,10 +2624,10 @@ var PSIU316 = (function () {
         lair: 'В логове 11–20 огров.'
     });
     defineCreature('changeling', 'Подменыш', GROUPS.peoples, 5, 1, 0, { ground: [12, 24] }, {
-        number: N()
+        number: fixed(1)
     });
     defineCreature('trau', 'Трау', GROUPS.peoples, 12, 2, 1, { ground: [18, 36] }, {
-        number: complex('Поодиночке или парами; трое — два взрослых и детёныш (7 ранений)'),
+        number: complex('Поодиночке или парами; трое — два взрослых и детёныш (9 ранений)'),
         lair: 'Пещеры в горах и на морском берегу.'
     });
 
@@ -2695,8 +2701,8 @@ var PSIU316 = (function () {
         treasure: 'У каждого к6 бронзовых; в логове клад джинна 1-й ступени.'
     });
     defineCreature('djinn', 'Джинн', GROUPS.spirits, 5, '2 (оружие или вихрь)', 'none', { ground: [15, 30], fly: [48, 96] }, {
-        number: fixed(1),
-        lair: 'Жилище в лесу, пустыне или на болоте; в городе обычно один.',
+        number: approximate(1,6,'На 1 (к6) встречаются к6 джиннов, иначе один.'),
+        lair: 'В лесу или на болоте на 4–5 (2к6).',
         treasure: 'Клад джинна (основа 1-й ступени).'
     });
     defineCreature('ifrit', 'Ифрит', GROUPS.spirits, 9, 6, 'none', { ground: [21, 42], fly: [72, 144] }, {
@@ -3181,6 +3187,7 @@ var PSIU316 = (function () {
         if (typeof ctx.shore === 'boolean') out.shore = ctx.shore;
         if (typeof ctx.settlement === 'boolean') out.settlement = ctx.settlement;
         if (typeof ctx.ford === 'boolean') out.ford = ctx.ford;
+        if (ctx.graveyard || ctx.massDeath) out.graveyard = true;
         return out;
     }
 
@@ -6859,7 +6866,7 @@ var PSIU316 = (function () {
 
     function bestiaryGriffin(opts, rng) {
         opts = opts || {};
-        var number = opts.number !== undefined ? opts.number : rng.d3('к3 грифонов');
+        var number = opts.total ?? opts.number ?? rng.d3('к3 грифонов');
         var terrain = opts.terrain || 'other';
         var inNest = opts.nest;
         var nestRoll = null;
@@ -6869,7 +6876,7 @@ var PSIU316 = (function () {
                 inNest = nestRoll >= 7 && nestRoll <= 8;
             } else inNest = false;
         }
-        if (inNest) number *= 2;
+        if (inNest && opts.total === undefined) number *= 2;
         var nestLocation = null;
         if (inNest && terrain === 'mountains') {
             var l = rng.d2d6('2к6 расположения гнезда');
@@ -11035,7 +11042,8 @@ var PSIU316 = (function () {
             state.discovered = { status: opts.mode === 'visit' ? 'known' : 'prepared', rng: false, note: 'Логово готовится или уже известно' };
         }
 
-        var popInfo = lairPopulationFor(articleId, opts, rng);
+        var popInfo = opts.encounterPopulation ? lairClone(opts.encounterPopulation) : lairPopulationFor(articleId, opts, rng);
+        if (popInfo.lairKind) state.lairType = popInfo.lairKind;
         state.popInfo = {
             status: popInfo.status,
             source: popInfo.source || null,
@@ -12089,6 +12097,16 @@ var PSIU316 = (function () {
             copy.populationNumber = generation.total;
         }
         var rng = opts.rng || createRollSource([]);
+        if (lairEncounterInLair(encounter,generation) && opts.population === undefined) {
+            if (generation.home) copy.encounterPopulation = generation.home;
+            if (articleId === 'ifrit' && generation.result) {
+                copy.trapped = generation.result.trapped;
+                copy.trapMultiplier = generation.result.multiplier;
+            }
+            if (articleId === 'trau') copy.count = generation.total;
+            if (articleId === 'griffin') copy.griffin = generation.result;
+            if (articleId === 'roc') copy.roc = generation.result;
+        }
         if (articleId === 'naga' && generation.result?.palace) copy.naga = generation.result.palaceNaga;
         if (lairEncounterInLair(encounter, generation) && encounter.treasure?.entries)
             copy.treasure = lairClone(encounter.treasure);
@@ -13040,6 +13058,7 @@ var PSIU316 = (function () {
             : (opts.searching && opts.searching.activeSearch !== undefined ? Boolean(opts.searching.activeSearch) : true);
         var rangerSearch = detectionRangerBonus(opts, 'search');
         var rangerEvasion = detectionRangerBonus(opts, 'evasion');
+        const smuggler = !rangerEvasion.applies && opts.smugglerEvasion && opts.smugglerFamiliar;
         var override = opts.override !== undefined ? opts.override : 0;
         if (typeof override !== 'number' || !isFinite(override)) throw new Error('Поправка Рефери должна быть числом');
 
@@ -13157,6 +13176,7 @@ var PSIU316 = (function () {
         if (opts.tracks) modifier += 2;
         if (rangerSearch.applies) modifier += rangerSearch.modifier;
         if (rangerEvasion.applies) modifier += rangerEvasion.modifier;
+        else if (smuggler) modifier--;
         var dice;
         var sum;
         if (opts.dice) {
@@ -13194,6 +13214,7 @@ var PSIU316 = (function () {
                 tracks: opts.tracks ? 2 : 0,
                 rangerSearch: rangerSearch.applies ? rangerSearch.modifier : 0,
                 rangerEvasion: rangerEvasion.applies ? rangerEvasion.modifier : 0,
+                smugglerEvasion: smuggler ? -1 : 0,
                 override: override
             },
             notes: [rangerSearch.note, rangerEvasion.note].filter(Boolean)
@@ -13259,9 +13280,11 @@ var PSIU316 = (function () {
                 source = 'known';
             } else {
                 var face = rng.d6('к6 внезапности: ' + side.id);
-                value = face <= 2;
+                const special = side.id==='party' && opts.ambush && ['lion','tiger','tigbanua'].includes(opts.articleId);
+                const threshold = special ? 3 : (side.rangerWarning || (side.id==='party' && opts.rangerWarning)) ? 1 : 2;
+                value = face <= threshold;
                 rolled = true;
-                out.push({ id: side.id, surprised: value, roll: face, source: 'roll' });
+                out.push({ id: side.id, surprised: value, roll: face, threshold, source: 'roll' });
                 return;
             }
             out.push({ id: side.id, surprised: value, roll: null, source: source });
@@ -13324,6 +13347,15 @@ var PSIU316 = (function () {
         var known = opts.known !== undefined ? reactionKnown(opts.known) : null;
         if (known) {
             return { status: 'known', check: false, reaction: known, total: null, rng: false, source: 'Встречи. Реакция' };
+        }
+        if (opts.articleId === 'centaur') {
+            const total = rng.d2d6('Реакция кентавров');
+            const extra = opts.humanWoman && total===7 ? rng.d6('Кентавры при результате 7') : null;
+            const attack = total <= (opts.humanWoman ? 3 : 5);
+            const invite = opts.humanWoman ? total>=8 || extra>=4 : total>=9;
+            return {status:'resolved',check:true,rng:true,total,extra,source:'Приложение I. Кентавр',
+                reaction:{id:attack?'attack':invite?'invite':'pass',
+                    label:attack?'Нападают':invite?'Приглашают в гости':'Пропускают путников'}};
         }
         var peoples = opts.peoples || (opts.relation && opts.relation.peoples);
         if (peoples) {
@@ -14175,6 +14207,11 @@ var PSIU316 = (function () {
         var inLair = encounterPopulationInLair(opts);
         // An outside encounter's size is not a fallback for an unknown lair.
         var model = inLair ? record.lairNumber : record.number;
+        if (articleId === 'ghost') model = opts.context?.graveyard || opts.context?.massDeath ? approximate(2,12) : fixed(1);
+        if (articleId === 'lycanthrope' || articleId.startsWith('lycanthrope-')) model = REGISTRY.lycanthrope.number;
+        if (articleId === 'centaur') model = inLair ? approximate(4,24) : approximate(1,6);
+        if (articleId === 'griffin') model = inLair ? approximate(2,6) : approximate(1,3);
+        if (articleId === 'trau') model = approximate(1,3);
         if (articleId === 'ogre') model = OGRE_POPULATIONS[inLair ? 'lair' : 'outside'];
         if (articleId === 'tengu') model = TENGU_POPULATIONS[inLair ? 'city' : 'patrol'];
         var min = known ? 0 : (model && model.min !== undefined ? model.min : 1);
@@ -14502,6 +14539,7 @@ var PSIU316 = (function () {
     function encounterSpecialTotal(articleId, result, opts) {
         var record = encounterRecord(articleId);
         if (opts.total !== undefined) return encounterReadPopulation(opts.total, encounterPopulationDecision(articleId, opts));
+        if (articleId === 'griffin') return result.number;
         if (result && result.count !== undefined) return ii5Whole(result.count, 'Численность');
         if (result && result.total !== undefined && isWholeNumber(result.total)) return result.total;
         if (result && result.parts) return encounterPartTotal(result.parts, true);
@@ -14509,12 +14547,94 @@ var PSIU316 = (function () {
         return null;
     }
 
+    function encounterHome(articleId,opts,rng) {
+        const before = rng.log().length;
+        const params = {};
+        if (articleId === 'djinn' && opts.total !== undefined) {
+            if (opts.total>11 || (opts.lairKind==='cave' && opts.total>3) || (opts.lairKind==='castle' && opts.total<2))
+                throw Error('В пещере 1–3 джинна, в замке 2–11 с повелителем.');
+            params.lairKind = opts.lairKind || (opts.total<=3?'cave':'castle');
+            if (params.lairKind === 'cave') params.djinn = opts.total;
+            else params.ordinaryDjinn = opts.total-1;
+        }
+        if (articleId === 'centaur' && opts.total !== undefined) {
+            const options = [];
+            for (let men=1;men<=6;men++) for (let children=1;children<=6;children++) {
+                const women = opts.total-men-children;
+                if (women>=2 && women<=12) options.push({men,women,children});
+            }
+            const labels = options.map(o=>'Мужчин '+o.men+', женщин '+o.women+', детей '+o.children);
+            if (!labels.length) throw Error('В стойбище от 4 до 24 кентавров.');
+            if (!opts.decisions?.household && labels.length>1)
+                return {status:'needs-decision',kind:'special',articleId,needs:[{id:'household',label:'Состав стойбища',options:labels}],
+                    partial:{kind:'household',articleId,options:opts},rng:false};
+            const choice = options[labels.length===1 ? 0 : labels.indexOf(opts.decisions.household)];
+            if (!choice) throw Error('Выберите состав стойбища.');
+            Object.assign(params,choice);
+        }
+        const home = lairSpecialPopulation(articleId,params,rng);
+        const rolls = rng.log().slice(before);
+        return finishEncounterHome(articleId,home,rolls,opts.decisions || {});
+    }
+
+    function finishEncounterHome(articleId,home,rolls,decisions) {
+        if (home.decisions.length) {
+            const spec = home.decisions[0];
+            if (decisions[spec.id] === undefined)
+                return {status:'needs-decision',kind:'special',articleId,needs:home.decisions,rolls,
+                    partial:{kind:'home',articleId,home,rolls},rng:!!rolls.length};
+            home = lairClone(home);
+            home.roles[0].count = encounterReadPopulation(decisions[spec.id],spec);
+            home.population = lairPopulation(home.roles,{source:'djinn-castle'});
+            home.hoardCount = home.roles[0].count+1;
+            home.decisions = [];
+        }
+        const parts = home.roles.map(p=>({...p,includedInTotal:p.key!=='satyrs'}));
+        return {status:'resolved',kind:'special',articleId,home,parts,total:encounterPartTotal(parts,true),
+            allTotal:encounterPartTotal(parts,false),rolls,rng:!!rolls.length,source:REGISTRY[articleId].source};
+    }
+
+    const chickStages = {10:['newborn','Новорождённые'],11:['fledged','Оперившиеся'],12:['grown','Подросшие']};
+    function finishRoc(result,rolls,decisions,rng) {
+        const stage = chickStages[result.roll];
+        if (stage && !result.chicks.length) {
+            const [age,label] = stage;
+            const spec = {id:'chicks',kind:'count',label:label+' птенцы',min:1,max:2};
+            if (decisions.chicks === undefined)
+                return {status:'needs-decision',kind:'special',articleId:'roc',result,rolls,needs:[spec],
+                    partial:{kind:'roc',articleId:'roc',result,rolls},rng:true};
+            const count = encounterReadPopulation(decisions.chicks,spec);
+            const before = rng.log().length;
+            result = ii5Clone(result);
+            for (const k of ['pendingNewborns','pendingFledged','pendingGrown']) delete result[k];
+            for (let i=0;i<count;i++) result.chicks.push(rocChick(age,rng));
+            rolls = rolls.concat(rng.log().slice(before));
+        }
+        result.combatants = result.adults.concat(result.chicks);
+        const parts = result.combatants.map((bird,i)=>{
+            const age = bird.stage ? stage[1]+' птенцы' : 'Взрослая птица';
+            return encounterPart('roc-'+i,age+' ('+(bird.sex==='male'?'самец':'самка')+', ранения '+bird.wounds+')',
+                1,'roc-'+bird.sex,'rankAndFile');
+        });
+        return {status:'resolved',kind:'special',articleId:'roc',result,parts,total:parts.length,
+            allTotal:parts.length,rolls,rng:!!rolls.length,source:result.source};
+    }
+
     function encounterSpecialGenerate(articleId, opts, rng) {
         var handler = BESTIARY_SPECIAL[articleId];
         if (!handler) throw new Error('Нет особой процедуры для статьи: ' + articleId);
         var before = rng.log ? rng.log().length : 0;
+        const inside = encounterPopulationInLair(opts);
+        if (articleId === 'ifrit' && !inside) opts = {...opts,trapped:false};
+        if (articleId === 'griffin') opts = {...opts,nest:opts.nest ?? inside};
+        if (articleId === 'djinn') {
+            const count = opts.total ?? (rng.d6('Численность джиннов')===1 ? rng.d6('к6 джиннов') : 1);
+            opts = {...opts,count,vessel:count===1 && rng.d2d6('Заточение в сосуде')>=7};
+        }
         if (articleId === 'trau' && opts.total !== undefined) opts = {...opts, count:opts.total};
         var result = bestiarySpecial(articleId, opts, rng);
+        if (articleId === 'djinn') Object.assign(result,{count:opts.count,vessel:opts.vessel});
+        if (articleId === 'roc') return finishRoc(result,rng.log().slice(before),opts.decisions || {},rng);
         if (articleId === 'trau' && result.count === 3)
             result.wounds = {kind:'text', text:'взрослые (2) — 12, детёныш (1) — 9'};
         var rolls = rng.log ? rng.log().slice(before) : [];
@@ -14612,6 +14732,14 @@ var PSIU316 = (function () {
                 rolls: [], rng: false, source: record.source
             };
         }
+        if (opts.inLair && ['centaur','djinn'].includes(articleId)) return encounterHome(articleId,opts,rng);
+        if (articleId === 'centaur') {
+            const count = opts.total ?? rng.d6('к6 мужчин-кентавров');
+            return {status:'resolved',kind:'special',articleId,total:count,allTotal:count,
+                parts:[encounterPart('men','Кентавры-мужчины',count,articleId)],source:record.source,rng:opts.total===undefined};
+        }
+        if (articleId === 'ghost' && opts.context?.graveyard && opts.total === undefined)
+            opts = {...opts,total:rng.d2d6('Призраки на кладбище или месте массовой гибели')};
         if (FAE_PEOPLE[articleId]) return encounterFaeGenerate(articleId, opts, rng);
         if (articleId === 'dragon' || articleId === 'dragon-great') return encounterDragonGenerate(articleId, opts, rng);
         if (articleId.indexOf('human') === 0) return encounterHumanGenerate(articleId, opts, rng);
@@ -14648,6 +14776,9 @@ var PSIU316 = (function () {
         if (!partial) throw new Error('Нет приостановленной генерации');
         decisions = decisions || {};
         rng = rng || createRollSource([]);
+        if (partial.kind === 'household') return encounterHome(partial.articleId,{...partial.options,decisions},rng);
+        if (partial.kind === 'home') return finishEncounterHome(partial.articleId,partial.home,partial.rolls,decisions);
+        if (partial.kind === 'roc') return finishRoc(partial.result,partial.rolls,decisions,rng);
         if (partial.kind === 'composition')
             return encounterFaeGenerate(partial.articleId,{...partial.options,decisions},rng);
         if (partial.kind === 'fae') {
@@ -15363,6 +15494,11 @@ var PSIU316 = (function () {
                 continue;
             }
             if (stage === 'detection') {
+                if (out.articleId==='tigbanua' && out.activity?.activity?.id==='ambush' && out.input.catWarning) {
+                    out.detection = {status:'avoided',note:'Кошачьи предупредили о засаде тигбануа. Путники могут избежать встречи.'};
+                    encounterTerminal(out,'avoided',{note:out.detection.note});
+                    return encounterCapture(out,rng,before);
+                }
                 if (!out.input.detection && !out.input.evasion) {
                     out.contact = { status: out.input.confrontation ? 'direct' : 'assumed', source: 'detection-not-requested' };
                     out.stage = 'surprise';
@@ -15420,6 +15556,9 @@ var PSIU316 = (function () {
                         var surpriseInput = Object.assign({}, out.input.surprise || {});
                         if (!surpriseInput.sides && out.input.sides) surpriseInput.sides = out.input.sides;
                         if (!surpriseInput.sides) surpriseInput.sides = [{ id: 'party' }, { id: 'opponent' }];
+                        surpriseInput.articleId = out.articleId;
+                        surpriseInput.ambush = out.activity?.activity?.id === 'ambush';
+                        surpriseInput.rangerWarning ??= out.input.rangerWarning;
                         out.surprise = encounterSurprise(surpriseInput, rng);
                     }
                 }
@@ -15434,6 +15573,8 @@ var PSIU316 = (function () {
                         var reactionInput = Object.assign({}, typeof out.input.reaction === 'object' ? out.input.reaction : {});
                         if (out.input.intentionsKnown) reactionInput.intentionsKnown = true;
                         if (out.input.peoples) reactionInput.peoples = out.input.peoples;
+                        reactionInput.articleId = out.articleId;
+                        reactionInput.humanWoman ??= out.input.humanWoman;
                         out.reaction = encounterReaction(reactionInput, rng);
                     }
                 }
@@ -20208,6 +20349,18 @@ function renderDragon(dragon) {
     return html;
 }
 
+function campFacts(site) {
+    return factList([['Роща гамадриад',site.grove?'да':'нет'],['Сатиры',fmt(site.satyrs)],['Нимфы',esc(site.nymphs)]]);
+}
+
+function ifritFacts(f) {
+    return factList([['ПН',fmt(f.pn)],['Заточение',f.trapped?'да, множитель ×'+fmt(f.multiplier):'нет']]);
+}
+
+function nestText(g) {
+    return g.nestLocation==='mine-entrance'?'<p>Гнездо у входа в рудник.</p>':'<p>Встреча в гнезде.</p>';
+}
+
 function renderGeneration(gen) {
     if (!gen) return '';
     var html = '';
@@ -20225,6 +20378,13 @@ function renderGeneration(gen) {
             html += renderDragon(gen.dragon);
         } else if (gen.kind === 'ordinary' || gen.kind === 'special' || gen.kind === 'variant') {
             html += renderCreatureStats(gen.articleId, gen.result || {});
+            if (gen.articleId==='ifrit' && gen.result) html += ifritFacts(gen.result);
+            if (gen.home?.features) html += campFacts(gen.home.features);
+            if (gen.home?.lairKind) html += '<p>'+(gen.home.lairKind==='cave'?'Пещера':'Замок')+'</p>';
+            if (gen.articleId==='djinn' && gen.result?.count===1)
+                html += '<p>'+(gen.result.vessel?'Заточён в сосуде.':'Не заточён в сосуде.')+'</p>';
+            if (gen.result?.inNest) html += nestText(gen.result);
+            if (gen.result?.eggs?.length) html += '<p>Яиц в кладке · '+fmt(gen.result.eggs.length)+'</p>';
             if (gen.articleId==='naga' && gen.result?.palace) html += '<p>Подводный дворец. Наг во дворце · ' + fmt(gen.result.palaceNaga) + '.</p>';
             if (gen.result && gen.result.note) html += '<p class="psiu-result-note">' + esc(gen.result.note) + '</p>';
         } else if (gen.kind === 'human' && gen.spellcaster) {
@@ -20275,7 +20435,7 @@ function renderEncounter() {
         out.innerHTML = '<p>' + esc([time,terrain,'Встречи нет'].filter(Boolean).join('. ')) + '.</p>' + renderDiceLog(st.rolls, 'встреча');
         return;
     }
-    if (st.generation?.total) {
+    if (st.generation?.total && !st.paused) {
         const party = st.generation.party;
         const goblins = st.articleId === 'goblin' && party?.kind === 'lair';
         const amount = goblins ? party.parts.filter(p=>p.creatureId==='goblin' && p.key !== 'king').reduce((n,p)=>n+p.count,0) : st.generation.total;
@@ -20323,7 +20483,7 @@ function renderEncounter() {
     } else if (shared) {
         body += '<div class="enc-step"><div class="enc-label">Логово</div><div class="enc-val">' + renderLairCompact(shared) +
             '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="lair-open">Открыть в «Логовах»</button></div></div></div>';
-    } else if (st.generation && st.articleId && canInteract) {
+    } else if (st.generation && !st.paused && st.articleId && canInteract) {
         var lairArticle = safeLairArticle(st.articleId);
         if (lairArticle && ['explicit','described'].includes(lairArticle.support) && (st.articleId !== 'naga' || st.generation.result?.palace || st.context?.lair)) {
             body += '<div class="enc-step"><div class="enc-label">Логово</div><div class="enc-val">' +
@@ -20405,12 +20565,19 @@ function renderContextControls(needs) {
         html += '<label class="field"><span>Время суток</span><select id="encPendingTime"><option value="evening">Вечер</option><option value="night">Ночь</option></select></label>';
     }
     if (needSet.water) {
-        html += '<label class="field"><span>Водоём</span><select id="encPendingWater"><option value="river">Река</option><option value="lake">Озеро</option><option value="lake-big">Большое озеро</option></select></label>';
+        html += '<label class="field"><span>Водоём</span><select id="encPendingWater"><option value="none">Вдали от воды</option><option value="river">Река</option><option value="lake">Озеро</option><option value="lake-big">Большое озеро</option></select></label>';
     }
     html += '</div><div class="psiu-checks">';
 
     if (needSet.oasis) html += '<label class="check"><input type="checkbox" id="encPendingOasis"> У оазиса</label><label class="check"><input type="checkbox" id="encPendingSettlement"> У поселения</label><p>Пустыня, 9. У оазиса или поселения таблица допускает джинна. В статье указаны леса, болота и человеческие жилища. Отметьте место, если допускаете встречу с джинном.</p>';
-    if (needSet.lair) html += '<label class="check"><input type="checkbox" id="encPendingLair"> Допустить логово гидры</label><p>Гидра обитает в пустынях, горах и лесах. На 2 таблица допускает её в логове ' + (state.encounter.column==='swamp'?'на границе подходящей местности':'у берега') + '.</p>';
+    if (needSet.lair) {
+        const {column,table} = state.encounter;
+        const sum = table.sum ?? table.dice.reduce((a,b)=>a+b,0);
+        const place = {rivers:'у берега',swamp:'на границе подходящей местности'}[column];
+        const text = place && sum===2 ? 'В таблице указано логово '+place+'.' :
+            'В таблице указана гидра без уточнения места. В статье указаны только логова в пустынях, горах и лесах. Решение принимает Рефери.';
+        html += '<label class="check"><input type="checkbox" id="encPendingLair"> Допустить логово гидры</label><p>Сумма '+sum+'. '+text+'</p>';
+    }
     if (needSet.shore) html += '<label class="check"><input type="checkbox" id="encPendingShore"> Берег тихого озера или бухты</label>';
     if (needSet.ford) html += '<label class="check"><input type="checkbox" id="encPendingFord"> Брод</label>';
     if (needSet.trail) html += '<label class="check"><input type="checkbox" id="encPendingTrail"> Тропа</label>';
@@ -20489,6 +20656,7 @@ function renderDetectionControls(prefix, single) {
         '<label class="check"><input type="checkbox" id="' + prefix + 'Tracks"> Следы</label>' +
         '<label class="check"><input type="checkbox" id="' + prefix + 'Direct"> Прямое обнаружение</label>' +
         '<label class="check"><input type="checkbox" id="' + prefix + 'RangerSearch"> Егерь ищет</label>' +
+        '<label class="check"><input type="checkbox" id="' + prefix + 'Smuggler"> Уклонением руководит Контрабандист в знакомых обстоятельствах</label>' +
         '<label class="check"><input type="checkbox" id="' + prefix + 'RangerEvasion"> Егерь уклоняется</label>' +
         '<label class="check"><input type="checkbox" id="' + prefix + 'RangerFamiliar"> Знакомая среда</label>' +
         '</div>' + (single ? '' : '<label class="check"><input type="checkbox" id="' + prefix + 'Both" data-bilateral-prefix="' + prefix + '"> Оба отряда скрываются</label>' +
@@ -20508,6 +20676,8 @@ function readSingleDetectionForm(prefix) {
         tracks: $(prefix + 'Tracks') ? $(prefix + 'Tracks').checked : false,
         direct: $(prefix + 'Direct') ? $(prefix + 'Direct').checked : false,
         override: override || 0,
+        smugglerEvasion: $(prefix+'Smuggler').checked,
+        smugglerFamiliar: $(prefix+'Smuggler').checked,
         ranger: {
             search: $(prefix + 'RangerSearch') ? $(prefix + 'RangerSearch').checked : false,
             evasion: $(prefix + 'RangerEvasion') ? $(prefix + 'RangerEvasion').checked : false,
@@ -20563,6 +20733,7 @@ function renderSurprise(surprise) {
     if (!surprise || surprise.status === 'not-applicable' || surprise.status === 'not-rolled') return '';
     var html = (surprise.sides || []).map(function (side) {
         return '<div class="psiu-role"><span>' + esc(side.id === 'party' ? 'Отряд' : (side.id === 'opponent' ? 'Противник' : side.id)) + '</span>' +
+            (side.threshold ? ' · '+side.roll+' (порог '+side.threshold+') ' : '') +
             tag(side.surprised ? 'внезапность' : 'без внезапности', side.surprised ? 'warn' : '') + '</div>';
     }).join('');
     if (surprise.mutual) html += '<p class="psiu-result-note">Возможна взаимная внезапность.</p>';
@@ -20790,7 +20961,7 @@ function syncEncMode() {
 function syncEncPopulationBounds() {
     var article = resolveArticleInput($('encArticle').value, true);
     var input = $('encTotal');
-    var spec = article ? P.encounters.populationDecision(article, { context: { lair: $('encLairContext').checked } }) : { min: 1, max: null };
+    var spec = article ? P.encounters.populationDecision(article, { context: { lair: $('encLairContext').checked, graveyard:$('encGraveyard').checked } }) : { min: 1, max: null };
     input.min = spec.min;
     if (spec.max === null) input.removeAttribute('max');
     else input.max = spec.max;
@@ -20841,7 +21012,7 @@ function onEncGenerate(event) {
             article = resolveArticleInput($('encArticle').value);
             if (!article) throw new Error('Выберите встреченную статью.');
             opts.articleId = article;
-            var populationSpec = P.encounters.populationDecision(article, { context: { lair: $('encLairContext').checked } });
+            var populationSpec = P.encounters.populationDecision(article, { context: { lair: $('encLairContext').checked, graveyard:$('encGraveyard').checked } });
             var total = readNumber($('encTotal'), populationSpec.label, populationSpec.min, populationSpec.max === null ? undefined : populationSpec.max, true);
             if (total !== null) opts.total = total;
             if (mode === 'prepared') opts.prepared = { articleId: article };
@@ -20856,6 +21027,10 @@ function onEncGenerate(event) {
         if ($('encOasis').checked) context.oasis = true;
         if ($('encSettlement').checked) context.settlement = true;
         if ($('encLairContext').checked) context.lair = true;
+        if ($('encGraveyard').checked) context.graveyard = true;
+        opts.humanWoman = $('encHumanWoman').checked;
+        opts.rangerWarning = $('encRangerWarning').checked;
+        opts.catWarning = $('encCatWarning').checked;
         if ($('encTrail').checked) context.trail = true;
         if ($('encCauseway').checked) context.causeway = true;
         if ($('encShore').value) opts.shore = context.shore = $('encShore').value === 'yes';
@@ -21405,6 +21580,9 @@ function renderLair() {
         return;
     }
     html += renderLairPopulation(view.population);
+    if (full.popInfo?.ifrit) html += ifritFacts(full.popInfo.ifrit);
+    if (full.popInfo?.griffin) html += nestText(full.popInfo.griffin);
+    if (full.articleId==='centaur' && full.popInfo?.features) html += campFacts(full.popInfo.features);
     html += '<details class="details"><summary>Устройство, охрана и Руны</summary>';
     html += renderLairEntrances(view);
     html += renderLairStructure(view);
@@ -23279,6 +23457,7 @@ function initUi() {
     $('encMode').addEventListener('change', switchEncounterMode);
     $('encArticle').addEventListener('input', syncEncPopulationBounds);
     $('encArticle').addEventListener('change', syncEncPopulationBounds);
+    $('encGraveyard').addEventListener('change', syncEncPopulationBounds);
     $('encLairContext').addEventListener('change', syncEncPopulationBounds);
     $('encOutput').addEventListener('click', onEncClick);
     $('lairForm').addEventListener('submit', onLairGenerate);

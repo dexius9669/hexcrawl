@@ -80,3 +80,104 @@ for(let n=2;n<=12;n++){
 }
 assert.equal(manual('human-peasants',{kind:'peasants'},[4]).generation.total,40);
 assert.equal(E.generate('human-caravan',{},twos(5)).civilians.wagons,5);
+
+// A05–A08. Переход к логову не меняет обитателей и уже известные свойства.
+const inside = {context:{lair:true}};
+const visit = (st,faces=[])=>{
+    const rng = dice(faces);
+    const home = L.fromEncounter(E.deserialize(E.serialize(st)),{deferTreasure:true,rng});
+    rng.assertExhausted();
+    return home;
+};
+assert.equal(manual('ifrit').generation.result.wounds,9);
+for (const [faces,m] of [[[6,6,5],5],[[3,4],1]]) {
+    const st = manual('ifrit',inside,faces);
+    const home = visit(st,[1]);
+    assert.equal(st.generation.result.wounds,9*m);
+    assert.equal(home.population.roles[0].pn,40*m);
+    const loot = L.loot(home,twos());
+    assert.equal(loot.entries[0].hoard.countMultiplier,m);
+    assert.deepEqual(L.loot(home,dice([])),loot);
+}
+for (const [opts,faces,n,vessel] of [
+    [{},[2,3,4],1,true],[{},[1,1,3,3],1,false],[{},[1,6],6,false],
+    [{total:4},[],4,false],[{total:1},[6,6],1,true]]) {
+    const g = manual('djinn',opts,[...faces,2,2]).generation;
+    assert.deepEqual([g.total,g.result.vessel],[n,vessel]);
+}
+assert.equal(visit(manual('djinn',inside,[1,1,5,3])).population.byRole.djinns,3);
+{
+    const castle = manual('djinn',inside,[2,2,1,1]);
+    const st = E.advance(castle,{decisions:{ordinaryDjinn:4}},dice([]));
+    assert.deepEqual(visit(st).population.byRole,{djinns:4,'djinn-lord':1});
+    const rng = dice([3,3,1,3,4,6,2,2]);
+    const nest = E.run({mode:'additional',column:'mountains',terrain:'mountains',time:'day',discoverLair:true,skipActivity:true},rng);
+    rng.assertExhausted();
+    assert.equal(nest.generation.total,6);
+    assert.equal(nest.generation.result.inNest,true);
+    assert.equal(visit(nest).popInfo.griffin.nestLocation,'mine-entrance');
+    assert.equal(manual('griffin',{...inside,total:4}).generation.total,4);
+    const camp = manual('centaur',inside,[1,3,4,2,4,4,3,4,2,2,5]);
+    const site = visit(camp);
+    assert.equal(camp.generation.total,10);
+    assert.deepEqual(site.population.byRole,{men:1,women:7,children:2,satyrs:5});
+    assert.deepEqual(site.popInfo.features,{grove:true,satyrs:5,nymphs:'поблизости'});
+    assert.deepEqual(site.rolled,camp.generation.home.rolled);
+}
+for(const humanWoman of [false,true]) for(let sum=2;sum<=12;sum++) {
+    for(const extra of humanWoman && sum===7 ? [3,4] : [null]) {
+        const st = manual('centaur',{total:3,rollReaction:true,humanWoman},
+            [Math.floor(sum/2),Math.ceil(sum/2),...(extra?[extra]:[])]);
+        const expected = humanWoman ? sum<=3?'attack':sum<=6||extra===3?'pass':'invite' : sum<=5?'attack':sum<=8?'pass':'invite';
+        assert.equal(st.reaction.reaction.id,expected);
+    }
+}
+assert.equal(manual('centaur',{rollReaction:true,intentionsKnown:true},[6]).reaction.status,'not-required');
+
+// A09, A10. Порог относится к жертве. Уточнение местности сохраняет строку.
+for(const id of ['tiger','lion','tigbanua']) {
+    const opts = {skipActivity:false,total:2,rollSurprise:true};
+    const st = manual(id,opts,[1,1,3,3]);
+    assert.deepEqual(st.surprise.sides.map(s=>s.surprised),[true,false]);
+    const ordinary = manual(id,{...opts,rangerWarning:true,activity:'marching'},[2,2]);
+    assert.deepEqual(ordinary.surprise.sides.map(s=>s.surprised),[false,true]);
+    if (id==='tigbanua') assert.equal(manual(id,{...opts,catWarning:true},[1,1]).status,'avoided');
+}
+{
+    const pending = E.run({mode:'additional',column:'jungle',terrain:'jungle',time:'day',skipActivity:true},dice([3,3]));
+    const dry = E.advance(pending,{context:{water:'none'}},dice([6]));
+    assert.equal(dry.articleId,'python');
+    assert.deepEqual(dry.table.dice,[3,3]);
+}
+
+// A12, A13. Яйца не участвуют во встрече.
+assert.equal(manual('roc',{},[3]).generation.total,1);
+for(const [sum,n] of [[7,1],[8,2],[10,4],[11,4],[12,2]]) {
+    const st = manual('roc',{terrain:'mountains'},[Math.floor(sum/2),Math.ceil(sum/2),...(sum<10?[6]:[])]);
+    if (sum>=10) assert.throws(()=>E.advance(st,{decisions:{chicks:3}},dice([])),/1–2/);
+    const done = sum<10 ? st : E.advance(st,{decisions:{chicks:2}},dice([1,1,6,4]));
+    assert.equal(done.generation.total,n);
+    assert.equal(done.generation.result.eggs.length,sum===8?3:0);
+    if(sum>=10) assert.equal(done.generation.result.chicks[0].stage,({10:'newborn',11:'fledged',12:'grown'})[sum]);
+}
+assert.equal(manual('ghost').generation.total,1);
+assert.equal(manual('ghost',{context:{graveyard:true}},[6,6]).generation.total,12);
+assert.equal(manual('ghost',{context:{massDeath:true},total:4}).generation.total,4);
+assert.throws(()=>manual('ghost',{total:4}),/1–1/);
+assert.equal(manual('changeling',{},[1,1,1,1]).generation.total,1);
+for(const form of ['wolf','bear','lion','human']){
+    const id = 'lycanthrope-'+form;
+    assert.throws(()=>manual(id,{total:42}),/1–20/);
+    const st = manual(id,{total:20});
+    assert.equal(E.advance(E.correct(st,{total:42}),null,dice([])).generation.total,42);
+}
+
+// A15. Обе стороны имеют свои условия. Поиск учитывается отдельно.
+for(const rangerEvasion of [false,true]) for(const smugglerEvasion of [false,true]) {
+    const common = {terrain:'open',hiding:5,searching:5,activeSearch:true,smugglerFamiliar:true,rangerFamiliar:true};
+    const checks = P.detection.independentChecks([{...common,smugglerEvasion,rangerEvasion},
+        {...common,rangerSearch:true,smugglerEvasion,rangerEvasion}],dice([3,3,3,3]));
+    const base = P.detection.check(common,dice([3,3])).modifier;
+    const m = rangerEvasion || smugglerEvasion ? -1 : 0;
+    assert.deepEqual(checks.map(c=>c.modifier-base),[m,m+1]);
+}
