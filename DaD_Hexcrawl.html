@@ -1925,11 +1925,17 @@ div.enc-cache {
                     <option value="daily">Проверить день</option>
                     <option value="additional">Встреча произошла</option>
                     <option value="manual">По статье</option>
+                    <option value="town">В поселении</option>
+                    <option value="outskirts">В окрестностях</option>
                 </select>
             </label>
             <label>Местность
                 <select id="encTerrain"></select>
             </label>
+            <label id="districtWrap" hidden>Район<select id="district"></select></label>
+            <label id="vicinityWrap" hidden>Место<select id="vicinity"><option value="4">Поля, пастбища или сады</option><option value="1">Дорога</option><option value="6">Жилище</option></select></label>
+            <label id="townTimeWrap" hidden>Время<select id="townTime"><option value="auto">По броску</option><option value="day">День</option><option value="night">Ночь</option></select></label>
+            <label class="check" id="townKnownWrap" hidden><input type="checkbox" id="townKnown"> Встреча произошла</label>
             <label id="encArticleWrap" hidden>Встреченный
                 <input type="text" id="encArticle" list="encCreatureList" placeholder="начните вводить название" autocomplete="off">
             </label>
@@ -1938,6 +1944,16 @@ div.enc-cache {
             </label>
             <button class="action" id="encGenerate" type="submit">Определить встречу</button>
         </div>
+        <details id="townDetails" class="details" hidden><summary>Обстоятельства</summary>
+            <div class="psiu-checks">
+                <label class="check"><input type="checkbox" id="village"> Деревня</label>
+                <label class="check"><input type="checkbox" id="rich"> Заметное богатство</label>
+                <label class="check"><input type="checkbox" id="foreign"> Чужеземец</label>
+                <label class="check"><input type="checkbox" id="threat"> Угрожающий отряд</label>
+                <label class="check"><input type="checkbox" id="townRandom"> Выбирать вариант случайно</label>
+                <label class="check"><input type="checkbox" id="townReplace" checked> Ночная замена возможна</label>
+            </div>
+        </details>
         <details class="details" id="encDetails">
             <summary>Уточнения и проверки</summary>
             <label id="preparedWrap">Если встреча состоится, использовать
@@ -14231,7 +14247,7 @@ var PSIU316 = (function () {
         var label = record.name;
         if (articleId === 'human-soldiers' || articleId === 'human-bandits') {
             var groupOptions = {
-                terrain: opts.terrain || 'other',
+                terrain: HUMAN_TABLES.composition[opts.terrain] ? opts.terrain : terrainForColumn(opts.terrain),
                 context: opts.context || {},
                 total: opts.total,
                 kind: articleId === 'human-bandits' ? 'bandits' : 'soldiers'
@@ -15637,7 +15653,133 @@ var PSIU316 = (function () {
         return encounterAdvance(state, null, rng);
     }
 
+    // Районы в порядке таблицы XVIII. В каждой строке пороги дня и ночи,
+    // затем результаты на 2, 3–4, 5–6, 7, 8–9, 10–11 и 12.
+    const districts = [
+        ["Кладбище", 12, 10, ["Сверхъестественное существо", "Животные", "Смотритель / могильщики", "Погребальная процессия", "Горожане / чужеземцы", "Преступники / стража", "Толпа / иное"]],
+        ["Главная улица", 12, 11, ["Заклинатель", "Нищие", "Горожане", "Торговцы", "Горожане / чужеземцы", "Преступники / вербовщик", "Воинский отряд / иное"]],
+        ["Рынок / лавки", 10, 11, ["Заклинатель", "Животные", "Торговцы", "Нищие", "Горожане / стража", "Преступники / вербовщик", "Толпа / иное"]],
+        ["Военный район", 9, 10, ["Заклинатель", "Командир", "Стража", "Стража", "Воинский отряд", "Торговцы / вербовщик", "Преступники / иное"]],
+        ["Бедный квартал", 11, 9, ["Заклинатель", "Нищие", "Горожане / крестьяне", "Уличная шайка", "Животные / толпа", "Преступники / чужеземцы", "Вербовщик / иное"]],
+        ["Улица бедного квартала", 11, 10, ["Заклинатель", "Нищие / стража", "Горожане", "Преступники", "Уличная шайка / чужеземцы", "Вербовщик / животные", "Толпа / иное"]],
+        ["Частный дом", 10, 9, ["Преступники", "Животные", "Слуги", "Член семьи владельца", "Посетители / торговцы", "Уличная шайка / толпа", "Стража / иное"]],
+        ["Частная комната", 11, 12, ["Сверхъестественное существо", "Заклинатель / животные", "Слуги / частная охрана", "Посетитель", "Торговец / вербовщик", "Гонец / преступники", "Иное"]],
+        ["Общественное здание", 10, 12, ["Заклинатель", "Нищие", "Стража", "Служащие", "Горожане / чужеземцы", "Преступники / торговцы", "Сборщик податей / игрок / иное"]],
+        ["Богатый квартал", 11, 10, ["Заклинатель", "Знатный горожанин", "Стража", "Торговцы", "Нищие / горожане", "Преступники / вербовщик", "Животные / иное"]],
+        ["Таверна / постоялый двор", 10, 9, ["Заклинатель", "Азартный игрок / пьяница", "Горожане", "Нищие", "Служащие / чужеземцы", "Преступники / вербовщик", "Драка / иное"]],
+        ["Район складов / порт", 10, 9, ["Уличная шайка", "Частная охрана / стража", "Горожане", "Торговцы", "Животные / чужеземцы", "Преступники / нищие", "Вербовщик / иное"]]
+    ];
+    const nightChanges = {
+        0:['Погребальная процессия','Духи','Мертвецы'],
+        1:['Торговцы','Стража','Преступники','Уличная шайка'],
+        2:['Торговцы','Сторожа','Преступники'],
+        3:['Воинский отряд','Патруль'],
+        7:['Посетитель','Преступники','Сверхъестественное существо'],
+        9:['Торговцы','Стража','Частная охрана'],
+        11:['Торговцы','Сторожа','Контрабандисты','Преступники']
+    };
+    function townOptions(district, sum, opts) {
+        const row = [0,1,1,2,2,3,4,4,5,5,6][sum-2];
+        const original = districts[district][3][row];
+        let choices = original.split(' / ').map(n=>n[0].toUpperCase()+n.slice(1));
+        const rule = nightChanges[district];
+        if (opts.night && rule && opts.replace !== false)
+            choices = choices.flatMap(n=>n===rule[0] ? rule.slice(1) : n);
+        if (opts.outskirts) choices = choices.flatMap(n=> n==='Уличная шайка' ? ['Работники'] :
+            n==='Преступники' ? ['Разбойники','Браконьеры'] : n);
+        if (opts.village) choices = choices.flatMap(n=> n==='Уличная шайка' ?
+            ['Сельский сход','Праздник','Религиозная церемония'] : n==='Горожане' ? ['Местные жители'] : n);
+        return {original,choices};
+    }
+
+    function townParticipants(name, opts, rng) {
+        const d = () => rng.d6(name), three = () => rng.d3(name), pair = () => rng.d2d6(name);
+        const article = {'Воинский отряд':'human-soldiers','Заклинатель':'human-spellcaster',
+            'Разбойники':'human-bandits','Крестьяне':'human-peasants'}[name];
+        if (article) return {name,generation:encounterGenerate(article,{terrain:opts.outskirts ? terrainForColumn(opts.terrain) : 'city'},rng)};
+        if (name==='Животные') {
+            const roll = pair();
+            const animal = ['Необычное животное','Осёл','Мул','Лошадь','Кошки','Собаки','Крысы','Собаки','Крысы','Кошка','Необычное животное'][roll-2];
+            return {name:animal,count:roll===6 ? three() : [7,10].includes(roll) ? d() : [8,9].includes(roll) ? pair() : 1};
+        }
+        if (name==='Преступники') {
+            const roll = d();
+            return roll===1 ? {name:'Наёмный убийца',count:1} : roll===2 ? {name:'Воры',count:three()} :
+                roll<=4 ? {name:'Головорезы',count:pair()} : {name:'Карманник',count:1};
+        }
+        if (name==='Драка') return {name,note:'Нападают ' + d() + ', обороняются ' + three()};
+        if (name==='Азартный игрок' || name==='Игрок') return {name,count:1,note:pair()>=8 ? 'Профессионал' : ''};
+        if (['Горожане','Местные жители','Нищие'].includes(name)) return {name,count:three()};
+        if (name==='Стража') return {name,count:d()};
+        if (name==='Толпа') return {name,count:10*d(),note:opts.outskirts ? 'Церемония, сев или сбор урожая' : ''};
+        if (name==='Работники' || name==='Уличная шайка') return {name,count:pair(),note:name==='Работники' ? 'При необходимости с охраной' : ''};
+        if (['Сельский сход','Праздник','Религиозная церемония','Погребальная процессия','Иное'].includes(name)) return {name};
+        if (['Сторожа','Торговцы','Слуги','Гробовщики','Могильщики','Посетители','Служащие','Чужеземцы','Частная охрана','Контрабандисты','Патруль','Браконьеры','Духи','Мертвецы'].includes(name))
+            return {name,note:'Численность определяет Рефери'};
+        return {name,count:1};
+    }
+
+    function townChoose(event, choice, rng) {
+        if (event.party) return event;
+        if (!choice) choice = chooseUniform(event.choices,rng,'Вариант встречи');
+        if (!event.choices.includes(choice)) throw new Error('Вариант недоступен.');
+        event.party = townParticipants(choice,event.options,rng);
+        return event;
+    }
+
+    function settlement(opts,rng) {
+        const district = opts.district;
+        const row = districts[district];
+        if (!row) throw new Error('Выберите район.');
+        const event = {district, options:opts, place:row[0], night:!!opts.night, status:'town'};
+        if (!opts.known && !opts.outskirts) {
+            const bonus = [4,5].includes(district) ? Number(!!opts.wealthy)+Number(!!opts.foreign) : 0;
+            if (rng.d2d6('Вероятность встречи')+bonus < row[opts.night ? 2 : 1] ||
+                (opts.threatening && rng.d6('Угрожающий отряд')<=3)) return {...event,status:'none'};
+        }
+        Object.assign(event,townOptions(district,rng.d2d6('Содержание встречи'),opts));
+        if (event.choices.length === 1 || opts.random) townChoose(event,null,rng);
+        return event;
+    }
+
+    function outskirts(opts,rng) {
+        const period = opts.period || encounterTimePeriod(rng.d6('Время встречи'));
+        if (!opts.known && !encounterCheckEncounter(opts.terrain,{},rng).encounter)
+            return {status:'none',place:encounterTimeLabel(period)+' · '+travelTerrain(opts.terrain).name};
+        const sum = rng.d2d6('Выбор таблицы в окрестностях');
+        if (period === 'eveningOrNight' && opts.night == null && (sum===6 || sum===7))
+            return {status:'time-choice',sum,options:{...opts,period}};
+        return outskirtsSource({...opts,period},sum,rng);
+    }
+
+    function outskirtsSource(opts,sum,rng) {
+        if (sum >= (opts.night ? 6 : 8)) {
+            const wild = encounterRun({mode:'additional',terrain:opts.terrain,column:opts.terrain,
+                timePeriod:opts.period,night:opts.night,discoverLair:true},rng);
+            return {status:'wild',wild};
+        }
+        return settlement({...opts,outskirts:true,known:true},rng);
+    }
+
+    function townDetail(kind,rng) {
+        if (kind==='alms') {
+            if (rng.d2d6('Милостыня')<8) return 'Никто больше не подошёл.';
+            return 'Подошли ещё ' + rng.d2d6('Нищие') + '. Из них карманников · ' + (rng.d3('Карманники')-1);
+        }
+        if (kind==='message') {
+            const roll = rng.d6('Послание');
+            return (roll<=3 ? 'Деловое предложение' : roll<=5 ? 'Ловушка' : 'Просьба о помощи') +
+                (rng.d6('Осведомлённость гонца')>=4 ? '. Гонец знает больше.' : '');
+        }
+        const index = rng.d2d6('Обращение')-2;
+        if (kind==='reason') return ['Обознался','Оскорблён','Хвастовство или провокация','Хвастовство или провокация','Просьба о помощи','Любопытство','Любопытство','Услышал разговор','Деловое предложение','Предложение работы','Важные или тайные сведения'][index];
+        return (kind==='military' ?
+            ['Тайное поручение','Служба на флоте','Служба на флоте','Служба в войске','Служба в войске','Гарнизон','Стража','Стража','Доставка донесения','Разведка','Особое поручение'] :
+            ['Убийство по найму','Морское путешествие','Морское путешествие','Охрана каравана','Охрана каравана','Частная охрана','Телохранитель','Телохранитель','Доставка послания','Запугивание или применение силы','Особое поручение'])[index];
+    }
+
     var encounters = {
+        town:{districts,run:settlement,choose:townChoose,options:townOptions,detail:townDetail,outskirts,source:outskirtsSource},
         modes: ENCOUNTER_MODES,
         probability: ENCOUNTER_PROBABILITY,
         activities: ACTIVITY_ROWS,
@@ -20081,6 +20223,90 @@ function renderReinforcementActions(st) {
     return html;
 }
 
+const town = P.encounters.town;
+function syncDistrict() {
+    const mode = $('encMode').value;
+    const urban = mode === 'town', local = urban || mode === 'outskirts';
+    $('districtWrap').hidden = !urban;
+    $('vicinityWrap').hidden = mode !== 'outskirts';
+    for (const id of ['townTimeWrap','townKnownWrap','townDetails']) $(id).hidden = !local;
+    $('encDetails').hidden = local;
+    $('townTime').options[0].hidden = urban;
+    if (urban && $('townTime').value==='auto') $('townTime').value='day';
+    if (urban) $('encTerrain').parentElement.hidden = true;
+    const check = urban && !$('townKnown').checked;
+    $('threat').parentElement.hidden = !check;
+    for (const id of ['rich','foreign']) $(id).parentElement.hidden = !check || ![4,5].includes(Number($('district').value));
+    $('townReplace').parentElement.hidden = $('townTime').value==='day';
+}
+
+function presentLocal(event, rng, previous=[]) {
+    const rolls = previous.concat(rng.log());
+    if (event.status === 'wild') {
+        state.encounter = event.wild;
+        state.encounter.rolls = rolls;
+        state.lairOrigin = 'independent';
+        renderEncounter();
+        return;
+    }
+    event.rolls = rolls;
+    state.town = event;
+    renderLocal();
+}
+
+function renderLocal() {
+    const e = state.town;
+    const button = (kind,label) => '<button type="button" data-local="'+esc(kind)+'">'+esc(label)+'</button>';
+    let html = '';
+    if (e.status==='none') html = '<p>'+esc(e.place)+'. Встречи нет.</p>';
+    else if (e.status==='time-choice') html = 'Вечер или ночь? '+button('evening','Вечер')+button('night','Ночь');
+    else {
+        const p = e.party;
+        const heading = e.place + (e.night ? ' · ночь' : ' · день');
+        if (!p) {
+            html = resultShell(esc(e.original),esc(heading),'<div class="psiu-actions">'+
+                e.choices.map(name=>button('choose:'+name,name)).join('')+button('random','Случайно')+'</div>');
+        } else {
+            html = resultShell(esc(p.name)+(p.count ? ' × '+p.count : ''),esc(heading),esc(p.note || ''));
+            if (p.generation) {
+                html += renderGeneration(p.generation);
+                if (p.generation.partial) html += '<div id="townPending">'+p.generation.needs.map(renderDecisionField).join('')+button('finish','Определить состав')+'</div>';
+            }
+            if (['Духи','Мертвецы','Сверхъестественное существо','Необычное животное'].includes(p.name))
+                html += '<label>Статья<input list="encCreatureList" id="townArticle"></label>'+button('article','Определить состав');
+            const details = {reason:'Причина обращения'};
+            if (p.name==='Гонец') details.message = 'Послание';
+            if (p.name==='Вербовщик') Object.assign(details,{military:'Военная служба',civil:'Гражданская служба'});
+            if (p.name==='Нищие') details.alms = 'После милостыни';
+            for (const [id,label] of Object.entries(details)) html += p[id] ? '<p>'+label+' · '+esc(p[id])+'</p>' : button(id,label);
+        }
+        if (e.night && e.district===10) html += '<p>Чаще встречаются пьяницы и азартные игроки.</p>';
+    }
+    $('encOutput').innerHTML = html + renderDiceLog(e.rolls,'поселение');
+}
+
+function localAction(event) {
+    const action = event.target.closest('[data-local]')?.dataset.local;
+    if (!action) return;
+    const e = state.town, rng = source();
+    try {
+        if (['evening','night'].includes(action))
+            return presentLocal(town.source({...e.options,night:action==='night'},e.sum,rng),rng,e.rolls);
+        if (action==='article') {
+            const id = resolveArticleInput($('townArticle').value);
+            if (!id) throw new Error('Выберите статью.');
+            return presentLocal({status:'wild',wild:P.encounters.run({mode:'manual',articleId:id},rng)},rng,e.rolls);
+        }
+        if (action==='finish') {
+            const gen = e.party.generation;
+            const decisions = readDecisionValues($('townPending'),gen.needs);
+            e.party.generation = P.encounters.resumeGeneration(gen.partial,decisions,rng);
+        } else if (action==='random' || action.startsWith('choose:')) town.choose(e,action.slice(7),rng);
+        else e.party[action] = town.detail(action,rng);
+        presentLocal(e,rng,e.rolls);
+    } catch (error) { showError('encOutput',error); }
+}
+
 function syncEncMode() {
     var mode = $('encMode').value;
     var manual = mode === 'manual';
@@ -20095,6 +20321,7 @@ function syncEncMode() {
     $('encTotal').disabled = !(manual || prepared);
     $('encTotalWrap').hidden = !(manual || prepared);
     $('encTerrain').parentElement.hidden = manual;
+    syncDistrict();
     syncEncPopulationBounds();
 }
 
@@ -20127,6 +20354,19 @@ function onEncGenerate(event) {
     state.busy = true;
     try {
         var mode = $('encMode').value;
+        if (['town','outskirts'].includes(mode)) {
+            const local = mode === 'town';
+            const time = $('townTime').value;
+            const opts = {
+                known:$('townKnown').checked, district:Number($(local ? 'district' : 'vicinity').value),
+                terrain:$('encTerrain').value, period:time==='auto' ? undefined : time==='night' ? 'eveningOrNight' : 'day',
+                night:time==='auto' ? undefined : time==='night', replace:$('townReplace').checked,
+                wealthy:$('rich').checked,foreign:$('foreign').checked,threatening:$('threat').checked,
+                random:$('townRandom').checked,village:$('village').checked
+            };
+            const rng = source();
+            return presentLocal(local ? town.run(opts,rng) : town.outskirts(opts,rng),rng);
+        }
         if (mode === 'daily' && $('preparedMode').value === 'article') mode = 'prepared';
         var opts = { mode: mode, discoverLair: mode !== 'manual' };
         if (mode === 'daily' && $('preparedMode').value === 'text') {
@@ -21850,6 +22090,10 @@ function initUi() {
     $('encCreatureList').innerHTML = P.registryList.map(function (entry) {
         return '<option value="' + esc(entry.name) + '"></option>';
     }).join('');
+    town.districts.forEach(([name],i)=>$('district').add(new Option(name,String(i))));
+    for (const id of ['district','townTime','townKnown']) $(id).onchange = syncDistrict;
+    $('encOutput').addEventListener('click',localAction);
+    $('encMode').addEventListener('change',()=>{ if ($('encMode').value==='outskirts') $('townTime').value='auto'; });
     initLairForm();
     syncEncMode();
     syncTreasureFields();

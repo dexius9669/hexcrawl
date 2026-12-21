@@ -115,6 +115,22 @@ async function test(page) {
     await page.click('[data-act=verify]');
     assert.equal(await page.locator('[data-act=verify]').count(),0);
     for(const kind of ['document','map','artifact','material','naga','djinn','hoard','sale','sword','armor','gems']) await treasure(kind,[]);
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','town');
+    await page.selectOption('#district','2');
+    await page.selectOption('#townTime','night');
+    await page.check('#townKnown');
+    for(const choice of ['Сторожа','Преступники']) {
+        await dice([2,3,1]);
+        await page.click('#encGenerate');
+        await page.getByRole('button',{name:choice,exact:true}).click();
+        assert.match(await page.innerText('#encOutput'),choice==='Сторожа' ? /Сторожа/ : /Наёмный убийца/);
+    }
+    await page.selectOption('#encMode','outskirts');
+    await page.uncheck('#townKnown');
+    await dice([1,6,3,4,3,4,5,6]);
+    await page.click('#encGenerate');
+    assert.match(await page.innerText('#encOutput'),/Работники × 11/);
     assert.deepEqual(errors,[]);
 }
 (async()=>{

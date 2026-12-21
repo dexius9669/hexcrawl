@@ -30,3 +30,21 @@ assert.equal(T.finds.map(rng([1,4,4])).valueBronze,70);
 assert.equal(T.finds.document(rng([1,1,3,3])).valueBronze,30);
 assert.equal(T.coins.sale(101,'merchant',0.5),37);
 assert.equal(T.magic.artifact({id:'19',state:{19:{copies:2}}},rng([])).status,'unavailable');
+const town = P.encounters.town;
+const thresholds = [[12,10],[12,11],[10,11],[9,10],[11,9],[11,10],[10,9],[11,12],[10,12],[11,10],[10,9],[10,9]];
+assert.deepEqual(town.districts.map(r=>r.slice(1,3)), thresholds);
+for(const district of thresholds.keys()) for(const night of [true,false]) {
+    const threshold = thresholds[district][night?1:0];
+    assert.equal(town.run({district,night,threatening:true},rng([6,threshold-7])).status,'none');
+    assert.equal(town.run({district,night,threatening:true},rng([6,threshold-6,3])).status,'none');
+    for(let i=2;i<=12;i++) assert.ok(town.options(district,i,{night}).choices.length);
+}
+assert.deepEqual(town.run({district:2,known:true,night:true},rng([2,3])).choices,['Сторожа','Преступники']);
+assert.equal(town.run({district:4,wealthy:true,foreign:true},rng([4,5,3,4,3,4])).party.count,7);
+assert.equal(town.run({district:4,known:true,village:true},rng([3,4])).choices.length,3);
+const fields = rng([1,6,3,4,3,4,5,6]);
+assert.deepEqual(town.outskirts({district:4,terrain:'open'},fields).party,{name:'Работники',count:11,note:'При необходимости с охраной'});
+fields.assertExhausted();
+const country = town.outskirts({district:1,terrain:'open',period:'day'},rng([6,4,4,3,3,1,1,3,3,3]));
+assert.equal(country.status,'wild');
+assert.equal(country.wild.articleId,'boar');
