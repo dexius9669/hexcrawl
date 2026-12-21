@@ -43,9 +43,19 @@ async function test(page) {
     assert.equal(saved.hexes[0].objects[0].note,'Следы');
     assert.equal(await get(campaign),fixture);
     const beforeImport = await get(key);
-    for (const [version, q, r] of [[4, 999, 999], [3, 9, 5], [4, -1, 2]]) {
+    const brokenV2 = [{u:undefined,v:0},{u:0,v:undefined},{u:null,v:0},{u:0,v:null},{u:undefined,v:undefined}];
+    function legacyMap(coords) {
+        const map = JSON.parse(fixture).map.data;
+        map.version = 2;
+        const obj = map.hexes[0].objects[0];
+        for (const k of ['q','r','ox','oy']) delete obj[k];
+        Object.assign(obj, coords);
+        return map;
+    }
+    for (const [version, q, r, coords] of [[4, 999, 999], [3, 9, 5], [4, -1, 2],
+        ...brokenV2.map(c=>[2,undefined,undefined,c])]) {
         // 9.5 is a real cell of a different parent hex.
-        const bad = JSON.parse(fixture).map.data;
+        const bad = coords ? legacyMap(coords) : JSON.parse(fixture).map.data;
         bad.version = version;
         Object.assign(bad.hexes[0].objects[0], {q, r, note:'Повреждённая карта'});
         await page.setInputFiles('#importJson', {
@@ -72,6 +82,21 @@ async function test(page) {
     await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
     assert.equal(await get(campaign),fixture);
 
+    for (const coords of brokenV2) {
+        const raw = JSON.stringify(legacyMap(coords));
+        await load({dadMapStateV2:raw});
+        assert.equal(await get(key),null);
+        assert.equal(await get('dadMapStateV2'),raw);
+        assert.match(await page.innerText('#mapStatus'),/остановлено/);
+    }
+    const zero = JSON.stringify(legacyMap({u:0,v:0}));
+    await load({dadMapStateV2:zero});
+    const migrated = await get(key);
+    assert.equal(JSON.parse(migrated).hexes[0].objects[0].name,'Дозор');
+    await load({[campaign]:fixture});
+    await page.setInputFiles('#importJson',{name:'v2.json',mimeType:'application/json',buffer:Buffer.from(zero)});
+    await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+    assert.deepEqual(JSON.parse(await get(key)),JSON.parse(migrated));
     for(const version of [2,3,4]){
         const data = JSON.parse(fixture).map.data;
         data.version = version;
@@ -306,7 +331,110 @@ async function test(page) {
         assert.equal(await page.locator('#encOutput [role=alert]').count(),0,article+' '+result);
         assert.doesNotMatch(result,/undefined|NaN|\[object Object\]/,article);
     }
-    console.log('Прямой вызов статей · '+articles.length);
+    console.log('Вариантов в поле статьи · '+articles.length);
+    // Аудит XVIII. От формы до результата и открытия уже известного логова.
+    const output = ()=>page.innerText('#encOutput');
+    async function generate(name,total,faces) {
+        await page.fill('#encArticle',name);
+        await page.fill('#encTotal',total ? String(total) : '');
+        await dice(faces);
+        await page.click('#encGenerate');
+        assert.equal(await page.locator('#encOutput [role=alert]').count(),0,await output());
+        return output();
+    }
+    await generate('Гоблин',10,[]);
+    await page.click('[data-act=treasure-prepare]');
+    const edit = async (count,activity)=>{
+        await page.locator('#encOutput summary').filter({hasText:'Исправления'}).click();
+        await page.fill('#encCorrectTotal',count);
+        await page.selectOption('#encCorrectActivity',activity);
+        await page.click('[data-act=correct-apply]');
+    };
+    await edit('','ambush');
+    assert.match(await output(),/Засада[\s\S]*20 бронзовых/);
+    await edit('15','foraging');
+    assert.match(await output(),/15[\s\S]*Добывает припасы/);
+    await edit('100001','ambush');
+    assert.equal(await page.locator('#encOutput [role=alert]').count(),1);
+    assert.match(await output(),/15[\s\S]*Добывает припасы/);
+    assert.match(await generate('Дварф',15,[6,6,6]),/14 × Дварфы/);
+    assert.match(await generate('Тролль',10,[]),/10 × Рядовые тролли/);
+    await generate('Тролль',15,[]);
+    await page.click('[data-act=pending-continue]');
+    assert.match(await output(),/Тролль × 15/);
+    assert.match(await generate('Крестьяне',null,[3,3]),/30 × Крестьяне/);
+    assert.match(await generate('Мирные жители',null,[3,3]),/Груз[\s\S]*200 золотых/);
+    assert.match(await generate('Джинн',1,[6,6]),/Заточён в сосуде/);
+    assert.match(await generate('Трау',3,[6,6]),/детёныш.*9/);
+    await page.check('#encGraveyard');
+    assert.match(await generate('Призрак',4,[]),/Призрак × 4/);
+    await page.uncheck('#encGraveyard');
+    await page.check('#encLairContext');
+    assert.match(await generate('Ифрит',null,[6,6,5]),/45[\s\S]*200/);
+    await page.click('[data-act=lair-prepare]');
+    assert.match(await page.innerText('#lairOutput'),/200[\s\S]*×5/);
+    await page.click('[data-tab=encounter]');
+    assert.match(await generate('Кентавр',null,[]),/Кентавры-женщины[\s\S]*Роща гамадриад/);
+    await page.uncheck('#encLairContext');
+    await page.check('#encRollReaction');
+    await page.check('#encHumanWoman');
+    assert.match(await generate('Кентавр',3,[]),/Пропускают путников/);
+    await page.uncheck('#encRollReaction');
+    await page.check('#encRollSurprise');
+    assert.match(await generate('Тигр',1,[1,1,3,5]),/порог 3/);
+    await page.uncheck('#encRollSurprise');
+    await page.fill('#encTotal','');
+    await page.selectOption('#encTime','day');
+    await page.selectOption('#encMode','additional');
+    async function wild(terrain,faces) {
+        await page.selectOption('#encTerrain',terrain);
+        await dice(faces);
+        await page.click('#encGenerate');
+        return output();
+    }
+    assert.match(await wild('mountains',[3,3,1,3,4,6,2,2]),/Грифон × 6[\s\S]*рудник/);
+    assert.match(await wild('mountains',[2,2,1,4,4,5]),/Рух × 2[\s\S]*Яиц в кладке · 3/);
+    await page.click('[data-act=lair-prepare]');
+    assert.equal(await page.locator('#lairOutput').getByText(/1 × Яйцо руха/).count(),3);
+    await page.click('[data-tab=encounter]');
+    assert.match(await wild('mountains',[2,2,1,5,6]),/Оперившиеся птенцы/);
+    await page.fill('[data-decision-id=chicks]','2');
+    await page.click('[data-act=pending-continue]');
+    assert.match(await output(),/Рух × 4/);
+    assert.match(await wild('jungle',[1,1]),/без уточнения места/);
+    await wild('jungle',[3,3]);
+    await page.selectOption('#encPendingWater','none');
+    await page.click('[data-act=pending-continue]');
+    assert.match(await output(),/Питон/);
+    await page.click('[data-tab=treasure]');
+    assert.match(await treasure('cache',[6,5,1,1,1,1]),/Вместе с вложенными тайниками[\s\S]*60 бронзовых[\s\S]*одного носильщика\s*1/);
+    await page.selectOption('#treasureKind','sale');
+    await page.fill('#tAppraisal','200');
+    await page.fill('#market','0.29');
+    await page.click('#treasureButton');
+    assert.match(await page.innerText('#treasureOutput'),/Выручка\s*29 бронзовых/);
+    await page.click('[data-tab=path]');
+    await path('weather');
+    await field('weather','season').selectOption('winter');
+    await field('weather','start').selectOption('Дождливо');
+    await field('weather','days').fill('3');
+    await run('weather',[3,3,2]);
+    await path('travel');
+    await page.selectOption('#trMethod','foot');
+    await page.fill('#trHours','12');
+    await page.selectOption('#trTerrain','mountains');
+    await page.selectOption('#forecastDay','3');
+    assert.equal(await page.inputValue('#trSnow'),'pass');
+    await page.click('#trButton');
+    assert.match(await page.innerText('#trResult'),/5 км/);
+    await page.selectOption('#forecastDay','1');
+    assert.equal(await page.inputValue('#trSnow'),'');
+    assert.ok(await page.locator('#snowHint').isVisible());
+    await page.selectOption('#forecastDay','3');
+    await page.check('#trMountainPass');
+    await page.click('#trButton');
+    assert.match(await page.innerText('#trResult'),/Перевалы закрыты/);
+
     const readonly=await page.context().newPage();
     readonly.on('pageerror',err=>errors.push(err));
     await readonly.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new Error('Недоступно')}}));
