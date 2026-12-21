@@ -86,7 +86,16 @@ async function test(page) {
     await page.selectOption('#encDetectMode','none');
     await page.check('#encLairContext');
     await page.click('#encGenerate');
-    console.log((await page.innerText('#encOutput')).slice(0,600));
+    const inside = await page.innerText("#encOutput");
+    for (const row of ["48 × Гоблины","12 × Гоблины","15 × Багбиры","1 × Гоблинский король"]) assert.ok(inside.includes(row),inside);
+    await page.click('[data-act=lair-prepare]');
+    assert.match(await page.innerText('#lairOutput'),/48 × Гоблины[\s\S]*12 × Гоблины[\s\S]*15 × Багбиры/);
+    await page.click('[data-tab=encounter]');
+    await page.uncheck('#encLairContext');
+    await page.click('#encGenerate');
+    assert.match(await page.innerText('#encOutput'),/10 × Гоблины/);
+    await page.click('[data-act=lair-prepare]');
+    assert.match(await page.innerText('#lairOutput'),/48 × Гоблины[\s\S]*12 × Гоблины[\s\S]*15 × Багбиры/);
     assert.deepEqual(errors,[]);
 }
 (async()=>{

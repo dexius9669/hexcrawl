@@ -99,9 +99,9 @@ if (!L) {
 
 // ---------- покрытие и обнаружение ----------
 
-test('покрытие: 114 статей и пять видов поддержки логова', () => {
+test('покрытие: 126 статей и пять видов поддержки логова', () => {
   const cov = L.coverage();
-  assert.strictEqual(cov.length, 114);
+  assert.strictEqual(cov.length, 126);
   const kinds = new Set(cov.map((c) => c.support));
   for (const kind of ['explicit', 'described', 'referee', 'none', 'not-applicable']) {
     assert.ok(kinds.has(kind), kind);
@@ -539,29 +539,7 @@ test('Руны: срабатывание освобождает занятую �
   assert.strictEqual(M.capacity(master).available, 12);
 });
 
-test('Руны: возобновление — 1 Напряжение и полная назначенная стоимость', () => {
-  const master = M.createMaster({ id: 'm', limit: 12, knownRunes: ['rune-traps'] });
-  const p = M.createPattern({ id: 'p', runeId: 'rune-traps', master: master, trap: trap(), trigger: 'шаг' });
-  const spent = M.activate(master, M.attach(master, p).pattern).pattern;
-  const recharged = M.recharge(master, spent);
-  assert.strictEqual(recharged.status, 'recharged');
-  assert.strictEqual(recharged.tensionAdded, 1);
-  assert.strictEqual(recharged.master.tension, 1);
-  assert.strictEqual(recharged.occupiedCost, 3);
-  assert.strictEqual(M.capacity(master).available, 9);
-});
 
-test('Руны: возобновление другим хранителем переносит занятую стоимость', () => {
-  const one = M.createMaster({ id: 'one', limit: 12, knownRunes: ['rune-traps'] });
-  const two = M.createMaster({ id: 'two', limit: 12, knownRunes: [] });
-  const p = M.createPattern({ id: 'p', runeId: 'rune-traps', master: one, trap: trap(), trigger: 'шаг' });
-  const spent = M.activate(one, M.attach(one, p).pattern).pattern;
-  const recharged = M.recharge(two, spent, { authorized: true });
-  assert.strictEqual(recharged.status, 'recharged');
-  assert.strictEqual(recharged.pattern.occupiedBy, 'two');
-  assert.strictEqual(two.patterns.length, 1);
-  assert.strictEqual(M.capacity(two).available, 9);
-});
 
 test('Руны: неизвестная Руна не создаётся', () => {
   const master = M.createMaster({ id: 'm', limit: 12, knownRunes: [] });
@@ -570,26 +548,7 @@ test('Руны: неизвестная Руна не создаётся', () => 
   assert.strictEqual(p.code, 'unknown-rune');
 });
 
-test('Руны: обученный хранитель возобновляет без знания формулы', () => {
-  const master = M.createMaster({ id: 'm', limit: 12, knownRunes: [] });
-  const p = M.createPattern({
-    id: 'p', runeId: 'rune-traps', master: M.createMaster({ id: 'creator', limit: 12, knownRunes: ['rune-traps'] }),
-    trap: trap(), trigger: 'шаг', authorizedMaintainers: ['m']
-  });
-  const spent = Object.assign({}, p, { status: 'spent' });
-  assert.strictEqual(M.recharge(master, spent).status, 'recharged');
-});
 
-test('Руны: владыка троллей возобновляет Ловушки и Мираж своего логова', () => {
-  const lord = M.createMaster({ id: 'lord', limit: 18, people: 'troll', role: 'lord', knownRunes: [] });
-  for (const runeId of ['rune-traps', 'rune-mirage']) {
-    const p = {
-      id: 'p-' + runeId, runeId: runeId, status: 'spent', cost: 3, lairOwned: true,
-      authorizedMaintainers: [], trap: runeId === 'rune-traps' ? trap() : null, history: []
-    };
-    assert.strictEqual(M.recharge(lord, p).status, 'recharged', runeId);
-  }
-});
 
 test('Руны: владыка троллей не создаёт новую Руну без знания', () => {
   const lord = M.createMaster({ id: 'lord', limit: 18, people: 'troll', role: 'lord', knownRunes: [] });

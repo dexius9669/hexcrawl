@@ -966,45 +966,12 @@ test('подкрепления: резерв логова не создаёт в
 
 // ---------- ПОГОНЯ И УКРЫТИЯ ----------
 
-test('погоня: начинается активной', () => {
-  assert.strictEqual(P.pursuit.start({}).status, 'active');
-});
 
-test('погоня: потеря из виду даёт одну проверку', () => {
-  const state = P.pursuit.event(P.pursuit.start({}), { type: 'lost-sight' });
-  assert.strictEqual(state.status, 'search');
-  assert.strictEqual(state.checksRemaining, 1);
-});
 
-test('погоня: успешное обнаружение возвращает контакт', () => {
-  const state = P.pursuit.event(P.pursuit.event(P.pursuit.start({}), { type: 'lost-sight' }), { type: 'detection', found: true });
-  assert.strictEqual(state.status, 'active');
-});
 
-test('погоня: провал проверки означает уход', () => {
-  const state = P.pursuit.event(P.pursuit.event(P.pursuit.start({}), { type: 'lost-sight' }), { type: 'detection', found: false });
-  assert.strictEqual(state.status, 'escaped');
-});
 
-test('погоня: десять минут без обнаружения — уход', () => {
-  const state = P.pursuit.advance(P.pursuit.event(P.pursuit.start({}), { type: 'lost-sight' }), 10);
-  assert.strictEqual(state.status, 'escaped');
-  assert.strictEqual(state.searchMayContinue, false);
-});
 
-test('погоня: следы позволяют продолжить поиск', () => {
-  const state = P.pursuit.advance(P.pursuit.event(P.pursuit.start({ tracks: true }), { type: 'lost-sight' }), 10);
-  assert.strictEqual(state.status, 'escaped');
-  assert.strictEqual(state.searchMayContinue, true);
-});
 
-test('погоня: новые сведения разрешают ещё одну проверку', () => {
-  const lost = P.pursuit.event(P.pursuit.start({}), { type: 'lost-sight' });
-  const escaped = P.pursuit.advance(lost, 10);
-  const renewed = P.pursuit.event(escaped, { type: 'new-evidence' });
-  assert.strictEqual(renewed.checksRemaining, 1);
-  assert.strictEqual(renewed.status, 'search');
-});
 
 test('укрытия: частичное, значительное и почти полное', () => {
   assert.strictEqual(P.pursuit.cover('partial').attackModifier, -1);
@@ -1210,10 +1177,6 @@ test('сценарий: успешное уклонение без боя', () =
   assert.strictEqual(state.contact, null);
 });
 
-test('сценарий: погоня заканчивается через десять минут', () => {
-  const state = P.pursuit.advance(P.pursuit.event(P.pursuit.start({}), { type: 'lost-sight' }), 10);
-  assert.strictEqual(state.status, 'escaped');
-});
 
 test('сценарий: необязательное логово и добыча без дублирования', () => {
   const state = P.encounters.run({
@@ -1240,12 +1203,12 @@ test('процесс: обычная статья с бросаемой числ
 });
 
 test('таблица: ночной вариант не выбирается днём и доступен ночью', () => {
-  const day = P.resolveCell('woodedHills', 10, { time: 'day' }, rng([]));
+  const day = P.resolveCell('woodedHills', 10, { time: 'day' }, rng([1]));
   assert.strictEqual(day.status, 'resolved');
-  assert.deepStrictEqual(day.candidates, ['tengu']);
+  assert.deepStrictEqual(day.candidates, ['tengu', 'goblin']);
   assert.strictEqual(day.selected, 'tengu');
   const night = P.resolveCell('woodedHills', 10, { time: 'night' }, rng([1]));
-  assert.deepStrictEqual(night.candidates, ['tengu', 'goblin']);
+  assert.deepStrictEqual(night.candidates, ['tengu', 'goblin', 'rotting-hound']);
   assert.ok(night.selected === 'tengu' || night.selected === 'goblin');
 });
 

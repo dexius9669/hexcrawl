@@ -118,6 +118,18 @@
     ]
   },
   {
+    "id": "common-understanding",
+    "name": "Взаимопонимание",
+    "group": "common",
+    "modes": [
+      {
+        "cost": 2,
+        "prep": 1,
+        "save": "6+"
+      }
+    ]
+  },
+  {
     "id": "common-farming",
     "name": "Земледелие",
     "group": "common",
@@ -555,6 +567,18 @@
     ]
   },
   {
+    "id": "special-curse",
+    "name": "Проклятие или Запрет",
+    "group": "special",
+    "modes": [
+      {
+        "cost": 8,
+        "prep": 10,
+        "save": "8+"
+      }
+    ]
+  },
+  {
     "id": "special-future-knowledge",
     "name": "Знание будущего",
     "group": "special",
@@ -687,6 +711,18 @@
     ]
   },
   {
+    "id": "light-consecration",
+    "name": "Освящение",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 4,
+        "prep": 2,
+        "save": "7+"
+      }
+    ]
+  },
+  {
     "id": "light-truth",
     "name": "Правда",
     "group": "light",
@@ -749,6 +785,18 @@
   {
     "id": "light-lightning",
     "name": "Молния",
+    "group": "light",
+    "modes": [
+      {
+        "cost": 7,
+        "prep": 5,
+        "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "light-exorcism",
+    "name": "Экзорцизм",
     "group": "light",
     "modes": [
       {
@@ -879,6 +927,18 @@
     ]
   },
   {
+    "id": "dark-control-dead",
+    "name": "Управление мёртвыми",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 3,
+        "prep": 1,
+        "save": null
+      }
+    ]
+  },
+  {
     "id": "dark-gloom",
     "name": "Тьма",
     "group": "dark",
@@ -911,6 +971,18 @@
         "cost": 6,
         "prep": 5,
         "save": "8+"
+      }
+    ]
+  },
+  {
+    "id": "dark-animate-dead",
+    "name": "Оживление мёртвых",
+    "group": "dark",
+    "modes": [
+      {
+        "cost": 6,
+        "prep": 5,
+        "save": null
       }
     ]
   },

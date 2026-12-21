@@ -1922,10 +1922,9 @@ div.enc-cache {
         <div class="controls">
             <label>Режим
                 <select id="encMode">
-                    <option value="daily">Обычная дневная</option>
-                    <option value="additional">Дополнительная</option>
-                    <option value="prepared">Подготовленная</option>
-                    <option value="manual">Ручная</option>
+                    <option value="daily">Проверить день</option>
+                    <option value="additional">Встреча произошла</option>
+                    <option value="manual">По статье</option>
                 </select>
             </label>
             <label>Местность
@@ -1941,6 +1940,10 @@ div.enc-cache {
         </div>
         <details class="details" id="encDetails">
             <summary>Уточнения и проверки</summary>
+            <label id="preparedWrap">Если встреча состоится, использовать
+                <select id="preparedMode"><option value="">Таблицу</option><option value="article">Статью</option><option value="text">Готовую сцену</option></select>
+            </label>
+            <label id="sceneWrap" hidden>Текст Рефери<textarea id="preparedText"></textarea></label>
             <div class="psiu-fields">
                 <label class="field"><span>Время</span>
                     <select id="encTime">
@@ -1964,9 +1967,11 @@ div.enc-cache {
             </div>
             <div class="psiu-checks">
                 <label class="check"><input type="checkbox" id="encNight"> Считать вечер ночью</label>
-                <label class="check"><input type="checkbox" id="encOasis"> Оазис</label>
+                <label class="check"><input type="checkbox" id="encOasis"> Оазис или поселение</label>
                 <label class="check"><input type="checkbox" id="encLairContext"> Встреча в логове</label>
                 <label class="check"><input type="checkbox" id="encTrail"> Тропа</label>
+                <label class="check"><input type="checkbox" id="encCauseway"> Гать</label>
+                <label>Берег тихого озера или бухты<select id="encShore"><option value="">Неизвестно</option><option value="yes">Да</option><option value="no">Нет</option></select></label>
                 <label class="check"><input type="checkbox" id="encFord"> Брод</label>
                 <label class="check"><input type="checkbox" id="encConfrontation"> Прямое столкновение</label>
                 <label class="check"><input type="checkbox" id="encRollSurprise"> Проверить внезапность</label>
@@ -2085,36 +2090,12 @@ div.enc-cache {
         <div id="navResult" class="travel-output"></div>
     </details>
 
-    <details class="details" id="encPursuitTools">
-        <summary>Погоня и укрытия</summary>
-        <div class="psiu-fields">
-            <label class="field"><span>Событие</span>
-                <select id="purEvent">
-                    <option value="lost-sight">Потеря из виду</option>
-                    <option value="detection">Проверка обнаружения</option>
-                    <option value="new-evidence">Новые следы</option>
-                    <option value="advance">Прошло время</option>
-                    <option value="sighting">Снова видят</option>
-                    <option value="cover">Укрытие</option>
-                </select>
-            </label>
-            <label class="field"><span>Минут</span><input type="number" id="purMinutes" min="0" step="1" placeholder="0"></label>
-            <label class="field"><span>Укрытие</span>
-                <select id="purCover">
-                    <option value="">Не указано</option>
-                    <option value="partial">Частичное</option>
-                    <option value="significant">Значительное</option>
-                    <option value="almost-full">Почти полное</option>
-                    <option value="full">Полное</option>
-                </select>
-            </label>
-            <label class="check"><input type="checkbox" id="purFound"> Обнаружены</label>
-        </div>
-        <div class="psiu-actions">
-            <button class="tool-btn" id="purButton" type="button">Начать погоню</button>
-            <button class="tool-btn" id="purApply" type="button" disabled>Добавить событие</button>
-        </div>
-        <div id="purResult" class="travel-output"></div>
+    <details class="details" id="searchTools">
+        <summary>Обнаружение и поиск бегущих</summary>
+        <p>Если за 10 минут преследователи не выяснили, где бегущие, те ушли. Повторите проверку только при изменившихся обстоятельствах.</p>
+        <div id="searchFields"></div>
+        <button id="searchOnce" type="button">Проверить обнаружение</button>
+        <div id="searchResult" aria-live="polite"></div>
     </details>
 
     <details class="details" id="encDragonTools">
@@ -2242,16 +2223,16 @@ div.enc-cache {
 </footer>
 </div>
 <script id="psiu316-rules">
-// ПсИУ 3.3.16 — нормативное ядро встреч Дикой Местности.
+// ПсИУ 3.3.22 XVIII — нормативное ядро встреч Дикой Местности.
 // Итерация II.1: таблицы, численность, контекст, базовый реестр статей.
-// Книга: «Поиски Славы и Удачи», редакция 3.3.16 от 11.12.2026.
+// Книга: «Поиски Славы и Удачи», редакция 3.3.22 XVIII от 19.12.2026.
 // Этот блок не подключён к публичному UI: он готовит фундамент миграции.
 var PSIU316 = (function () {
     'use strict';
 
-    var VERSION = '3.3.16';
-    var REVISION = '11.12.2026';
-    var SOURCE = 'Поиски Славы и Удачи, редакция 3.3.16 (11.12.2026)';
+    var VERSION = '3.3.22 XVIII';
+    var REVISION = '19.12.2026';
+    var SOURCE = 'Поиски Славы и Удачи, редакция 3.3.22 XVIII (19.12.2026)';
 
     var GROUPS = {
         dragon: 'Драконы',
@@ -2457,6 +2438,44 @@ var PSIU316 = (function () {
     }
 
     var N = function (v) { return unknown(v); };
+
+    // Дополнения XVIII. Пять местных статей не участвуют в общей таблице.
+    defineCreature('norggen','Норгген',GROUPS.peoples,2,'—',0,{ground:[6,12]},{
+        number:dice(1,6), features:['Ночная семья, знатоки природной магии. Оружия нет.']
+    });
+    defineCreature('green-hound','Зелёный пёс фэйри',GROUPS.peoples,6,'1 (укус)',2,{ground:[24,48]},{
+        number:dice(1,6), features:['Служит эльфам и феям. Выслеживание +2, против врагов фэйри +3.']
+    });
+    defineCreature('rotting-hound','Гнилой гончий',GROUPS.monsters,3,'1 (укус)',0,{ground:[18,36]},{
+        number:{...dice(1,6),faceMap:[2,3,4,5,6,7],min:2,max:7}, features:['Ночью или под землёй. Парализующий яд, хватка на 1 (к6).']
+    });
+    defineCreature('giant-spider','Паук, гигантский',GROUPS.monsters,5,'1 (укус) или 2 (ногами)',0,{ground:[12,24]},{
+        number:dice(1,6), features:['Круговой обзор, подражание, ядовитый укус.']
+    });
+    defineCreature('asrai','Асраи',GROUPS.spirits,'Особые условия гибели','1 (прикосновение)',0,{swim:[18,36]},{
+        number:dice(2,6), features:['Не покидают воду. Прикосновение игнорирует БЗ, рана не заживает естественно.']
+    });
+    defineCreature('afanc','Афанк',GROUPS.monsters,5,'1 (укус)',0,{ground:[6,12],swim:[24,48]},{
+        number:dice(1,6), features:['Невосприимчив к кислотам. Чует троллей, трау и беитиров за 60 м.']
+    });
+    defineCreature('beithir','Беитир',GROUPS.monsters,10,'1 (укус)',0,{ground:[9,18],swim:[30,60]},{
+        number:{...dice(1,6),faceMap:[1,1,1,2,2,2],min:1,max:2}, features:['Электрическая буря. Невосприимчив к жару и холоду.']
+    });
+    defineCreature('edimmu','Бесплотный эдимму',GROUPS.peoples,6,'1 (прикосновение)','none',{incorporeal:[12,24]},{
+        number:dice(1,3), features:['Бесплотный, ненавидит живых.']
+    });
+    defineCreature('ghost','Призрак',GROUPS.peoples,'—','—','none',{incorporeal:[12,24]},{
+        number:fixed(1), features:['Бесплотный. Видим только ночью. На кладбище или месте массовой гибели возможно 2к6.']
+    });
+    defineCreature('stone-automaton','Каменный автоматон',GROUPS.monsters,5,'1 (два ранения)','none',{ground:6},{
+        number:fixed(1), features:['Исполняет приказ. +4 к БЗ, уязвим только для воздействий, разрушающих камень.']
+    });
+    defineCreature('barrow-dead','Курганный мертвец',GROUPS.monsters,11,'1 (оружие или прикосновение)','none',{ground:[12,24]},{
+        number:dice(1,3), features:['Могильный холод в 3 м. Спасбросок 8+ или одно ранение без БЗ.']
+    });
+    defineCreature('animated-dead','Оживлённый мертвец',GROUPS.monsters,3,'1 (руками или оружием)','none',{ground:6},{
+        number:dice(2,6), features:['Служит Заклинателю Тьмы, не устаёт. Снаряжение определяет Рефери.']
+    });
 
     // --- Драконы ---
     defineCreature('dragon', 'Дракон (вирм)', GROUPS.dragon, '8–14 (по возрасту и величине)', '1–3 (когти, укус)', 0, {}, {
@@ -2931,13 +2950,13 @@ var PSIU316 = (function () {
     var TABLES = {
         forest: {
             2: options(opt('unicorn-horse', null, 'Единорог'), opt('pegasus')),
-            3: options(opt('hamadryad'), opt('dryad')),
+            3: options(opt('hamadryad'), opt('dryad'), opt('norggen', { night: true })),
             4: options(opt('troll'), opt('minotaur')),
             5: d6bands([[1, 3, ['human-hunter', 'human-woodcutter']], [4, 5, ['human-bandits']], [6, 6, ['human-spellcaster']]]),
             6: options(opt('boar')),
             7: options(opt('wolf'), opt('aurochs')),
             8: options(opt('bear')),
-            9: options(opt('fairy'), opt('elf')),
+            9: options(opt('fairy'), opt('elf'), opt('green-hound', { night: true })),
             10: options(opt('centaur'), opt('bugbear')),
             11: options(opt('ceryneian-hind'), opt('leshy')),
             12: options(opt('dragon-great'))
@@ -2951,7 +2970,7 @@ var PSIU316 = (function () {
             7: options(opt('boar'), opt('goat-sheep')),
             8: options(opt('bear'), opt('wolf')),
             9: options(opt('ogre'), opt('bugbear')),
-            10: options(opt('tengu'), opt('goblin', { night: true })),
+            10: options(opt('tengu'), opt('goblin'), opt('rotting-hound', { night: true })),
             11: options(opt('dragon')),
             12: options(opt('dragon-great'))
         },
@@ -2964,7 +2983,7 @@ var PSIU316 = (function () {
             7: options(opt('boar'), opt('aurochs')),
             8: options(opt('bear'), opt('wolf')),
             9: options(opt('tengu'), opt('fairy')),
-            10: options(opt('troll'), opt('minotaur')),
+            10: options(opt('troll'), opt('minotaur'), opt('giant-spider', { night: true })),
             11: replaceBase('lycanthrope-bear', 'trail', 4, 6, ['human-bandits']),
             12: options(opt('hydra'))
         },
@@ -3049,13 +3068,13 @@ var PSIU316 = (function () {
         rivers: {
             2: options(opt('hydra', { lair: true }), opt('dragon')),
             3: waterCell('nymph-naiad', 'stymphalian-bird'),
-            4: options(opt('naga'), opt('fairy', { night: true })),
-            5: options(opt('bear'), opt('aurochs')),
+            4: options(opt('naga'), opt('fairy'), opt('asrai', { night: true })),
+            5: options(opt('bear'), opt('aurochs'), opt('afanc', { day: true })),
             6: options(opt('boar'), opt('wolf')),
             7: d6bands([[1, 3, ['human-fishermen']], [4, 5, ['human-ferryman']], [6, 6, ['human-bandits']]]),
             8: options(opt('viper')),
             9: options(opt('goat-sheep'), opt('goblin', { night: true })),
-            10: options(opt('python'), opt('al')),
+            10: options(opt('python'), opt('al'), opt('beithir')),
             11: options(opt('sea-serpent-small', { water: 'lake-big' }), opt('lycanthrope-bear')),
             12: options(opt('dragon-great'))
         },
@@ -3067,7 +3086,7 @@ var PSIU316 = (function () {
             6: options(opt('goblin')),
             7: options(opt('viper'), opt('boar')),
             8: options(opt('python'), opt('fairy', { night: true })),
-            9: replaceBase('will-o-wisp', 'ford', 4, 6, ['human-bandits']),
+            9: replaceBase('will-o-wisp', 'causeway', 4, 6, ['human-bandits']),
             10: options(opt('naga'), opt('bugbear')),
             11: options(opt('lycanthrope-wolf')),
             12: options(opt('dragon-great'))
@@ -3084,6 +3103,9 @@ var PSIU316 = (function () {
         if (typeof ctx.oasis === 'boolean') out.oasis = ctx.oasis;
         if (typeof ctx.lair === 'boolean') out.lair = ctx.lair;
         if (typeof ctx.trail === 'boolean') out.trail = ctx.trail;
+        if (typeof ctx.causeway === 'boolean') out.causeway = ctx.causeway;
+        if (typeof ctx.shore === 'boolean') out.shore = ctx.shore;
+        if (ctx.settlement === true) out.oasis = true;
         if (typeof ctx.ford === 'boolean') out.ford = ctx.ford;
         return out;
     }
@@ -3098,6 +3120,10 @@ var PSIU316 = (function () {
         // 'ok' | 'no' | 'unknown'; unknown означает, что Рефери должен уточнить.
         var unknown = [];
         if (!cond) return { state: 'ok', missing: [] };
+        if (cond.day) {
+            if (ctx.time === undefined) unknown.push('time');
+            else if (ctx.time !== 'day') return {state:'no',missing:[]};
+        }
         if (cond.night) {
             if (ctx.time === undefined) unknown.push('time');
             else if (ctx.time !== 'night') return { state: 'no', missing: [] };
@@ -3333,91 +3359,97 @@ var PSIU316 = (function () {
     // ---------- 85 human formulas (Appendix II) ----------
     // id, exact name, group, modes [cost, preparation rounds, save].
     var FORMULA_DATA = [
-        ["common-create-fruit", "Создание плодов", "common", [[1,1,"6+"]]],
-        ["common-create-water", "Создание воды", "common", [[1,1,"6+"]]],
-        ["common-gambling", "Азартная игра", "common", [[1,1,"6+"]]],
-        ["common-open-door", "Открытие двери", "common", [[1,1,"6+"]]],
-        ["common-mage-sight", "Зрение Мага", "common", [[1,1,"6+"]]],
-        ["common-create-music", "Создание музыки", "common", [[2,1,"6+"]]],
-        ["common-vigor", "Бодрость", "common", [[2,1,"6+"],[4,2,"7+"],[6,5,"8+"]]],
-        ["common-find-silver", "Поиск серебра", "common", [[2,1,"6+"]]],
-        ["common-levitation", "Левитация", "common", [[2,1,"6+"]]],
-        ["common-farming", "Земледелие", "common", [[3,1,"7+"]]],
-        ["common-charm-snake", "Очарование змеи", "common", [[3,1,"7+"]]],
-        ["common-dispel", "Снятие чар", "common", [[3,1,"7+"]]],
-        ["common-darkvision", "Зрение в темноте", "common", [[3,1,"7+"]]],
-        ["common-find-gems", "Поиск Самоцветов", "common", [[3,1,"7+"]]],
-        ["common-unlock", "Отпирание темницы и замка", "common", [[3,1,"7+"]]],
-        ["common-telepathy", "Телепатия / мысленные удары", "common", [[3,1,"7+"],[9,10,"9+"]]],
-        ["common-hide-treasure", "Сокрытие сокровища", "common", [[4,2,"7+"]]],
-        ["common-flight", "Полёт", "common", [[4,2,"7+"]]],
-        ["common-suggestion", "Внушение", "common", [[4,2,"7+"]]],
-        ["common-charm-person", "Очарование человека", "common", [[5,2,"7+"]]],
-        ["common-bewitch", "Заворожение", "common", [[5,2,"7+"]]],
-        ["common-deceptive-form", "Обманчивый облик", "common", [[5,2,"7+"]]],
-        ["common-wish", "Желание", "common", [[6,5,"8+"]]],
-        ["common-poison", "Яд", "common", [[6,5,"8+"]]],
-        ["common-blizzard", "Метель", "common", [[7,5,"8+"]]],
-        ["common-mind-control", "Подчинение разума", "common", [[8,10,"8+"]]],
-        ["common-pursuit", "Преследование", "common", [[8,10,"8+"]]],
-        ["common-longevity", "Долголетие", "common", [[10,10,"9+"]]],
-        ["special-carefree", "Беззаботность", "special", [[2,1,"6+"]]],
-        ["special-charisma", "Харизма", "special", [[2,1,"6+"]]],
-        ["special-dwarf-ward", "Защита дварфов", "special", [[2,1,"6+"]]],
-        ["special-eloquence", "Красноречие", "special", [[2,1,"6+"]]],
-        ["special-inspiration", "Вдохновение", "special", [[3,1,"7+"]]],
-        ["special-harvest-curse", "Проклятие урожая", "special", [[4,2,"7+"]]],
-        ["special-strength", "Сила", "special", [[4,2,"7+"]]],
-        ["special-horse-control", "Управление лошадьми", "special", [[5,2,"7+"]]],
-        ["special-rain", "Дождь", "special", [[5,2,"7+"]]],
-        ["special-theft", "Кража", "special", [[5,2,"7+"]]],
-        ["special-dispel-magic", "Рассеивание магии", "special", [[6,5,"8+"]]],
-        ["special-ecstasy", "Экстаз", "special", [[6,5,"8+"]]],
-        ["special-wind", "Ветер", "special", [[6,5,"8+"]]],
-        ["special-luck", "Удача", "special", [[7,5,"8+"]]],
-        ["special-charm-all", "Очарование всех", "special", [[8,10,"8+"]]],
-        ["special-fear", "Страх", "special", [[8,10,"8+"]]],
-        ["special-shapeshift", "Смена облика", "special", [[8,10,"8+"]]],
-        ["special-future-knowledge", "Знание будущего", "special", [[8,10,"8+"]]],
-        ["special-empathy", "Эмпатия", "special", [[9,10,"9+"]]],
-        ["special-trance", "Транс", "special", [[9,10,"9+"]]],
-        ["special-vitality", "Жизненная сила", "special", [[10,10,"9+"]]],
-        ["special-teleport", "Телепортация", "special", [[10,10,"9+"]]],
-        ["special-whirlwind", "Вихрь", "special", [[10,10,"9+"]]],
-        ["light-radiance", "Свет", "light", [[2,1,"6+"]]],
-        ["light-ward-dark", "Защита от Тьмы", "light", [[2,1,"6+"]]],
-        ["light-healing", "Исцеление", "light", [[3,1,"7+"]]],
-        ["light-obedience", "Повиновение", "light", [[4,2,"7+"]]],
-        ["light-warrior-ward", "Защита воинов", "light", [[4,2,"7+"]]],
-        ["light-truth", "Правда", "light", [[5,2,"7+"]]],
-        ["light-invisibility", "Невидимость", "light", [[6,5,"8+"]]],
-        ["light-loyalty", "Верность", "light", [[6,5,"8+"]]],
-        ["light-fire", "Огонь", "light", [[7,5,"8+"]]],
-        ["light-dragon-ward", "Защита от драконов", "light", [[7,5,"8+"]]],
-        ["light-lightning", "Молния", "light", [[7,5,"8+"]]],
-        ["light-confusion", "Смятение", "light", [[8,10,"8+"]]],
-        ["light-might", "Мощь", "light", [[8,10,"8+"]]],
-        ["light-cure-stupidity", "Исцеление глупости", "light", [[9,10,"9+"]]],
-        ["light-destruction", "Уничтожение", "light", [[10,10,"9+"]]],
-        ["light-searing-light", "Жгучий свет", "light", [[10,10,"9+"]]],
-        ["light-iron-mist", "Железный туман", "light", [[10,10,"9+"]]],
-        ["dark-audacity", "Дерзость", "dark", [[3,1,"7+"]]],
-        ["dark-cunning", "Коварство", "dark", [[3,1,"7+"]]],
-        ["dark-hatred", "Ненависть", "dark", [[3,1,"7+"]]],
-        ["dark-malice", "Злоба", "dark", [[3,1,"7+"]]],
-        ["dark-gloom", "Тьма", "dark", [[4,2,"7+"]]],
-        ["dark-bleeding-wounds", "Кровоточащие раны", "dark", [[6,5,"8+"]]],
-        ["dark-frenzy", "Безумная ярость", "dark", [[6,5,"8+"]]],
-        ["dark-agony", "Агония", "dark", [[7,5,"8+"]]],
-        ["dark-fire", "Огонь Тьмы", "dark", [[8,10,"8+"]]],
-        ["dark-plague", "Мор", "dark", [[8,10,"8+"]]],
-        ["dark-dread", "Ужас", "dark", [[8,10,"8+"]]],
-        ["dark-wrath", "Гнев и месть", "dark", [[9,10,"9+"]]],
-        ["dark-corruption", "Порча", "dark", [[9,10,"9+"]]],
-        ["dark-destruction", "Разрушение", "dark", [[9,10,"9+"]]],
-        ["dark-madness", "Безумие", "dark", [[10,10,"9+"]]],
-        ["dark-knowledge", "Знание", "dark", [[10,10,"9+"]]],
-        ["dark-necromancy", "Некромантия", "dark", [[10,10,"9+"]]]
+        ["common-create-fruit", "Создание плодов", "common", [[1, 1, "6+"]]],
+        ["common-create-water", "Создание воды", "common", [[1, 1, "6+"]]],
+        ["common-gambling", "Азартная игра", "common", [[1, 1, "6+"]]],
+        ["common-open-door", "Открытие двери", "common", [[1, 1, "6+"]]],
+        ["common-mage-sight", "Зрение Мага", "common", [[1, 1, "6+"]]],
+        ["common-create-music", "Создание музыки", "common", [[2, 1, "6+"]]],
+        ["common-vigor", "Бодрость", "common", [[2, 1, "6+"], [4, 2, "7+"], [6, 5, "8+"]]],
+        ["common-find-silver", "Поиск серебра", "common", [[2, 1, "6+"]]],
+        ["common-levitation", "Левитация", "common", [[2, 1, "6+"]]],
+        ["common-understanding", "Взаимопонимание", "common", [[2, 1, "6+"]]],
+        ["common-farming", "Земледелие", "common", [[3, 1, "7+"]]],
+        ["common-charm-snake", "Очарование змеи", "common", [[3, 1, "7+"]]],
+        ["common-dispel", "Снятие чар", "common", [[3, 1, "7+"]]],
+        ["common-darkvision", "Зрение в темноте", "common", [[3, 1, "7+"]]],
+        ["common-find-gems", "Поиск Самоцветов", "common", [[3, 1, "7+"]]],
+        ["common-unlock", "Отпирание темницы и замка", "common", [[3, 1, "7+"]]],
+        ["common-telepathy", "Телепатия / мысленные удары", "common", [[3, 1, "7+"], [9, 10, "9+"]]],
+        ["common-hide-treasure", "Сокрытие сокровища", "common", [[4, 2, "7+"]]],
+        ["common-flight", "Полёт", "common", [[4, 2, "7+"]]],
+        ["common-suggestion", "Внушение", "common", [[4, 2, "7+"]]],
+        ["common-charm-person", "Очарование человека", "common", [[5, 2, "7+"]]],
+        ["common-bewitch", "Заворожение", "common", [[5, 2, "7+"]]],
+        ["common-deceptive-form", "Обманчивый облик", "common", [[5, 2, "7+"]]],
+        ["common-wish", "Желание", "common", [[6, 5, "8+"]]],
+        ["common-poison", "Яд", "common", [[6, 5, "8+"]]],
+        ["common-blizzard", "Метель", "common", [[7, 5, "8+"]]],
+        ["common-mind-control", "Подчинение разума", "common", [[8, 10, "8+"]]],
+        ["common-pursuit", "Преследование", "common", [[8, 10, "8+"]]],
+        ["common-longevity", "Долголетие", "common", [[10, 10, "9+"]]],
+        ["special-carefree", "Беззаботность", "special", [[2, 1, "6+"]]],
+        ["special-charisma", "Харизма", "special", [[2, 1, "6+"]]],
+        ["special-dwarf-ward", "Защита дварфов", "special", [[2, 1, "6+"]]],
+        ["special-eloquence", "Красноречие", "special", [[2, 1, "6+"]]],
+        ["special-inspiration", "Вдохновение", "special", [[3, 1, "7+"]]],
+        ["special-harvest-curse", "Проклятие урожая", "special", [[4, 2, "7+"]]],
+        ["special-strength", "Сила", "special", [[4, 2, "7+"]]],
+        ["special-horse-control", "Управление лошадьми", "special", [[5, 2, "7+"]]],
+        ["special-rain", "Дождь", "special", [[5, 2, "7+"]]],
+        ["special-theft", "Кража", "special", [[5, 2, "7+"]]],
+        ["special-dispel-magic", "Рассеивание магии", "special", [[6, 5, "8+"]]],
+        ["special-ecstasy", "Экстаз", "special", [[6, 5, "8+"]]],
+        ["special-wind", "Ветер", "special", [[6, 5, "8+"]]],
+        ["special-luck", "Удача", "special", [[7, 5, "8+"]]],
+        ["special-charm-all", "Очарование всех", "special", [[8, 10, "8+"]]],
+        ["special-fear", "Страх", "special", [[8, 10, "8+"]]],
+        ["special-shapeshift", "Смена облика", "special", [[8, 10, "8+"]]],
+        ["special-curse", "Проклятие или Запрет", "special", [[8, 10, "8+"]]],
+        ["special-future-knowledge", "Знание будущего", "special", [[8, 10, "8+"]]],
+        ["special-empathy", "Эмпатия", "special", [[9, 10, "9+"]]],
+        ["special-trance", "Транс", "special", [[9, 10, "9+"]]],
+        ["special-vitality", "Жизненная сила", "special", [[10, 10, "9+"]]],
+        ["special-teleport", "Телепортация", "special", [[10, 10, "9+"]]],
+        ["special-whirlwind", "Вихрь", "special", [[10, 10, "9+"]]],
+        ["light-radiance", "Свет", "light", [[2, 1, "6+"]]],
+        ["light-ward-dark", "Защита от Тьмы", "light", [[2, 1, "6+"]]],
+        ["light-healing", "Исцеление", "light", [[3, 1, "7+"]]],
+        ["light-obedience", "Повиновение", "light", [[4, 2, "7+"]]],
+        ["light-warrior-ward", "Защита воинов", "light", [[4, 2, "7+"]]],
+        ["light-consecration", "Освящение", "light", [[4, 2, "7+"]]],
+        ["light-truth", "Правда", "light", [[5, 2, "7+"]]],
+        ["light-invisibility", "Невидимость", "light", [[6, 5, "8+"]]],
+        ["light-loyalty", "Верность", "light", [[6, 5, "8+"]]],
+        ["light-fire", "Огонь", "light", [[7, 5, "8+"]]],
+        ["light-dragon-ward", "Защита от драконов", "light", [[7, 5, "8+"]]],
+        ["light-lightning", "Молния", "light", [[7, 5, "8+"]]],
+        ["light-exorcism", "Экзорцизм", "light", [[7, 5, "8+"]]],
+        ["light-confusion", "Смятение", "light", [[8, 10, "8+"]]],
+        ["light-might", "Мощь", "light", [[8, 10, "8+"]]],
+        ["light-cure-stupidity", "Исцеление глупости", "light", [[9, 10, "9+"]]],
+        ["light-destruction", "Уничтожение", "light", [[10, 10, "9+"]]],
+        ["light-searing-light", "Жгучий свет", "light", [[10, 10, "9+"]]],
+        ["light-iron-mist", "Железный туман", "light", [[10, 10, "9+"]]],
+        ["dark-audacity", "Дерзость", "dark", [[3, 1, "7+"]]],
+        ["dark-cunning", "Коварство", "dark", [[3, 1, "7+"]]],
+        ["dark-hatred", "Ненависть", "dark", [[3, 1, "7+"]]],
+        ["dark-malice", "Злоба", "dark", [[3, 1, "7+"]]],
+        ["dark-control-dead", "Управление мёртвыми", "dark", [[3, 1, null]]],
+        ["dark-gloom", "Тьма", "dark", [[4, 2, "7+"]]],
+        ["dark-bleeding-wounds", "Кровоточащие раны", "dark", [[6, 5, "8+"]]],
+        ["dark-frenzy", "Безумная ярость", "dark", [[6, 5, "8+"]]],
+        ["dark-animate-dead", "Оживление мёртвых", "dark", [[6, 5, null]]],
+        ["dark-agony", "Агония", "dark", [[7, 5, "8+"]]],
+        ["dark-fire", "Огонь Тьмы", "dark", [[8, 10, "8+"]]],
+        ["dark-plague", "Мор", "dark", [[8, 10, "8+"]]],
+        ["dark-dread", "Ужас", "dark", [[8, 10, "8+"]]],
+        ["dark-wrath", "Гнев и месть", "dark", [[9, 10, "9+"]]],
+        ["dark-corruption", "Порча", "dark", [[9, 10, "9+"]]],
+        ["dark-destruction", "Разрушение", "dark", [[9, 10, "9+"]]],
+        ["dark-madness", "Безумие", "dark", [[10, 10, "9+"]]],
+        ["dark-knowledge", "Знание", "dark", [[10, 10, "9+"]]],
+        ["dark-necromancy", "Некромантия", "dark", [[10, 10, "9+"]]]
     ];
 
     var FORMULA_GROUP_NAMES = { common: 'Общие', special: 'Особые', light: 'Света', dark: 'Тьмы' };
@@ -3607,6 +3639,7 @@ var PSIU316 = (function () {
         var row = HUMAN_TABLES.composition[terrain];
         if (!row) throw new Error('Неизвестная местность состава: ' + terrain);
         if (!isWholeNumber(total) || total < 1) throw new Error('Численность должна быть целым положительным числом');
+        for (;;) {
         var a = rng.d6('2к6 состава отряда');
         var b = rng.d6('2к6 состава отряда');
         var sum = a + b;
@@ -3636,13 +3669,11 @@ var PSIU316 = (function () {
                 allowedInfantry: [minInf, maxInf],
                 note: 'Выберите целое число пехоты в допустимом промежутке; доли не разыгрываются случайно.'
             });
-            if (minInf > maxInf) {
-                mixed.status = 'referee';
-                mixed.issue = 'Нет целочисленного смешанного состава: ' + minInf + ' > ' + maxInf;
-            }
+            if (minInf > maxInf) continue;
             return mixed;
         }
         throw new Error('Сумма 2к6 вне таблицы состава: ' + sum);
+        }
     }
 
     function setComposition(group, infantryCount) {
@@ -6643,43 +6674,6 @@ var PSIU316 = (function () {
         return { heads: headsOnTarget, attackBonus: bonus, wounds: wounds };
     }
 
-    function hydraSever(state, index) {
-        if (!state || !state.heads || !state.heads[index]) throw new Error('Нет такой головы гидры');
-        var head = state.heads[index];
-        if (head.severed) return { status: 'already-severed', head: head };
-        head.severed = true;
-        if (head.central) {
-            return {
-                status: 'central-severed',
-                head: head,
-                newHydraDays: 30,
-                bodyDiesDays: '2к6',
-                note: 'Бессмертная голова остаётся живой; если её не закопать, через 30 дней вырастет новая гидра'
-            };
-        }
-        head.regrowsAt = 'end-of-next-round';
-        return {
-            status: 'mortal-severed',
-            head: head,
-            regrows: 2,
-            regrowsAt: 'end-of-next-round',
-            cauterizeWindow: true,
-            teeth: 10
-        };
-    }
-
-    function hydraCauterize(state, index, roll) {
-        if (!state || !state.heads || !state.heads[index]) throw new Error('Нет такой головы гидры');
-        var head = state.heads[index];
-        if (head.central) return { status: 'central-cannot-cauterize' };
-        if (!head.severed) return { status: 'not-severed' };
-        if (head.cauterized) return { status: 'already-attempted' };
-        head.cauterized = true;
-        var success = roll >= 6;
-        if (success) head.regrowsAt = null;
-        return { status: success ? 'cauterized' : 'failed', roll: roll, oneAttempt: true };
-    }
-
     function hydraTeeth(state) {
         return state.heads.filter(function (h) { return !h.central && h.severed; }).length * 10;
     }
@@ -7272,7 +7266,7 @@ var PSIU316 = (function () {
         { id: 'song-storm', name: 'Песня Бури', cost: 6, prep: 5, save: '8+', range: '18 м', area: 'участок 6 × 6 м', duration: '3 раунда', special: ['одновременно Дождь и Ветер', 'каждый раунд к6 за каждое существо: на 1 молния, провал спасброска — гибель', 'все спасброски 8+', 'исполнитель также подвержен воздействию'] },
         { id: 'song-dead', name: 'Песня Мёртвых', cost: 6, prep: 5, save: '8+', range: null, area: null, duration: 'три вопроса', special: ['как Некромантия, но дух не может напасть на исполнителя'] },
         { id: 'song-corpse', name: 'Песня Трупа', cost: 7, prep: 5, save: '8+', range: 'рядом с собой', area: null, duration: 'до победы или поражения духа', special: ['призывает астральный труп против указанного врага'] },
-        { id: 'song-omen', name: 'Песня Зловещего знамения', cost: 8, prep: 10, save: null, range: 'враг или вор в прямой видимости', area: null, duration: 'до снятия', special: ['без спасброска', 'проклятие: потеря ранения в сутки, ежедневная опасная встреча или несчастье сравнимой тяжести', 'при сотворении определяют осуществимое условие освобождения', 'записывают личный Предел Напряжения исполнителя', 'снять может только другой исполнитель с большим личным пределом', 'жертва не может снять собственной магией'] },
+        { id: 'song-omen', name: 'Песня Зловещего знамения', cost: 8, prep: 10, save: null, range: 'враг или вор в прямой видимости', area: null, duration: 'до снятия', special: ['без спасброска', 'проклятие: одно ранение в сутки, ежедневная опасная встреча или несчастье сравнимой тяжести', 'при сотворении определяют осуществимое условие освобождения', 'записывают личный Предел Напряжения исполнителя', 'снять может только другой исполнитель с большим личным пределом', 'жертва не может снять собственной магией'] },
         { id: 'song-small-lords', name: 'Песня Малых владык', cost: 8, prep: 10, save: '8+', range: 'рядом с собой', area: null, duration: '6 раундов', special: ['только ночью', 'призывает одного альва для помощи или боя'] },
         { id: 'song-eternity', name: 'Песня Вечности', cost: 10, prep: 10, save: '9+', range: null, area: 'радиус 9 м вокруг исполнителя', duration: null, special: ['доступна только феям', 'не чаще одного раза за 24 местных часа', 'выбирают одно из трёх воздействий: защита от старения, призыв Иномирья, изменение возраста на сто лет', 'защита от старения 24 часа; путник должен быть в области перед переходом', 'взрослый человек погибает при изменении возраста более чем на 60 лет', 'долгоживущие народы невосприимчивы; нижняя граница — новорождённый'] }
     ];
@@ -8021,7 +8015,7 @@ var PSIU316 = (function () {
         } else {
             rolled.population = opts.population === undefined ? rng.d6('к6×30 гоблинов в логове') * 30 : faeWhole(opts.population, 'Население логова');
             rolled.bugbears = opts.bugbears === undefined ? Math.max(15, Math.floor(rolled.population / 10)) : faeWhole(opts.bugbears, 'Багбиры');
-            issues.push({ code: 'goblin-king-accounting', message: 'Король учитывается отдельно до авторского уточнения', status: 'open' });
+            issues.push({ code: 'goblin-king-accounting', message: 'Король учитывается отдельно', status: 'open' });
         }
         return {
             status: issues.some(function (i) { return i.code === 'bugbears-exceed-total'; }) ? 'invalid' : 'ready',
@@ -9401,6 +9395,11 @@ var PSIU316 = (function () {
         'human-spellcaster': { support: 'referee', types: ['lair'], population: 'referee', treasure: 'referee', structure: 'lair', note: 'Жилище Заклинателя книгой не описано; Рефери.' }
     };
 
+    for (const id of ['asrai','afanc','beithir','norggen','green-hound','rotting-hound','giant-spider',
+                      'ghost','animated-dead','barrow-dead','edimmu','stone-automaton']) {
+        LAIR_CLASS[id] = {support:'none',types:[],population:'none',treasure:'none',note:'Отдельная процедура не задана.'};
+    }
+
     var LAIR_VARIANT_OF = {
         'dragon-great': 'dragon',
         'troll-lord': 'troll',
@@ -9567,6 +9566,8 @@ var PSIU316 = (function () {
         if (discovery.terrain && opts.terrain && discovery.terrain.indexOf(opts.terrain) < 0) {
             return { status: 'impossible', articleId: articleId, mode: mode, inLair: false, rng: false, note: 'В этой местности логово не встречается', source: source };
         }
+        if (discovery.context === 'shore' && opts.shore === false)
+            return {status:'impossible', articleId, mode, inLair:false, rng:false, source, note:'Вне берега тихого озера или бухты дворца нет.'};
         if (discovery.context === 'shore' && opts.shore === undefined) {
             return { status: 'needs-context', code: 'shore-required', articleId: articleId, mode: mode, note: 'Нужно указать, что встреча происходит на берегу тихого озера или бухты', source: source };
         }
@@ -10089,55 +10090,6 @@ var PSIU316 = (function () {
         if (!master || master.people !== 'troll' || master.role !== 'lord') return false;
         if (pattern.lairOwned !== true) return false;
         return pattern.runeId === 'rune-traps' || pattern.runeId === 'rune-mirage';
-    }
-
-    function lairRechargePattern(master, pattern, opts) {
-        opts = opts || {};
-        if (!master) throw new Error('Нужен мастер');
-        if (!pattern) throw new Error('Нужен узор');
-        if (pattern.status !== 'spent') return { status: 'not-spent', pattern: pattern, master: master, note: 'Возобновляют только израсходованный узор' };
-        var authorized = (pattern.authorizedMaintainers || []).indexOf(master.id) >= 0 || opts.authorized === true;
-        var knows = (master.knownRunes || []).indexOf(pattern.runeId) >= 0;
-        var trollLord = lairAuthorizedForTrollLord(master, pattern);
-        if (!knows && !authorized && !trollLord) {
-            return {
-                status: 'not-authorized',
-                pattern: pattern,
-                master: master,
-                note: 'Хранитель должен быть обучен обслуживанию узора; исключение владыки троллей не позволяет создавать новые Руны'
-            };
-        }
-        var capacity = lairRuneCapacity(master);
-        if (capacity.available < pattern.cost) {
-            return {
-                status: 'no-capacity',
-                pattern: pattern,
-                master: master,
-                available: capacity.available,
-                required: pattern.cost,
-                note: 'Заряд занимает полную назначенную стоимость Руны в пределе хранителя'
-            };
-        }
-        var copy = lairClone(pattern);
-        copy.status = 'charged';
-        copy.charge = 1;
-        copy.lastChargingMaster = master.id;
-        copy.occupiedBy = master.id;
-        if (opts.previousMaster) {
-            opts.previousMaster.patterns = (opts.previousMaster.patterns || []).filter(function (p) { return p.id !== copy.id; });
-        }
-        copy.history.push({ event: 'recharged', master: master.id, tension: 1, cost: copy.cost });
-        master.tension = (master.tension || 0) + 1;
-        master.patterns = (master.patterns || []).filter(function (p) { return p.id !== copy.id; }).concat([copy]);
-        return {
-            status: 'recharged',
-            pattern: copy,
-            master: master,
-            tensionAdded: 1,
-            occupiedCost: copy.cost,
-            capacity: lairRuneCapacity(master),
-            note: 'Один раунд и одна единица Напряжения; занята полная назначенная стоимость'
-        };
     }
 
     function lairAddFocus(master, focus) {
@@ -11073,6 +11025,7 @@ var PSIU316 = (function () {
             lairType: null,
             mode: opts.mode || 'prepare',
             source: REGISTRY[articleId].source,
+            deferTreasure: !!opts.deferTreasure,
             startOptions: {
                 terrain: opts.terrain || null,
                 shore: opts.shore === undefined ? null : Boolean(opts.shore),
@@ -12091,7 +12044,7 @@ var PSIU316 = (function () {
             state.magic = lairBuildMagic(state, values, rng || createRollSource([]));
             state.generated.magic = true;
         }
-        if (!state.treasure) {
+        if (!state.treasure && !state.deferTreasure) {
             state.treasure = lairBuildTreasure(state, values, rng || createRollSource([])) || { status: 'none', final: true, entries: [] };
             state.generated.treasure = state.treasure.status !== 'needs-decision';
         }
@@ -12103,7 +12056,7 @@ var PSIU316 = (function () {
             state.generated.treasure = false;
             state.unresolved = (state.unresolved || []).concat([{ code: 'treasure-unresolved', message: state.treasure.note || 'Добыча требует решения Рефери' }]);
         }
-        state.type = (state.typeIds || []).length ? lairType(state.typeIds[0]) : null;
+        state.type = state.lairType ? lairType(state.lairType) : null;
         state.source = REGISTRY[state.articleId] ? REGISTRY[state.articleId].source : state.source;
         return state;
     }
@@ -12162,7 +12115,8 @@ var PSIU316 = (function () {
         delete copy.rng;
         delete copy.encounter;
         if (opts.population === undefined &&
-            (lairEncounterHasExplicitPopulation(generation) || lairEncounterNativePopulation(articleId, generation))) {
+            (lairEncounterNativePopulation(articleId, generation) ||
+             lairEncounterInLair(encounter, generation) && lairEncounterHasExplicitPopulation(generation))) {
             copy.population = generation;
         }
         if (opts.population === undefined && copy.population === undefined && opts.populationNumber === undefined &&
@@ -13951,8 +13905,6 @@ var PSIU316 = (function () {
 
     // ---------- pursuit ----------
 
-    var PURSUIT_EVENTS = ['sighting', 'located', 'lost-sight', 'detection', 'new-evidence', 'advance', 'split', 'abandon-cargo', 'cover', 'inaccessible-route', 'wait'];
-
     var COVER_RULES = [
         { id: 'partial', name: 'Частичное', modifier: -1, aliases: ['частичное', 'partial'] },
         { id: 'significant', name: 'Значительное', modifier: -2, aliases: ['значительное', 'significant'] },
@@ -13997,123 +13949,7 @@ var PSIU316 = (function () {
         };
     }
 
-    function pursuitStart(opts) {
-        opts = opts || {};
-        var tracks = Boolean(opts.tracks);
-        return {
-            version: VERSION,
-            kind: 'pursuit',
-            status: 'active',
-            minutes: opts.minutes !== undefined ? ii5Number(opts.minutes, 'Минуты погони', true) : 0,
-            lostSight: false,
-            lostAtMinutes: null,
-            checksRemaining: 1,
-            tracks: tracks,
-            searchMayContinue: tracks,
-            events: [],
-            note: 'Погоня продолжается, пока преследователи видят бегущих или иначе определяют их местоположение',
-            source: 'Преследование'
-        };
-    }
-
-    function pursuitEvent(state, event) {
-        if (!state || state.kind !== 'pursuit') throw new Error('Нужно состояние погони');
-        if (!event || !event.type) throw new Error('Нужно событие погони');
-        if (PURSUIT_EVENTS.indexOf(event.type) < 0) throw new Error('Неизвестное событие погони: ' + event.type);
-        var out = ii5Clone(state);
-        out.events.push(ii5Clone(event));
-        var minutes = event.minutes !== undefined ? ii5Number(event.minutes, 'Минуты события', true) : 0;
-        out.minutes += minutes;
-
-        if (event.type === 'sighting' || event.type === 'located') {
-            out.status = 'active';
-            out.lostSight = false;
-            out.lostAtMinutes = null;
-            out.checksRemaining = 1;
-            out.note = 'Преследователи вновь видят бегущих';
-            return out;
-        }
-        if (event.type === 'lost-sight') {
-            out.status = 'search';
-            out.lostSight = true;
-            out.lostAtMinutes = out.minutes;
-            out.checksRemaining = 1;
-            out.note = 'Преследователи потеряли бегущих из виду; возможна одна проверка обнаружения';
-            return out;
-        }
-        if (event.type === 'detection') {
-            if (event.found || event.detected) {
-                out.status = 'active';
-                out.lostSight = false;
-                out.lostAtMinutes = null;
-                out.checksRemaining = 1;
-                out.note = 'Бегущие вновь обнаружены';
-                return out;
-            }
-            out.checksRemaining = Math.max(0, out.checksRemaining - 1);
-            if (out.checksRemaining === 0) {
-                out.status = 'escaped';
-                out.searchMayContinue = Boolean(out.tracks || event.tracks);
-                out.note = out.searchMayContinue
-                    ? 'Бегущие ушли; следы позволяют продолжить активный поиск по общим правилам'
-                    : 'Бегущие ушли; новых сведений для проверки нет';
-            } else {
-                out.status = 'search';
-                out.note = 'Обнаружение не удалось; остаётся ещё одна проверка';
-            }
-            return out;
-        }
-        if (event.type === 'new-evidence') {
-            out.checksRemaining = 1;
-            out.status = out.status === 'escaped' ? 'search' : out.status;
-            if (out.status === 'search') out.lostAtMinutes = out.minutes;
-            out.note = 'Появились новые следы или сведения; разрешена ещё одна проверка обнаружения';
-            return out;
-        }
-        if (event.type === 'advance') {
-            if (out.status === 'search' && out.lostAtMinutes !== null && out.minutes - out.lostAtMinutes >= 10) {
-                out.status = 'escaped';
-                out.searchMayContinue = Boolean(out.tracks || event.tracks);
-                out.note = out.searchMayContinue
-                    ? 'Прошло десять минут; бегущие считаются ушедшими, но следы позволяют продолжить активный поиск'
-                    : 'Прошло десять минут; бегущие считаются ушедшими';
-            }
-            return out;
-        }
-        if (event.type === 'cover') {
-            out.concealment = coverRule(event.cover);
-            if (event.cover) out.note = 'Бегущие используют укрытие; исход определяется обстоятельствами, а не новым броском';
-            return out;
-        }
-        if (event.type === 'split') {
-            out.split = { groups: event.groups !== undefined ? ii5Clone(event.groups) : { status: 'referee' }, note: 'Разделение фиксируется как событие; численность не придумывается' };
-            return out;
-        }
-        if (event.type === 'abandon-cargo') {
-            out.abandonedCargo = event.cargo !== undefined ? ii5Clone(event.cargo) : { status: 'referee' };
-            out.note = 'Бегущие бросают часть груза; последствия определяет Рефери';
-            return out;
-        }
-        if (event.type === 'inaccessible-route') {
-            out.inaccessibleRoute = event.route !== undefined ? ii5Clone(event.route) : { status: 'referee' };
-            out.note = 'Бегущие используют недоступный преследователям маршрут; результат определяет Рефери';
-            return out;
-        }
-        if (event.type === 'wait') {
-            out.note = 'Преследователи ждут; время учтено';
-            return out;
-        }
-        return out;
-    }
-
-    var pursuit = {
-        events: PURSUIT_EVENTS,
-        covers: COVER_RULES,
-        start: pursuitStart,
-        event: pursuitEvent,
-        advance: function (state, minutes) { return pursuitEvent(state, { type: 'advance', minutes: minutes }); },
-        cover: coverRule
-    };
+    var pursuit = {covers:COVER_RULES, cover:coverRule};
     // ---------- encounter selection and generation ----------
 
     var ENCOUNTER_MODES = ['daily', 'additional', 'prepared', 'manual'];
@@ -14675,7 +14511,8 @@ var PSIU316 = (function () {
             };
         }
         try {
-            var rolled = rollPopulation(record.number, opts, rng);
+            const model = encounterPopulationInLair(opts) && record.lairNumber || record.number;
+            var rolled = rollPopulation(model, opts, rng);
             return {
                 status: 'resolved', kind: 'ordinary', articleId: articleId, record: record,
                 total: rolled.total, allTotal: rolled.total,
@@ -14698,6 +14535,7 @@ var PSIU316 = (function () {
     function encounterGenerate(articleId, opts, rng) {
         opts = opts || {};
         rng = rng || createRollSource([]);
+        if (encounterPopulationInLair(opts)) opts = {...opts, location:'lair', inLair:true};
         if (!articleId) throw new Error('Не указана статья встречи');
         var record = encounterRecord(articleId);
         if (opts.knownParty || opts.parts || opts.roles) return encounterKnownPartyResult(articleId, opts);
@@ -14735,7 +14573,11 @@ var PSIU316 = (function () {
             };
         }
         if (BESTIARY_SPECIAL[articleId]) return encounterSpecialGenerate(articleId, opts, rng);
-        return encounterOrdinaryGenerate(articleId, opts, rng);
+        const ordinary = encounterOrdinaryGenerate(articleId, opts, rng);
+        if (articleId === 'asrai' && ordinary.total === 12) ordinary.notice = 'Сначала замечен замок асраи на дне водоёма.';
+        if (articleId === 'norggen' && rng.d2d6('Видимость семьи') >= 7)
+            ordinary.notice = 'Виден только старейшина. Остальные скрываются поблизости.';
+        return ordinary;
     }
 
     function encounterResumeGeneration(partial, decisions, rng) {
@@ -15306,6 +15148,10 @@ var PSIU316 = (function () {
                 continue;
             }
             if (stage === 'table') {
+                if (out.input.scene) {
+                    encounterTerminal(out,'prepared-scene',{});
+                    return encounterCapture(out,rng,before);
+                }
                 if (out.articleId) {
                     out.stage = 'generation';
                     continue;
@@ -15360,6 +15206,13 @@ var PSIU316 = (function () {
                     return encounterCapture(out, rng, before);
                 }
                 if (!out.generation) {
+                    if (out.input.discoverLair && out.context.lair === undefined && !out.discovery) {
+                        const rule = lairArticle(out.articleId).discovery;
+                        if (rule?.mode === 'encounter' && out.articleId !== 'naga') {
+                            out.discovery = lairDiscovery(out.articleId, {terrain:out.terrain, shore:out.context.shore},rng);
+                            if (typeof out.discovery.inLair === 'boolean') out.context.lair = out.discovery.inLair;
+                        }
+                    }
                     var genOptions = Object.assign({}, out.input, out.input.generation || {}, {
                         terrain: out.terrain,
                         context: out.context,
@@ -15367,7 +15220,7 @@ var PSIU316 = (function () {
                         total: out.input.total,
                         parts: out.input.parts,
                         knownParty: out.input.knownParty,
-                        location: out.input.inLair ? 'lair' : out.input.location,
+                        location: out.context.lair || out.input.inLair ? 'lair' : out.input.location,
                         kind: out.input.kind,
                         fae: out.input.fae,
                         opponents: out.input.opponents,
@@ -15971,7 +15824,6 @@ var PSIU316 = (function () {
                 createPattern: lairCreatePattern,
                 attach: lairAttachPattern,
                 activate: lairActivatePattern,
-                recharge: lairRechargePattern,
                 addFocus: lairAddFocus,
                 setLimit: lairSetLimit,
                 capacity: lairRuneCapacity,
@@ -15986,6 +15838,7 @@ var PSIU316 = (function () {
             },
             start: lairStart,
             finish: lairFinish,
+            loot: (lair,rng) => lair.treasure || lairBuildTreasure(lair,lair.values,rng) || {status:'none',entries:[]},
             create: lairCreate,
             fromEncounter: lairFromEncounter,
             fromPopulation: lairFromPopulation,
@@ -16028,8 +15881,6 @@ var PSIU316 = (function () {
             hydra: {
                 create: bestiaryHydra,
                 attack: hydraAttack,
-                sever: hydraSever,
-                cauterize: hydraCauterize,
                 teeth: hydraTeeth,
                 poisonCheck: hydraPoisonCheck
             },
@@ -19155,7 +19006,6 @@ var state = {
     dragon: null,
     travel: null,
     navigation: null,
-    pursuit: null,
     detection: null,
     drivenHorses: null, randomDirection: null, withinHex: null,
     treasure: null,
@@ -19865,11 +19715,22 @@ function renderEncounter() {
     if (articleName && (status === 'direct' || status === 'completed' || status === 'referee')) {
         lead = articleName;
     }
-    var time = st.time || (st.timePeriod ? P.encounters.timeLabel(st.timePeriod) : '');
+    var time = st.night === true ? 'Ночь' : st.timePeriod ? P.encounters.timeLabel(st.timePeriod) : '';
     var terrain = st.terrain && P.travel.terrains[st.terrain] ? P.travel.terrains[st.terrain].name : '';
     var note = [time, terrain].filter(Boolean).join(' · ');
+    if (status === 'prepared-scene') {
+        out.innerHTML = resultShell(esc(note),esc(st.input.scene),renderDiceLog(st.rolls,'встреча'));
+        return;
+    }
     if (status === 'no-encounter' && st.check) {
-        note = time + ' · ' + (terrain || '') + ' · проверка встречи: ' + (st.check.face || '—') + ' (нужно ' + st.check.threshold + ')';
+        out.innerHTML = '<p>' + esc([time,terrain,'Встречи нет'].filter(Boolean).join('. ')) + '.</p>' + renderDiceLog(st.rolls, 'встреча');
+        return;
+    }
+    if (st.generation?.total) {
+        const party = st.generation.party;
+        const goblins = st.articleId === 'goblin' && party?.kind === 'lair';
+        const amount = goblins ? party.parts.filter(p=>p.creatureId==='goblin' && p.key !== 'king').reduce((n,p)=>n+p.count,0) : st.generation.total;
+        lead = [st.generation.notice, articleName + ' × ' + fmt(amount), st.activity?.activity?.label].filter(Boolean).join(' · ');
     }
     var body = '';
 
@@ -19890,6 +19751,9 @@ function renderEncounter() {
         body += '<div class="enc-step"><div class="enc-label">Расположение</div><div class="enc-val">' + esc(placeText) +
             (st.placement.note ? '<div class="psiu-result-note">' + esc(st.placement.note) + '</div>' : '') + '</div></div>';
     }
+    if (st.placement?.nearbyGroups?.length)
+        body += '<p>Непосредственно участвуют ' + fmt(st.placement.groups[st.placement.directGroup]?.count ?? st.placement.groups[0].total) +
+            '. Поблизости ещё ' + st.placement.nearbyGroups.map(i=>fmt(st.placement.groups[i].total)).join(', ') + '.</p>';
     if (st.detection) {
         body += '<div class="enc-step"><div class="enc-label">Обнаружение</div><div class="enc-val">' + renderDetection(st.detection) + '</div></div>';
     }
@@ -19922,9 +19786,9 @@ function renderEncounter() {
     if (treasure && treasure.treasure) treasure = treasure.treasure;
     if (treasure && treasure.entries) {
         body += '<div class="enc-step"><div class="enc-label">Добыча</div><div class="enc-val">' + renderTreasure(treasure, 'enc') + '</div></div>';
-    } else if (st.generation && canInteract) {
+    } else if (st.generation && canInteract && safeLairArticle(st.articleId)?.treasure && safeLairArticle(st.articleId).treasure !== 'none') {
         body += '<div class="enc-step"><div class="enc-label">Добыча</div><div class="enc-val">' +
-            '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="treasure-prepare">Собрать добычу</button></div>' +
+            '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="treasure-prepare">Обыскать</button></div>' +
             '<p class="psiu-result-note">Добыча собирается только по явному запросу; население логова повторно не создаётся.</p></div></div>';
     }
     if ((status === 'avoided' || status === 'signs') && !st.detection) {
@@ -19946,7 +19810,7 @@ function renderPending(st) {
     if (pending.note) html += '<p class="psiu-result-note">' + esc(pending.note) + '</p>';
     if (pending.kind === 'terrain') {
         html += '<div class="psiu-fields">' +
-            '<label class="field"><span>Местность</span><select id="encPendingTerrain">' + optionList(terrainOptions(), 'id', 'name', st.terrain || '') + '</select></label>' +
+            '<label class="field"><span>Местность</span><select id="encPendingTerrain">' + optionList(columnOptions(), 'id', 'name', st.terrain || '') + '</select></label>' +
             '<label class="field"><span>Время</span><select id="encPendingTime"><option value="">оставить прежним</option><option value="morning">Утро</option><option value="day">День</option><option value="evening">Вечер</option><option value="night">Ночь</option></select></label>' +
             '</div><div class="psiu-checks"><label class="check"><input type="checkbox" id="encPendingNight"> Вечер считать ночью</label></div>';
     } else if (pending.kind === 'article') {
@@ -19984,7 +19848,7 @@ function renderContextControls(needs) {
     var needSet = {};
     needs.forEach(function (need) { needSet[typeof need === 'string' ? need : need.id] = true; });
     if (needSet.terrain || needSet.segment) {
-        html += '<label class="field"><span>Местность</span><select id="encPendingTerrain">' + optionList(terrainOptions(), 'id', 'name', '') + '</select></label>';
+        html += '<label class="field"><span>Местность</span><select id="encPendingTerrain">' + optionList(columnOptions(), 'id', 'name', '') + '</select></label>';
     }
     if (needSet.column) {
         html += '<label class="field"><span>Столбец таблицы</span><select id="encPendingColumn"><option value="">не задан</option>' + optionList(columnOptions(), 'id', 'name', '') + '</select></label>';
@@ -19997,10 +19861,10 @@ function renderContextControls(needs) {
     }
     html += '</div><div class="psiu-checks">';
     if (needSet.night) html += '<label class="check"><input type="checkbox" id="encPendingNight"> Вечер считать ночью</label>';
-    if (needSet.oasis) html += '<label class="check"><input type="checkbox" id="encPendingOasis"> Оазис</label>';
+    if (needSet.oasis) html += '<label class="check"><input type="checkbox" id="encPendingOasis"> Оазис или поселение</label>';
     if (needSet.lair) html += '<label class="check"><input type="checkbox" id="encPendingLair"> Логово</label>';
     if (needSet.trail) html += '<label class="check"><input type="checkbox" id="encPendingTrail"> Тропа</label>';
-    if (needSet.ford) html += '<label class="check"><input type="checkbox" id="encPendingFord"> Брод</label>';
+    if (needSet.causeway) html += '<label class="check"><input type="checkbox" id="encPendingCauseway"> Гать</label>';
     html += '</div>';
     return html;
 }
@@ -20257,8 +20121,15 @@ function renderReinforcementActions(st) {
 function syncEncMode() {
     var mode = $('encMode').value;
     var manual = mode === 'manual';
-    var prepared = mode === 'prepared';
+    var prepared = mode === 'daily' && $('preparedMode').value === 'article';
+    $('encTime').closest('label').hidden = mode === 'daily';
+    $('preparedWrap').hidden = mode !== 'daily';
+    $('sceneWrap').hidden = mode !== 'daily' || $('preparedMode').value !== 'text';
+    $('encGenerate').textContent = manual ? 'Определить состав' : mode === 'daily' ? 'Проверить день' : 'Определить встречу';
+    $('encTerrain').querySelector('[value="changing"]').hidden = mode !== 'daily';
+    if (mode !== 'daily' && $('encTerrain').value === 'changing') $('encTerrain').value = 'open';
     $('encArticleWrap').hidden = !(manual || prepared);
+    $('encTotal').disabled = !(manual || prepared);
     $('encTotalWrap').hidden = !(manual || prepared);
     $('encTerrain').parentElement.hidden = manual;
     syncEncPopulationBounds();
@@ -20293,7 +20164,13 @@ function onEncGenerate(event) {
     state.busy = true;
     try {
         var mode = $('encMode').value;
-        var opts = { mode: mode };
+        if (mode === 'daily' && $('preparedMode').value === 'article') mode = 'prepared';
+        var opts = { mode: mode, discoverLair: mode !== 'manual' };
+        if (mode === 'daily' && $('preparedMode').value === 'text') {
+            opts.scene = $('preparedText').value.trim();
+            if (!opts.scene) throw new Error('Введите текст встречи.');
+        }
+        if (mode !== 'manual' && $('encTerrain').value !== 'changing') opts.terrain = opts.column = $('encTerrain').value;
         var article = null;
         if (mode === 'manual' || mode === 'prepared') {
             article = resolveArticleInput($('encArticle').value);
@@ -20303,14 +20180,10 @@ function onEncGenerate(event) {
             var total = readNumber($('encTotal'), populationSpec.label, populationSpec.min, populationSpec.max === null ? undefined : populationSpec.max, true);
             if (total !== null) opts.total = total;
             if (mode === 'prepared') opts.prepared = { articleId: article };
-        } else {
-            var terrain = $('encTerrain').value;
-            opts.terrain = terrain;
-            opts.column = terrain;
         }
         var time = $('encTime').value;
         if ($('encNight').checked && time === 'evening') time = 'night';
-        if (time) opts.time = time;
+        if (time && mode !== 'daily' && mode !== 'prepared') opts.time = time;
         if ($('encNight').checked && time !== 'night') opts.night = true;
         var context = {};
         var water = $('encWater').value;
@@ -20318,6 +20191,8 @@ function onEncGenerate(event) {
         if ($('encOasis').checked) context.oasis = true;
         if ($('encLairContext').checked) context.lair = true;
         if ($('encTrail').checked) context.trail = true;
+        if ($('encCauseway').checked) context.causeway = true;
+        if ($('encShore').value) opts.shore = context.shore = $('encShore').value === 'yes';
         if ($('encFord').checked) context.ford = true;
         if (Object.keys(context).length) opts.context = context;
         var detection = buildDetectionInput();
@@ -20328,6 +20203,7 @@ function onEncGenerate(event) {
         if ($('encRollReaction').checked) opts.reaction = {};
         state.encounter = P.encounters.run(opts, source());
         state.encounterMode = mode;
+        if (state.lairOrigin === 'encounter') state.lairOrigin = 'independent';
         renderEncounter();
     } catch (error) {
         showError('encOutput', error);
@@ -20366,7 +20242,7 @@ function onEncClick(event) {
         } else if (act === 'correct-apply') {
             applyCorrection();
         } else if (act === 'lair-prepare' || act === 'lair-open') {
-            prepareLairFromEncounter(act === 'lair-open');
+            prepareLairFromEncounter(true);
         } else if (act === 'treasure-prepare') {
             syncLairToEncounter();
             continueEncounter({ treasure: {} });
@@ -20435,7 +20311,7 @@ function applyPending() {
     if (pending.kind === 'terrain') {
         var patch = {};
         var terrain = $('encPendingTerrain');
-        if (terrain && terrain.value) patch.terrain = terrain.value;
+        if (terrain && terrain.value) patch.terrain = patch.column = terrain.value;
         var time = $('encPendingTime');
         if (time && time.value) patch.time = time.value;
         if ($('encPendingNight') && $('encPendingNight').checked) patch.night = true;
@@ -20473,7 +20349,7 @@ function applyPending() {
         if (needSet.oasis) ctx.oasis = $('encPendingOasis').checked;
         if (needSet.lair) ctx.lair = $('encPendingLair').checked;
         if (needSet.trail) ctx.trail = $('encPendingTrail').checked;
-        if (needSet.ford) ctx.ford = $('encPendingFord').checked;
+        if (needSet.causeway) ctx.causeway = $('encPendingCauseway').checked;
         if (!Object.keys(ctx).length) throw new Error('Укажите недостающий контекст.');
         continueEncounter({ context: ctx });
         return;
@@ -20575,10 +20451,8 @@ function prepareLairFromEncounter(open) {
     if (!info || info.support === 'none') {
         throw new Error('Книга не задаёт логова для этой статьи.');
     }
-    var knownRecord = currentRecord('encounter');
-    var knownGroup = knownRecord && record(knownRecord.groupId);
-    var full = P.lairs.fromEncounter(st, { articleId: articleId, mode: 'visit',
-        population: knownGroup ? knownGroup.data : undefined, rng: source() });
+    const lairType = articleId === 'goblin' && st.terrain !== 'mountains' ? 'camp' : undefined;
+    var full = P.lairs.fromEncounter(st, {articleId, mode:'prepare', terrain:st.terrain, lairType, deferTreasure:true, rng:source()});
     var view = P.lairs.finish(full, {}, source());
     if (view.status === 'needs-decision' || view.status === 'invalid') {
         state.lair = full;
@@ -20588,6 +20462,7 @@ function prepareLairFromEncounter(open) {
         state.lairView = view;
     }
     state.lairOrigin = 'encounter';
+    st.lair = full;
     renderEncounter();
     renderLair();
     if (open) switchTab('lair');
@@ -20661,6 +20536,7 @@ function syncLairForm() {
         var type = P.lairs.type(typeId);
         return { id: typeId, name: type ? type.name : typeId };
     });
+    $('lairType').closest('label').hidden = types.length < 2;
     $('lairType').innerHTML = types.length ? optionList(types, 'id', 'name', types[0].id) : '<option value="">по статье</option>';
     var supportsPopulation = id === 'goblin' || id === 'dark-elf';
     $('lairPopulationWrap').hidden = !supportsPopulation;
@@ -20694,7 +20570,7 @@ function onLairGenerate(event) {
         if (!id) throw new Error('Выберите обитателя логова.');
         var info = P.lairs.article(id);
         if (info.support === 'none') throw new Error('Книга не задаёт логова для этой статьи.');
-        var opts = { mode: 'prepare', lairType: $('lairType').value || undefined };
+        var opts = { mode: 'prepare', deferTreasure:true, lairType: $('lairType').value || undefined };
         if (id === 'troll') {
             opts.largeLair = $('lairLarge').checked;
             opts.king = $('lairKing').checked;
@@ -20749,10 +20625,10 @@ function onLairClick(event) {
             applyLairDecisions();
         } else if (act === 'lair-correct-population') {
             correctLairPopulation();
-        } else if (act === 'rune-activate') {
-            activateLairPattern(button.getAttribute('data-pattern'));
-        } else if (act === 'rune-recharge') {
-            rechargeLairPattern(button.getAttribute('data-pattern'));
+        } else if (act === 'lair-loot') {
+            if (!state.lair.treasure) state.lair.treasure = P.lairs.loot(state.lair, source());
+            state.lairView.treasure = state.lair.treasure;
+            renderLair();
         } else if (act === 'lair-open-encounter') {
             switchTab('encounter');
         } else if (act === 'lair-place') {
@@ -20821,38 +20697,6 @@ function masterForPattern(pattern) {
     return masters.filter(function (m) { return m.id === pattern.lastChargingMaster || m.id === pattern.occupiedBy; })[0] || null;
 }
 
-function activateLairPattern(patternId) {
-    var magic = state.lair && state.lair.magic;
-    if (!magic) return;
-    var pattern = (magic.patterns || []).filter(function (p) { return p.id === patternId; })[0];
-    if (!pattern) throw new Error('Узор не найден.');
-    var master = masterForPattern(pattern);
-    var result = P.lairs.magic.activate(master, pattern);
-    if (result.status !== 'spent') throw new Error(result.note || 'Узор не сработал.');
-    magic.patterns = magic.patterns.map(function (p) { return p.id === patternId ? result.pattern : p; });
-    state.lairView = state.lair;
-    syncLairToEncounter();
-    renderLair();
-}
-
-function rechargeLairPattern(patternId) {
-    var magic = state.lair && state.lair.magic;
-    if (!magic) return;
-    var pattern = (magic.patterns || []).filter(function (p) { return p.id === patternId; })[0];
-    if (!pattern) throw new Error('Узор не найден.');
-    var select = document.querySelector('[data-rune-master="' + cssEscape(patternId) + '"]');
-    var masterId = select ? select.value : null;
-    var master = (magic.masters || []).filter(function (m) { return m.id === masterId; })[0] || masterForPattern(pattern);
-    if (!master) throw new Error('Нет хранителя для возобновления узора.');
-    var result = P.lairs.magic.recharge(master, pattern);
-    if (result.status !== 'recharged') throw new Error(result.note || 'Узор не возобновлён.');
-    master.capacity = result.capacity;
-    magic.patterns = magic.patterns.map(function (p) { return p.id === patternId ? result.pattern : p; });
-    state.lairView = state.lair;
-    syncLairToEncounter();
-    renderLair();
-}
-
 function renderLair() {
     clearError('lairOutput');
     var out = $('lairOutput');
@@ -20866,21 +20710,22 @@ function renderLair() {
     var typeName = (view.type && view.type.name) || (full.type && full.type.name) || '';
     var html = resultShell(esc(name), esc(typeName + (view.support ? ' · ' + supportLabel(view.support) : '')), '');
     if (view.status === 'needs-decision' || view.status === 'invalid' || view.status === 'conflict') {
+        if (view.population || full.population) html += renderLairPopulation(view.population || full.population);
         var specs = normalizeNeeds(view.missing || view.decisions || full.decisions || [], { kind: 'lair' });
         html += '<div class="psiu-decision" id="lairPending"><h4>Решения по логову</h4>';
         if (view.note) html += '<p class="psiu-result-note">' + esc(view.note) + '</p>';
         html += '<div class="psiu-fields">' + specs.map(renderDecisionField).join('') + '</div>';
         html += '<div class="psiu-actions"><button class="action" type="button" data-act="lair-apply">Продолжить</button></div></div>';
-        if (view.population) html += renderLairPopulation(view.population);
         html += renderDiceLog((full.rolls || []).concat(view.rolls || []), 'логово');
         out.innerHTML = html;
         return;
     }
     html += renderLairPopulation(view.population);
+    html += '<details class="details"><summary>Устройство, охрана и Руны</summary>';
     html += renderLairEntrances(view);
     html += renderLairStructure(view);
     html += renderLairGuards(view);
-    html += renderLairMagic(view);
+    html += renderLairMagic(view) + '</details>';
     html += renderLairTreasure(view);
     html += renderLairIssues(view);
     html += renderLairCorrections(view);
@@ -20903,17 +20748,6 @@ function renderLairPopulation(pop) {
     html += renderParts((pop.roles || []).map(function (role) {
         return { label: role.label, count: role.count, category: role.category || 'rankAndFile', includedInTotal: role.includedInTotal, armor: role.armor, magic: role.magic, pn: role.pn };
     }));
-    if (pop.unassigned && pop.unassigned.length) {
-        var free = pop.unassigned.filter(function (u) { return u.count > 0; });
-        if (free.length) {
-            html += '<div class="psiu-subhead">Свободный резерв</div>' + free.map(function (u) {
-                return '<div class="psiu-role"><span>' + esc(u.label) + '</span><b>' + fmt(u.count) + '</b>' + (u.includedInTotal === false ? tag('отдельно', 'warn') : '') + '</div>';
-            }).join('');
-        }
-    }
-    if (pop.conservation) {
-        html += '<p class="psiu-result-note">Сохранение численности: ' + (pop.conservation.ok ? 'сходится' : 'требует проверки') + '.</p>';
-    }
     return html + '</div></div>';
 }
 
@@ -21055,15 +20889,6 @@ function renderLairMagic(lair) {
         var status = pattern.status === 'charged' ? 'заряжен' : (pattern.status === 'spent' ? 'израсходован' : pattern.status);
         html += '<div class="psiu-role"><span>' + esc(pattern.name) + '</span>' + tag(status, pattern.status === 'charged' ? '' : 'warn') +
             (pattern.placement ? tag('место: ' + (RUNE_PLACEMENT_LABELS[pattern.placement] || pattern.placement)) : '');
-        if (pattern.status === 'charged') {
-            html += '<button class="tool-btn" type="button" data-act="rune-activate" data-pattern="' + esc(pattern.id) + '">Сработал</button>';
-        } else if (pattern.status === 'spent') {
-            var masterOptions = (magic.masters || []).map(function (m) {
-                return '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>';
-            }).join('');
-            html += '<select data-rune-master="' + esc(pattern.id) + '" aria-label="Хранитель">' + masterOptions + '</select>' +
-                '<button class="tool-btn" type="button" data-act="rune-recharge" data-pattern="' + esc(pattern.id) + '">Возобновить</button>';
-        }
         html += '</div>';
         if (pattern.note) html += '<p class="psiu-result-note">' + esc(pattern.note) + '</p>';
     });
@@ -21072,7 +20897,7 @@ function renderLairMagic(lair) {
 }
 
 function renderLairTreasure(lair) {
-    if (!lair.treasure) return '';
+    if (!lair.treasure) return '<button type="button" data-act="lair-loot">Определить клад</button>';
     return '<div class="enc-step"><div class="enc-label">Добыча</div><div class="enc-val">' + renderTreasure(lair.treasure, 'lair') + '</div></div>';
 }
 
@@ -21103,10 +20928,7 @@ function renderLairCorrections(lair) {
 }
 
 function placeInHex() {
-    var known = currentRecord('lair');
-    if (known && known.location) { $('lairPlaceResult').textContent = associationText(known); return known.location; }
-    var result = known && known.placement ? known.placement : P.navigation.withinHex(source());
-    if (known) known.placement = result;
+    var result = P.navigation.withinHex(source());
     var html = '<div class="psiu-role"><span>Край: ' + esc(result.direction.name) + '</span><b>' + fmt(result.sixths === undefined ? result.sixth : (result.sixth || result.sixths || result.face)) + '</b></div>';
     if (result.km !== undefined) html += '<div class="psiu-result-note">Расстояние от края: ' + fmt(result.km) + ' км.</div>';
     var target = state.lair ? $('lairPlaceResult') : $('navResult');
@@ -21899,43 +21721,6 @@ function onNavigationRandom() {
     }
 }
 
-function renderPursuit() {
-    var target = $('purResult');
-    if (!target || !state.pursuit) return;
-    var p = state.pursuit;
-    var labels = { active: 'Погоня продолжается', search: 'Поиск', escaped: 'Ушли' };
-    var html = '<div class="psiu-lead">' + esc(labels[p.status] || p.status) + '</div>' +
-        '<div class="psiu-role"><span>Время</span><b>' + fmt(p.minutes) + ' мин</b></div>' +
-        '<div class="psiu-role"><span>Проверок осталось</span><b>' + fmt(p.checksRemaining) + '</b></div>';
-    if (p.searchMayContinue) html += '<p class="psiu-result-note">Следы позволяют продолжить активный поиск по общим правилам.</p>';
-    if (p.concealment) html += '<p class="psiu-result-note">' + esc(p.concealment.note) + '</p>';
-    if (p.note) html += '<p class="psiu-result-note">' + esc(p.note) + '</p>';
-    target.innerHTML = html;
-    $('purApply').disabled = false;
-}
-
-function onPursuitStart() {
-    state.pursuit = P.pursuit.start();
-    renderPursuit();
-}
-
-function onPursuitEvent() {
-    if (!state.pursuit) {
-        state.pursuit = P.pursuit.start();
-    }
-    var event = { type: $('purEvent').value };
-    var minutes = readNumber($('purMinutes'), 'Минуты', 0, 100000, true);
-    if (minutes !== null) event.minutes = minutes;
-    if (event.type === 'detection') event.found = $('purFound').checked;
-    if (event.type === 'cover') {
-        var cover = $('purCover').value;
-        if (!cover) throw new Error('Выберите укрытие.');
-        event.cover = cover;
-    }
-    state.pursuit = P.pursuit.event(state.pursuit, event);
-    renderPursuit();
-}
-
 function renderDragonResult() {
     var target = $('encDragonResult');
     if (!target) return;
@@ -22079,6 +21864,8 @@ function initCopy() {
 function initUi() {
     if (!$('encForm')) return;
     populateSelect('encTerrain', columnOptions(), 'id', 'name', 'open');
+    $('encTerrain').add(new Option('Менялась в пути','changing'));
+    $('preparedMode').onchange = syncEncMode;
     populateSelect('trMethod', P.travel.methods, 'id', 'name', 'foot');
     populateSelect('trTerrain', terrainOptions(), 'id', 'name', 'open');
     populateSelect('trTerrain2', terrainOptions(), 'id', 'name', 'broken');
@@ -22129,8 +21916,15 @@ function initUi() {
             '<div class="psiu-role"><span>Шестых</span><b>' + fmt(result.sixths) + '</b></div>' +
             '<div class="psiu-result-note">' + fmt(result.km) + ' км от края' + (result.oppositeEdge ? '; противоположный край (10 км)' : '') + '.</div>';
     });
-    $('purButton').addEventListener('click', onPursuitStart);
-    $('purApply').addEventListener('click', onPursuitEvent);
+    $('searchFields').innerHTML = renderDetectionControls('search');
+    $('searchOnce').onclick = () => {
+        const rng = source();
+        try {
+            const spec = readDetectionForm('search');
+            const result = spec.checks ? {checks:P.detection.independentChecks(spec.checks,rng)} : P.detection.check(spec,rng);
+            $('searchResult').innerHTML = renderDetection(result) + renderDiceLog(rng.log(),'обнаружение');
+        } catch (e) { showError('searchResult',e); }
+    };
     $('encDragonButton').addEventListener('click', onCreateDragon);
     $('encDragonResult').addEventListener('click', onDragonClick);
     $('lairPlaceButton').addEventListener('click', placeInHex);

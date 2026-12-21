@@ -1,0 +1,16 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const html = fs.readFileSync(__dirname+'/../DaD_Hexcrawl.html','utf8');
+for(const block of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) new Function(block[1]);
+const P = new Function(html.match(/<script id="psiu316-rules">([\s\S]*?)<\/script>/)[1]+';return PSIU316')();
+const rng = P.createRollSource;
+const outside = P.encounters.run({mode:'manual',articleId:'goblin',total:30},rng([5,4,2,2,2,2,2]));
+assert.deepEqual(outside.generation.parts.map(r=>r.count),[27,3]);
+const camp = P.lairs.fromEncounter(outside,{lairType:'camp',rng:rng([2])});
+assert.deepEqual(camp.population.roles.map(r=>r.count).sort((a,b)=>a-b),[1,12,15,48]);
+const palace = P.lairs.discovery('naga',{mode:'encounter',shore:false},rng([]));
+assert.equal(palace.inLair,false);
+const asrai = P.encounters.run({mode:'additional',column:'rivers',terrain:'rivers',time:'night',context:{water:'river'}},rng([2,2,6,6,6,3,3,3,3]));
+assert.equal(asrai.articleId,'asrai');
+assert.equal(asrai.generation.total,12);
+assert.match(asrai.generation.notice,/замок/);

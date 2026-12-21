@@ -4,8 +4,8 @@ const fs = require('fs'), vm = require('vm'), path = require('path'), assert = r
 const root = path.resolve(__dirname, '../..');
 const html = fs.readFileSync(path.join(root, 'DaD_Hexcrawl.html'), 'utf8');
 const ctx = vm.createContext({ console, crypto: require('crypto').webcrypto, performance });
-for (const id of ['psiu316-rules', 'psiu316-campaign']) vm.runInContext(html.match(new RegExp('<script id="' + id + '">([\\s\\S]*?)</script>'))[1], ctx);
-const P = ctx.PSIU316, C = ctx.PSIUCampaign, profiles = P.hoards.profiles;
+for (const id of ['psiu316-rules']) vm.runInContext(html.match(new RegExp('<script id="' + id + '">([\\s\\S]*?)</script>'))[1], ctx);
+const P = ctx.PSIU316, profiles = P.hoards.profiles;
 let passed = 0, failed = 0;
 function test(name, fn) { try { fn(); passed++; console.log('ok   ' + name); } catch (e) { failed++; console.error('FAIL ' + name + '\n' + e.stack); } }
 const clone = v => JSON.parse(JSON.stringify(v));
@@ -90,41 +90,14 @@ test('invalid manual inputs are atomic and consume no RNG', () => {
   assert.throws(() => profiles.complete(e, { [a.id]: 3, [b.id]: 99 })); assert.strictEqual(JSON.stringify(e), before);
   assert.throws(() => profiles.complete(e, { unknown: 2 })); assert.strictEqual(JSON.stringify(e), before);
 });
-test('partial collection and expanded artifact keep identity while quantities append', () => {
-  const c = C.create(clone(JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/campaign-ii6b.json'))).map.data));
-  const e = entry({ coins: [{ metal: 'silver', min: 1, max: 10 }], magic: { count: 1 }, jewelry: { min: 1, max: 4 } });
-  profiles.prepare(e, empty()); const artifact = P.treasures.magic.artifact({ id: '19' }, empty()); C.reserve(c, artifact);
-  e.hoard.items.magic.push(artifact); artifact.campaignDisposition = 'collected';
-  e.hoard.coins.silver = 0; const hoard = e.hoard, items = e.hoard.items.magic, id = artifact.instanceId;
-  resolveMinimum(e); assert.strictEqual(e.hoard, hoard); assert.strictEqual(e.hoard.items.magic, items);
-  assert.strictEqual(artifact.instanceId, id); assert.strictEqual(artifact.campaignDisposition, 'collected'); assert.strictEqual(c.artifacts.instances.length, 1);
-  assert.strictEqual(C.treasureTotals(hoard).unknownValueItems, 1);
-});
+
 test('manual completion preserves already collected coins from an earlier component', () => {
   const e = entry({ coins: [{ metal: 'silver', min: 1, max: 10 }], gems: { min: 1, max: 10 } }); profiles.prepare(e, empty());
   const [a,b] = pending(e); profiles.complete(e, { [a.id]: 10 }); e.hoard.coins.silver -= 6;
   profiles.complete(e, { [b.id]: 2 }); assert.strictEqual(e.hoard.coins.silver, 4); assert.strictEqual(e.hoard.counts.silver, 10);
 });
-test('II.6b snapshot restores shared owners history maps artifacts paused states and Rune facts', () => {
-  const raw = fs.readFileSync(path.join(__dirname, 'fixtures/campaign-ii6b.json'), 'utf8').trim(); const c = C.decode(raw);
-  assert.strictEqual(C.encode(c), raw); const lair = C.find(c, c.current.lairId);
-  assert.strictEqual(lair.data.treasure, C.find(c, lair.treasureId).data); assert.ok(lair.location.objectId);
-  assert.ok(c.entities.some(e => e.kind === 'encounter' && e.data.pending));
-  assert.ok(c.entities.some(e => e.kind === 'lair' && e.data.magic.patterns.some(p => p.status === 'charged')));
-  assert.ok(c.entities.some(e => e.kind === 'lair' && e.data.magic.patterns.some(p => p.status === 'spent')));
-  assert.ok(c.artifacts.instances.length); assert.ok(c.entities.some(e => e.history));
-});
-test('legacy partial profiles require explicit reconciliation without recreating historical rolls', () => {
-  const c = C.decode(fs.readFileSync(path.join(__dirname, 'fixtures/campaign-ii6b.json'), 'utf8'));
-  const t = C.find(c, C.find(c, c.current.lairId).treasureId), e = t.data.entries.find(e => e.id === 'troll-king');
-  const hoard = e.hoard, oldItems = e.hoard.items, before = clone(e.hoard);
-  profiles.prepare(e, empty()); assert.strictEqual(pending(e).length, 3);
-  assert.throws(() => resolveMinimum(e), /сверку/);
-  const ds = {}; for (const d of pending(e)) ds[d.id] = d.min * d.qualifyingCount;
-  profiles.complete(e, ds, { reconcile: true }); assert.strictEqual(e.hoard, hoard); assert.strictEqual(e.hoard.items, oldItems);
-  assert.strictEqual(e.hoard.slots.jewelry, before.slots.jewelry); assert.strictEqual(e.hoard.coins.silver, 1500);
-  C.decode(C.encode(c));
-});
+
+
 test('legacy conditional population must be reconciled explicitly, not guessed', () => {
   const e = entry(P.fae.treasure.profile.troll.rank, 10, { hoard: P.hoards.fromCounts({}), unexpanded: ['Монеты: бронзовые'] });
   profiles.prepare(e, empty()); const d = pending(e)[0]; assert.strictEqual(d.qualifyingCount, null);
