@@ -16457,7 +16457,9 @@ var PSIU316 = (function () {
                 for (const field of ['note','name','kind','type','fort','detail'])
                     requireThat(o[field] == null || typeof o[field] === 'string', 'Повреждено описание объекта.');
                 objects.add(o.id);
-                if (map.version >= 3)
+                if (map.version === 2)
+                    requireThat(Number.isFinite(o.u) && Number.isFinite(o.v), 'Не указаны координаты объекта V2.');
+                else
                     requireThat(belongsToHex(o, h, cells), 'Объект карты находится вне указанного гекса.');
                 ['ox', 'oy', 'u', 'v', 'km', 'miles'].forEach(function (k) {
                     if (o[k] != null)
@@ -18254,7 +18256,7 @@ function applyMapState(data, source) {
                 q: od.q == null ? null : parseInt(od.q, 10),
                 r: od.r == null ? null : parseInt(od.r, 10),
                 ox: Number(od.ox) || 0, oy: Number(od.oy) || 0,
-                u: Number(od.u) || 0, v: Number(od.v) || 0,
+                u: od.u, v: od.v,
                 edge: od.edge == null ? null : od.edge,
                 km: rawKm != null && Number.isFinite(rawKm) ? rawKm : null,
                 manual: !!od.manual

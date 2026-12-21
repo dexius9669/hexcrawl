@@ -43,9 +43,19 @@ async function test(page) {
     assert.equal(saved.hexes[0].objects[0].note,'Следы');
     assert.equal(await get(campaign),fixture);
     const beforeImport = await get(key);
-    for (const [version, q, r] of [[4, 999, 999], [3, 9, 5], [4, -1, 2]]) {
+    const brokenV2 = [{u:undefined,v:0},{u:0,v:undefined},{u:null,v:0},{u:0,v:null},{u:undefined,v:undefined}];
+    function legacyMap(coords) {
+        const map = JSON.parse(fixture).map.data;
+        map.version = 2;
+        const obj = map.hexes[0].objects[0];
+        for (const k of ['q','r','ox','oy']) delete obj[k];
+        Object.assign(obj, coords);
+        return map;
+    }
+    for (const [version, q, r, coords] of [[4, 999, 999], [3, 9, 5], [4, -1, 2],
+        ...brokenV2.map(c=>[2,undefined,undefined,c])]) {
         // 9.5 is a real cell of a different parent hex.
-        const bad = JSON.parse(fixture).map.data;
+        const bad = coords ? legacyMap(coords) : JSON.parse(fixture).map.data;
         bad.version = version;
         Object.assign(bad.hexes[0].objects[0], {q, r, note:'Повреждённая карта'});
         await page.setInputFiles('#importJson', {
@@ -72,6 +82,21 @@ async function test(page) {
     await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
     assert.equal(await get(campaign),fixture);
 
+    for (const coords of brokenV2) {
+        const raw = JSON.stringify(legacyMap(coords));
+        await load({dadMapStateV2:raw});
+        assert.equal(await get(key),null);
+        assert.equal(await get('dadMapStateV2'),raw);
+        assert.match(await page.innerText('#mapStatus'),/остановлено/);
+    }
+    const zero = JSON.stringify(legacyMap({u:0,v:0}));
+    await load({dadMapStateV2:zero});
+    const migrated = await get(key);
+    assert.equal(JSON.parse(migrated).hexes[0].objects[0].name,'Дозор');
+    await load({[campaign]:fixture});
+    await page.setInputFiles('#importJson',{name:'v2.json',mimeType:'application/json',buffer:Buffer.from(zero)});
+    await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+    assert.deepEqual(JSON.parse(await get(key)),JSON.parse(migrated));
     for(const version of [2,3,4]){
         const data = JSON.parse(fixture).map.data;
         data.version = version;
