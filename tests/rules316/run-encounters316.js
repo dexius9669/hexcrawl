@@ -1222,6 +1222,40 @@ test('таблица: resume с null-полями не считается уже
 
 // ---------- ИТОГ ----------
 
+// Обнаружение с двух сторон и подкрепления.
+{
+const empty = () => P.createRollSource([]);
+test('both parties hiding perform separate directional checks with passive observation', () => {
+  const enc = P.encounters.run({ mode: 'manual', articleId: 'wolf', total: 4, activity: 'hiding', detection: { checks: [
+    { id: 'party-detects-opponent', hiding: 4, searching: 4, activeSearch: false, direct: true, dice: [6, 6] },
+    { id: 'opponent-detects-party', hiding: 4, searching: 4, activeSearch: false, dice: [1, 1] }
+  ] } }, empty());
+  assert.strictEqual(enc.detection.checks.length, 2); assert.strictEqual(enc.detection.checks[0].modifiers.noActiveSearch, -2);
+  assert.strictEqual(enc.detection.checks[0].status, 'detected'); assert.strictEqual(enc.detection.checks[1].status, 'not-detected');
+  assert.strictEqual(enc.contact.status, 'direct');
+});
+test('bilateral signs and successful evasion retain generated party and completed rolls', () => {
+  for (const dice of [[1,1], [6,6]]) {
+    const enc = P.encounters.run({ mode: 'manual', articleId: 'wolf', total: 4, activity: 'hiding', detection: { checks: [
+      { hiding: 4, searching: 4, dice }, { hiding: 4, searching: 4, dice: [1,1] }
+    ] } }, empty());
+    assert.strictEqual(enc.status, dice[0] === 1 ? 'avoided' : 'signs');
+    assert.strictEqual(enc.generation.total, 4); assert.strictEqual(enc.surprise, null);
+    assert.strictEqual(P.encounters.deserialize(P.encounters.serialize(enc)).status, enc.status);
+  }
+});
+test('tengu reinforcement decisions preserve the group roll and known city population',()=>{
+  const r=P.reinforcements.tengu({groups:2,cityPopulation:15},empty());const before=JSON.stringify(r);
+  assert.throws(()=>P.reinforcements.complete(r,{sizes:[10,20]}));assert.strictEqual(JSON.stringify(r),before);
+  const out=P.reinforcements.complete(r,{sizes:[11,20]});assert.strictEqual(out.totalGroups,2);assert.strictEqual(out.groups[0].actual,11);assert.strictEqual(out.groups[1].actual,4);assert.strictEqual(out.groups[1].arrivalMinutes,6);assert.strictEqual(out.shortfall,16);
+});
+test('goblin gathered army quantity completes without repeating shadowing or days',()=>{
+  const r=P.reinforcements.goblin({total:10,opponents:10,shadowRoll:1,gatheringDays:2},empty());
+  const out=P.reinforcements.complete(r,{total:1000});assert.strictEqual(out.army.total,1000);assert.strictEqual(out.shadowRoll,1);assert.strictEqual(out.gatheringDays,2);
+  assert.throws(()=>P.reinforcements.complete(r,{total:2001}));assert.strictEqual(r.army.status,'referee');
+});
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) {
   console.error('\nПровалы:');

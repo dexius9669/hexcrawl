@@ -4,7 +4,17 @@ Use refactor/hexcrawl-xviii. Keep the XVIII source outside the tree. Never write
 legacy map or campaign keys. Only map and theme persist. Preserve the II.6b fixture.
 Keep RNG out of rendering and storage. Validate script syntax and git diff --check.
 
-## Visual system (iteration I, 2026-12-12)
+Run both checks from the repository root. The logic runner also checks syntax.
+- `node tests/rules316/run-all.js`
+- `node tests/ui.js` with Playwright and Chromium (PLAYWRIGHT_PATH, CHROMIUM_PATH).
+
+Retain the six task tabs and offline entry points. Keep the 3.3.22 XVIII
+procedures separate from Dragons at Dawn map tables. Use an explicit Referee
+choice for missing rules. Keep the legacy recovery and archive instructions
+in README.md. Preserve fonts, notices and the battle_terrain_gen attribution.
+Do not add campaign tracking, a calendar, a server or a build step.
+
+## Visual system
 
 The generator shares the character sheet's design system
 (`fame-fortune_charsheet/src/ui/style.css`, `origin/main` =
@@ -26,7 +36,7 @@ The generator shares the character sheet's design system
   notices in the file header. Averia/Aladin have no Cyrillic: Russian
   headings fall back to Gentium by design.
 - **Shell.** `.app-shell[data-screen="…"]` sets the working width: `roll` =
-  1132 px, `encounter`/`lair`/`treasure` = 832 px, `map` = full width.
+  1132 px, `path`/`encounter`/`lair`/`treasure` = 832 px, `map` = full width.
   Do not wrap everything in one card. `showTab()` owns tab state: it toggles
   `.tab-btn.active`, `aria-selected`, `tabindex`, the `hidden` attribute of
   `.tab` sections and `data-screen`; it also schedules the map resize.
@@ -51,8 +61,7 @@ The generator shares the character sheet's design system
 
 - UI text is Russian; generated settlement and castle names use the Russian
   two-part toponym generator (adjective + noun); encounter names follow the Russian XVIII nomenclature.
-- **Hex scale is a deliberate house rule: 10 km edge-to-edge**, not the
-  book's 5 miles. `PSIU316.navigation.withinHex` rolls d6 sixths of the 10 km hex from the
+- **Hex scale is 10 km edge-to-edge**. `PSIU316.navigation.withinHex` rolls d6 sixths of the 10 km hex from the
   chosen edge and 6 means the opposite edge (10 km); this is correct and must
   not be "fixed" to `6 = 0`. The map tab's «Добавить» checkbox
   «Определить внутри гекса» uses the same rule. The UI and Markdown export
@@ -97,22 +106,17 @@ The generator shares the character sheet's design system
 - `generateSettlement` returns `type` (`farm`/`hamlet`/`village`/`city`/
   `cityLarge`) and `fort`, not an emoji. The roll log uses the population text
   and a `[замок]`/`[твердыня]`/`[стена]` suffix; do not restore `settlement.icon`.
-- `DaD.md` lines ~310–1007 hold the map pipeline: STEP 1 physiographics (biome
-  d6, terrain d10, elevation d12), STEP 2 population (settlement table d6).
-  The STEP 3 encounter pipeline in `DaD.md` is no longer used by the tool.
-- Non-rulebook presentation features (not in `DaD.md`, don't treat as rules):
-  the Russian two-part settlement-name generator (cities + castles), the manual
-  river/road drawing tools, the hex numbering scheme (`%02d%02d` column+row),
-  the continuous fine grid, manual subhex terrain, object drag-and-drop, and
-  the PNG/MD/JSON export buttons.
+- Keep the Dragons at Dawn physiography and population tables for hexes.
+  The Referee draws roads, bridges, fords, trails and navigation limits.
+  The 1 km battlefield has its own grid and marks. Do not mix it with map cells.
 - Settlement ranges (e.g. "4–40 hamlets") are sub-rolled to concrete numbers
   via dice (4–40 → 4d10, 20–80 farmsteads → 2d4×10, 2–10 villages → 2d5,
   10–60 farmsteads → 1d6×10, city populations → 1dN×1000), mirroring the lair
   size convention. "Keep" is rendered as "Твердыня" — a short tower/fortified
-  structure housing town militia, armory and jail (`DaD.md:484`), distinct from
+  structure housing town militia, armory and jail, distinct from
   "Замок" — a castle with retainers.
 - Terrain generation must NOT invent biome rules beyond the book. Arctic
-  (biome 6) has no STEP 2 population rule in `DaD.md`, so it is left
+  (biome 6) has no STEP 2 population rule, so it is left
   unpopulated. The Ocean variant of biome 1 has no separate sea table in the
   book — it reuses the Arid d10 terrain (Hills / Hills and Canyons / Open
   Country / Deep Canyon) with islands on a water roll of 1; non-island hexes
@@ -128,7 +132,7 @@ The generator shares the character sheet's design system
 
 Derivative works distributed for free must carry the "Unofficial unlicensed
 product designed for use with Dragons at Dawn…" statement; commercial
-derivatives require Southerwood Publishing approval (see `DaD.md` lines 23–40).
+derivatives require Southerwood Publishing approval.
 Preserve the Dragons at Dawn statement in the Markdown export. The CoZ
 «Детали гекса» procedure is implemented as a referee placement aid only; no
 CoZ text is embedded in the HTML.

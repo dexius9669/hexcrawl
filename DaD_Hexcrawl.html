@@ -1721,6 +1721,15 @@ div.enc-cache {
     .psiu-role .psiu-tag { margin-left: 0; }
 }
 
+#battle { width: min(94vw, 880px); color: var(--text); background: var(--surface-1); border: 1px solid var(--border); }
+#battle::backdrop { background: rgba(0,0,0,.65); }
+#battleCanvas { display: block; width: min(100%, 66vh); height: auto; margin: auto; touch-action: none; cursor: crosshair; }
+#pathTab .travel-output { overflow-x: auto; }
+#pathTab form, #pathTab [data-task] { padding-block: var(--s3); }
+#pathTab .psiu-fields { margin-bottom: var(--s3); }
+#pathTab .psiu-fields > * { min-width: 0; }
+#pathTab .psiu-fields select, #pathTab .psiu-fields input[type=number] { width: 100%; }
+.app-shell[data-screen="path"] { max-width: 832px; }
 </style>
 </head>
 <body>
@@ -1740,6 +1749,7 @@ div.enc-cache {
 <nav class="tab-bar" role="tablist" aria-label="Разделы генератора">
     <button class="tab-btn active" id="tabRollBtn" role="tab" aria-selected="true" aria-controls="rollTab" data-tab="roll" type="button">Гекс</button>
     <button class="tab-btn" id="tabMapBtn" role="tab" aria-selected="false" aria-controls="mapTab" tabindex="-1" data-tab="map" type="button">Карта</button>
+    <button class="tab-btn" id="tabPathBtn" role="tab" aria-selected="false" aria-controls="pathTab" tabindex="-1" data-tab="path" type="button">Путь</button>
     <button class="tab-btn" id="tabEncounterBtn" role="tab" aria-selected="false" aria-controls="encounterTab" tabindex="-1" data-tab="encounter" type="button">Встречи</button>
     <button class="tab-btn" id="tabLairBtn" role="tab" aria-selected="false" aria-controls="lairTab" tabindex="-1" data-tab="lair" type="button">Логова</button>
     <button class="tab-btn" id="tabTreasureBtn" role="tab" aria-selected="false" aria-controls="treasureTab" tabindex="-1" data-tab="treasure" type="button">Сокровища</button>
@@ -1770,16 +1780,21 @@ div.enc-cache {
             </select>
         </label>
         <button class="action" id="rollButton" type="button">Бросить гекс</button>
+        <button id="rollBattle" type="button">Местность для схватки</button>
         <span id="rollCounter" class="muted"></span>
     </div>
+    <details class="details"><summary>Об источниках таблиц</summary>
+        <p>Биомы, рельеф и поселения определяются по Dragons at Dawn. Встречи, путь и участок для схватки используют «Поиски Славы и Удачи», редакция 3.3.22 XVIII.</p>
+        <p lang="en">Unofficial unlicensed product designed for use with Dragons at Dawn and provided at no charge to any user.</p>
+    </details>
     <div class="roll-layout">
         <div class="panel roll-result-panel">
             <div class="section-heading"><h2>Текущий гекс</h2></div>
             <div id="rollResult" class="results"><p class="empty">Нажмите «Бросить гекс», чтобы получить один гекс.</p></div>
         </div>
         <div class="panel roll-history-panel">
-            <div class="section-heading"><h2>История</h2><button class="text-button danger" id="clearHistory" type="button">Очистить</button></div>
-            <div class="history-list" id="rollHistoryList"><p class="empty">История пуста.</p></div>
+            <details><summary>История</summary><div class="section-heading"><button class="text-button danger" id="clearHistory" type="button">Очистить</button></div>
+            <div class="history-list" id="rollHistoryList"><p class="empty">История пуста.</p></div></details>
         </div>
     </div>
 </section>
@@ -1823,6 +1838,8 @@ div.enc-cache {
         <div class="tool-group" role="group" aria-label="Инструменты рисования">
             <span class="group-label">Рисование</span>
             <button class="tool-btn active" id="toolSelect" type="button">Выбор</button>
+            <button class="tool-btn" id="toolTrail" type="button">Тропа</button>
+            <select id="riverSize" aria-label="Размер реки"><option value="river">Средняя</option><option value="riverSmall">Малая</option><option value="riverLarge">Крупная</option></select>
             <button class="tool-btn" id="toolRiver" type="button">Река</button>
             <button class="tool-btn" id="toolRoadMain" type="button">Дорога осн.</button>
             <button class="tool-btn" id="toolRoadMinor" type="button">Дорога втор.</button>
@@ -1881,12 +1898,16 @@ div.enc-cache {
         <div class="map-side">
             <div class="panel">
                 <div class="section-heading"><h2>Гекс</h2></div>
+                <button id="mapBattle" type="button" hidden>Местность для схватки</button>
                 <div id="hexDetails" aria-live="polite"><p class="hint">Нажмите на гекс, чтобы увидеть рельеф и объекты.</p></div>
             </div>
             <div class="panel map-objects">
                 <div class="section-heading"><h2>Объекты</h2></div>
                 <div class="object-add">
                     <select id="objectType" aria-label="Тип объекта">
+                        <option value="bridge">Мост</option>
+                        <option value="ford">Брод</option>
+                        <option value="limit">Предел судоходства</option>
                         <option value="lair">Логово</option>
                         <option value="ruin">Руины</option>
                         <option value="cave">Пещера</option>
@@ -1917,6 +1938,80 @@ div.enc-cache {
     </div>
 </section>
 
+<section id="pathTab" class="tab" role="tabpanel" aria-labelledby="tabPathBtn" hidden>
+    <div class="controls"><label>Задача <select id="pathTask"></select></label></div>
+    <div data-task="travel">
+        <div class="psiu-fields">
+            <label class="field"><span>Способ</span><select id="trMethod"></select></label>
+            <label class="field"><span>Местность</span><select id="trTerrain"></select></label>
+            <label class="field"><span>Активность</span><select id="trActivity"></select></label>
+            <label class="field"><span>Нагрузка</span><select id="trLoad"></select></label>
+            <label class="field"><span>Состояние</span><select id="trCondition"></select></label>
+            <label class="field"><span>Дорога</span>
+                <select id="trRoad">
+                    <option value="none">Нет</option>
+                    <option value="suitable">Основная</option>
+                    <option value="minor">Второстепенная</option>
+                    <option value="unsuitable">Непригодная</option>
+                </select>
+            </label>
+            <label class="field"><span>Расстояние, гексов</span><input type="number" id="trDistance" min="0" step="0.1" placeholder="весь день"></label>
+            <label class="field"><span>Скорость самого медленного, гексов в день</span><input type="number" id="trBaseSpeed" min="0.1" step="0.1" placeholder="по способу"></label>
+            <label class="field"><span>Часов из 12</span><input id="trHours" type="number" value="12" min="0" max="12" step="0.5"></label>
+            <label class="check"><input id="trDriven" type="checkbox"> Загнать лошадь</label>
+            <label class="field"><span>Загнанные лошади</span><input type="number" id="trHorses" min="1" max="100" inputmode="numeric" placeholder="0"></label>
+        </div>
+        <div class="psiu-actions">
+            <select id="forecastDay" aria-label="Подставить погоду" hidden></select>
+            <button type="button" id="useMapTerrain" hidden>Из выбранного гекса</button>
+            <details class="details"><summary>Погода и препятствия</summary>
+            <div class="psiu-fields">
+                <label class="field"><span>Распутица</span><select id="trMud"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+                <label class="field"><span>Состояние пути</span><select id="trSnow"><option value="">Обычное</option><option value="snow">Сильный снегопад</option><option value="pass">Перевалы закрыты снегом</option><option value="thaw">Первый день оттепели</option><option value="stop">Метель или песчаная буря</option></select></label>
+                <label class="check"><input id="trFlood" type="checkbox"> Участок затоплен</label>
+                <label class="check"><input id="trPassage" type="checkbox"> В лесу есть проезд</label>
+            </div></details>
+            <button class="tool-btn" id="trButton" type="button">Рассчитать переход</button>
+            <button class="tool-btn" id="trHorsesButton" type="button">Бросок загнанных лошадей</button>
+        </div>
+        <div id="horseResult" aria-live="polite"></div>
+        <div id="trResult" class="travel-output"></div>
+        <details class="details">
+            <summary>Смешанный маршрут</summary>
+            <p class="hint">Второй участок необязателен. Дробные гексы сохраняются.</p>
+            <div class="psiu-fields">
+                <label class="field"><span>Участок 2: местность</span><select id="trTerrain2"></select></label>
+                <label class="field"><span>Участок 2: расстояние</span><input type="number" id="trDistance2" min="0" step="0.1" placeholder="0"></label>
+                <label class="field"><span>Участок 2 · дорога</span><select id="trRoad2"><option value="">Как на первом</option><option value="none">Нет</option><option value="suitable">Основная</option><option value="minor">Второстепенная</option></select></label>
+                <label class="field"><span>Участок 2: активность</span><select id="trActivity2"></select></label>
+            </div>
+        </details>
+    </div>
+
+    <div data-task="nav">
+        <div class="psiu-fields">
+            <label class="field"><span>Задуманное направление</span><select id="navDirection"></select></label>
+            <label class="field"><span>Местность</span><select id="navTerrain"></select></label>
+        </div>
+        <div class="psiu-checks">
+            <label class="check"><input type="checkbox" id="navRoad"> Дорога</label>
+            <label class="check"><input type="checkbox" id="navRiver"> Река</label>
+            <label class="check"><input type="checkbox" id="navFamiliar"> Знакомая местность</label>
+            <label class="check"><input type="checkbox" id="navLandmark"> Однозначный ориентир</label>
+            <label class="check"><input type="checkbox" id="navKnown"> Ошибка уже известна</label>
+            <label class="check"><input type="checkbox" id="navDiscovered"> Ошибка обнаружена</label>
+        </div>
+        <label class="field"><span>Фактическое направление</span><select id="navActual"></select></label>
+        <div class="psiu-actions">
+            <button class="tool-btn" id="navButton" type="button">Проверить ориентирование</button>
+            <button class="tool-btn" id="navDiscover" type="button" disabled>Обнаружить ошибку</button>
+            <button class="tool-btn" id="navRandom" type="button">Случайное направление</button>
+            <button class="tool-btn" id="navWithin" type="button">Разместить внутри гекса</button>
+        </div>
+        <div id="navResult" class="travel-output"></div>
+    </div>
+
+</section>
 <section id="encounterTab" class="tab" role="tabpanel" aria-labelledby="tabEncounterBtn" hidden>
     <form id="encForm" novalidate>
         <div class="controls">
@@ -1936,10 +2031,10 @@ div.enc-cache {
             <label id="vicinityWrap" hidden>Место<select id="vicinity"><option value="4">Поля, пастбища или сады</option><option value="1">Дорога</option><option value="6">Жилище</option></select></label>
             <label id="townTimeWrap" hidden>Время<select id="townTime"><option value="auto">По броску</option><option value="day">День</option><option value="night">Ночь</option></select></label>
             <label class="check" id="townKnownWrap" hidden><input type="checkbox" id="townKnown"> Встреча произошла</label>
-            <label id="encArticleWrap" hidden>Встреченный
+            <label id="encArticleWrap" hidden>Статья
                 <input type="text" id="encArticle" list="encCreatureList" placeholder="начните вводить название" autocomplete="off">
             </label>
-            <label id="encTotalWrap" hidden>Новая численность
+            <label id="encTotalWrap" hidden>Известная численность
                 <input type="number" id="encTotal" min="1" inputmode="numeric" placeholder="по статье">
             </label>
             <button class="action" id="encGenerate" type="submit">Определить встречу</button>
@@ -1974,16 +2069,14 @@ div.enc-cache {
                     <select id="encWater">
                         <option value="">Не указан</option>
                         <option value="river">Река</option>
-                        <option value="lake">Озеро</option>
+                        <option value="lake">Озеро</option><option value="lake-big">Большое озеро</option>
                     </select>
-                </label>
-                <label class="field"><span>Поправка проверки встречи</span>
-                    <input type="number" id="encOverride" min="-6" max="6" step="1" placeholder="0">
                 </label>
             </div>
             <div class="psiu-checks">
                 <label class="check"><input type="checkbox" id="encNight"> Считать вечер ночью</label>
-                <label class="check"><input type="checkbox" id="encOasis"> Оазис или поселение</label>
+                <label class="check"><input type="checkbox" id="encOasis"> У оазиса</label>
+                <label class="check"><input type="checkbox" id="encSettlement"> У поселения</label>
                 <label class="check"><input type="checkbox" id="encLairContext"> Встреча в логове</label>
                 <label class="check"><input type="checkbox" id="encTrail"> Тропа</label>
                 <label class="check"><input type="checkbox" id="encCauseway"> Гать</label>
@@ -2044,67 +2137,8 @@ div.enc-cache {
     </form>
 
     <div class="enc-output" id="encOutput" aria-live="polite">
-        <p class="hint">Выберите способ встречи. Для города и открытого океана выберите ручную встречу.</p>
+        <p class="hint">Выберите способ встречи и место.</p>
     </div>
-
-    <details class="details" id="encTravelTools">
-        <summary>Передвижение</summary>
-        <div class="psiu-fields">
-            <label class="field"><span>Способ</span><select id="trMethod"></select></label>
-            <label class="field"><span>Местность</span><select id="trTerrain"></select></label>
-            <label class="field"><span>Активность</span><select id="trActivity"></select></label>
-            <label class="field"><span>Нагрузка</span><select id="trLoad"></select></label>
-            <label class="field"><span>Состояние</span><select id="trCondition"></select></label>
-            <label class="field"><span>Дорога</span>
-                <select id="trRoad">
-                    <option value="none">Нет</option>
-                    <option value="suitable">Пригодная</option>
-                    <option value="unsuitable">Непригодная</option>
-                </select>
-            </label>
-            <label class="field"><span>Расстояние, гексов</span><input type="number" id="trDistance" min="0" step="0.1" placeholder="весь день"></label>
-            <label class="field"><span>Скорость отряда</span><input type="number" id="trBaseSpeed" min="0.1" step="0.1" placeholder="по способу"></label>
-            <label class="field"><span>Загнанные лошади</span><input type="number" id="trHorses" min="0" max="100" inputmode="numeric" placeholder="0"></label>
-        </div>
-        <div class="psiu-actions">
-            <button class="tool-btn" id="trButton" type="button">Рассчитать переход</button>
-            <button class="tool-btn" id="trHorsesButton" type="button">Бросок загнанных лошадей</button>
-        </div>
-        <div id="trResult" class="travel-output"></div>
-        <details class="details">
-            <summary>Смешанный маршрут</summary>
-            <p class="hint">Второй участок необязателен. Дробные гексы сохраняются.</p>
-            <div class="psiu-fields">
-                <label class="field"><span>Участок 2: местность</span><select id="trTerrain2"></select></label>
-                <label class="field"><span>Участок 2: расстояние</span><input type="number" id="trDistance2" min="0" step="0.1" placeholder="0"></label>
-                <label class="field"><span>Участок 2: активность</span><select id="trActivity2"></select></label>
-            </div>
-        </details>
-    </details>
-
-    <details class="details" id="encNavTools">
-        <summary>Ориентирование и размещение</summary>
-        <div class="psiu-fields">
-            <label class="field"><span>Задуманное направление</span><select id="navDirection"></select></label>
-            <label class="field"><span>Местность</span><select id="navTerrain"></select></label>
-        </div>
-        <div class="psiu-checks">
-            <label class="check"><input type="checkbox" id="navRoad"> Дорога</label>
-            <label class="check"><input type="checkbox" id="navRiver"> Река</label>
-            <label class="check"><input type="checkbox" id="navFamiliar"> Знакомая местность</label>
-            <label class="check"><input type="checkbox" id="navLandmark"> Однозначный ориентир</label>
-            <label class="check"><input type="checkbox" id="navKnown"> Ошибка уже известна</label>
-            <label class="check"><input type="checkbox" id="navDiscovered"> Ошибка обнаружена</label>
-        </div>
-        <label class="field"><span>Фактическое направление</span><select id="navActual"></select></label>
-        <div class="psiu-actions">
-            <button class="tool-btn" id="navButton" type="button">Проверить ориентирование</button>
-            <button class="tool-btn" id="navDiscover" type="button" disabled>Обнаружить ошибку</button>
-            <button class="tool-btn" id="navRandom" type="button">Случайное направление</button>
-            <button class="tool-btn" id="navWithin" type="button">Разместить внутри гекса</button>
-        </div>
-        <div id="navResult" class="travel-output"></div>
-    </details>
 
     <details class="details" id="searchTools">
         <summary>Обнаружение и поиск бегущих</summary>
@@ -2240,6 +2274,22 @@ div.enc-cache {
     </details>
 </section>
 
+<dialog id="battle" aria-labelledby="battleTitle">
+    <div class="section-heading"><h2 id="battleTitle">Местность для схватки</h2><button id="battleClose">Закрыть</button></div>
+    <div class="controls">
+        <label>Местность <select id="battleType"></select></label>
+        <button class="action" id="battleRoll">Обновить рельеф</button>
+        <label>Нанести <select id="battlePen"><option value="road">Дорогу</option><option value="water">Воду</option><option value="building">Строение</option></select></label>
+        <button id="battleUndo">Отменить штрих</button><button id="battlePng">PNG</button>
+    </div>
+    <p class="hint">1 × 1 км. Крупная клетка 200 м, мелкая 25 м. Рисуйте мышью или пальцем. При обновлении рельефа пометки остаются.</p>
+    <canvas id="battleCanvas" width="1000" height="1000" aria-label="Поле схватки"></canvas>
+    <div id="battleMarks" role="status"></div>
+    <details class="details"><summary>Условные знаки и источник</summary>
+        <p>Зелёные деревья — лес, дуги — холмы или дюны, серые вершины — горы, камыш — болото.</p>
+        <p>«Поиски славы и удачи» (FKR) — https://t.me/pcspeoplestoo · <a href="https://github.com/dexius9669/battle_terrain_gen/blob/92c7a30a640f75c1349c0a3a101b7449cd4e1489/index.html" target="_blank" rel="noopener">battle_terrain_gen</a></p>
+    </details>
+</dialog>
 </main>
 
 <footer>
@@ -3129,7 +3179,7 @@ var PSIU316 = (function () {
         if (typeof ctx.trail === 'boolean') out.trail = ctx.trail;
         if (typeof ctx.causeway === 'boolean') out.causeway = ctx.causeway;
         if (typeof ctx.shore === 'boolean') out.shore = ctx.shore;
-        if (ctx.settlement === true) out.oasis = true;
+        if (typeof ctx.settlement === 'boolean') out.settlement = ctx.settlement;
         if (typeof ctx.ford === 'boolean') out.ford = ctx.ford;
         return out;
     }
@@ -3156,7 +3206,7 @@ var PSIU316 = (function () {
             if (ctx.water === undefined) unknown.push('water');
             else if (!waterMatches(cond.water, ctx.water)) return { state: 'no', missing: [] };
         }
-        if (cond.oasis) {
+        if (cond.oasis && !ctx.settlement) {
             if (ctx.oasis === undefined) unknown.push('oasis');
             else if (!ctx.oasis) return { state: 'no', missing: [] };
         }
@@ -3663,7 +3713,7 @@ var PSIU316 = (function () {
         var row = HUMAN_TABLES.composition[terrain];
         if (!row) throw new Error('Неизвестная местность состава: ' + terrain);
         if (!isWholeNumber(total) || total < 1) throw new Error('Численность должна быть целым положительным числом');
-        for (;;) {
+        for (let attempt=0; attempt<1000; attempt++) {
         var a = rng.d6('2к6 состава отряда');
         var b = rng.d6('2к6 состава отряда');
         var sum = a + b;
@@ -3698,6 +3748,7 @@ var PSIU316 = (function () {
         }
         throw new Error('Сумма 2к6 вне таблицы состава: ' + sum);
         }
+        throw Error('Не удалось получить допустимый состав. Проверьте источник костей.');
     }
 
     function setComposition(group, infantryCount) {
@@ -5310,8 +5361,9 @@ var PSIU316 = (function () {
     }
 
     function rollInterests(rng) {
-        var first = rng.d2d6('2к6 числа интересов');
-        var count = first === 2 ? 2 : (first === 12 ? 3 : 1);
+        var first = rng.d2d6('2к6 интереса вирма');
+        if (INTEREST_BY_SUM[first]) return [INTEREST_BY_SUM[first]];
+        var count = first === 2 ? 2 : 3;
         var out = [];
         for (var i = 0; i < count; i++) out.push(rollOneInterest(rng, out));
         return out;
@@ -6618,7 +6670,7 @@ var PSIU316 = (function () {
         var palaceHoard = [];
         if (palace) {
             palaceNaga = opts.palaceNaga !== undefined ? opts.palaceNaga : rng.d6('к6 наг во дворце');
-            for (var i = 0; i < palaceNaga; i++) palaceHoard.push(nagaHoard({ state: opts.state }, rng));
+            if (!opts.deferTreasure) for (var i = 0; i < palaceNaga; i++) palaceHoard.push(nagaHoard({ state: opts.state }, rng));
         }
         return {
             id: 'naga',
@@ -7586,28 +7638,6 @@ var PSIU316 = (function () {
         structureCleansingDays: 14,
         structureCleansingTensionPerDay: 13,
         source: 'Начертательная магия и постоянное зачарование'
-    };
-
-    var FAE_LEARNING = {
-        fae: {
-            initialMonths: 6,
-            daysPerMonth: 20,
-            furtherWeeksPerFormula: 2,
-            paths: [
-                { id: 'first-song-three-runes', songs: 1, runes: 3, peoples: ['dwarf'] },
-                { id: 'four-songs-passage', songs: 4, runes: 1, peoples: ['fairy'] }
-            ]
-        },
-        human: {
-            monthsPerFormula: 1,
-            access: {
-                ordinary: { songs: 3, runes: 4 },
-                faeRaised: { songs: 10, runes: 5 },
-                druid: { songs: 6, runes: 'all' }
-            }
-        },
-        improvement: { months: 6, daysPerMonth: 10, oneFormula: true, parameterMultiplier: 4 / 3, except: ['rune-traps'] },
-        source: 'Песни и руны фэйри. Обучение'
     };
 
     var FAE_LIGHT_IRON = {
@@ -9805,19 +9835,6 @@ var PSIU316 = (function () {
         return pop;
     }
 
-    function lairMarkAbsent(pop, entries) {
-        var out = lairClone(pop);
-        (entries || []).forEach(function (entry) {
-            var roleKey = entry.roleKey || entry.key;
-            var count = lairWhole(entry.count, 'Отсутствующие');
-            var free = lairRemaining(out, roleKey);
-            if (count > free) throw new Error('Отсутствующих больше, чем свободных в роли ' + roleKey);
-            out.absent.push({ roleKey: roleKey, count: count, reason: entry.reason || null });
-        });
-        lairRefreshPopulation(out);
-        return out;
-    }
-
     function lairAllocate(pop, posts) {
         var out = lairClone(pop);
         lairRefreshPopulation(out);
@@ -10055,68 +10072,6 @@ var PSIU316 = (function () {
         copy.history.push({ event: 'attached', master: master.id, cost: copy.cost });
         master.patterns = (master.patterns || []).concat([copy]);
         return { status: 'attached', pattern: copy, master: master, capacity: lairRuneCapacity(master) };
-    }
-
-    function lairActivatePattern(master, pattern, opts) {
-        opts = opts || {};
-        if (!pattern || pattern.status !== 'charged') return { status: 'not-charged', pattern: pattern, note: 'Сработать может только заряженный узор' };
-        var released = pattern.cost;
-        var copy = lairClone(pattern);
-        copy.status = 'spent';
-        copy.charge = 0;
-        copy.history.push({ event: opts.event || 'activated', master: master ? master.id : null, released: released });
-        if (master) {
-            master.patterns = (master.patterns || []).filter(function (p) { return p.id !== copy.id; });
-        }
-        return { status: 'spent', pattern: copy, master: master || null, released: released, note: 'Воздействие возникает без дополнительной подготовки и Напряжения' };
-    }
-
-    function lairRemoveMasking(pattern, master, opts) {
-        opts = opts || {};
-        if (!pattern || pattern.runeId !== 'rune-traps') throw new Error('Снятие маскировки относится только к Руне Ловушек');
-        return lairActivatePattern(master, pattern, { event: opts.destroyed ? 'masking-destroyed' : 'masking-removed' });
-    }
-
-    function lairResetTrap(pattern) {
-        if (!pattern || pattern.runeId !== 'rune-traps' || !pattern.trap) throw new Error('Нужен узор Руны Ловушек с механизмом');
-        var copy = lairClone(pattern);
-        copy.trap.resets = (copy.trap.resets || 0) + 1;
-        copy.history.push({ event: 'trap-reset' });
-        if (copy.status === 'spent') {
-            copy.note = 'Повторное взведение механизма не восстанавливает магическую маскировку';
-        }
-        return copy;
-    }
-
-    function lairAuthorizedForTrollLord(master, pattern) {
-        if (!master || master.people !== 'troll' || master.role !== 'lord') return false;
-        if (pattern.lairOwned !== true) return false;
-        return pattern.runeId === 'rune-traps' || pattern.runeId === 'rune-mirage';
-    }
-
-    function lairAddFocus(master, focus) {
-        if (!master) throw new Error('Нужен мастер');
-        if (!focus || !focus.runeId) throw new Error('Фокус должен указывать Руну');
-        var rune = FAE_BY_ID[focus.runeId];
-        if (!rune) return { status: 'incomplete', code: 'unknown-rune' };
-        if (!master.permanentMastery) return { status: 'incomplete', code: 'permanent-mastery-required' };
-        if ((master.knownRunes || []).indexOf(focus.runeId) < 0) return { status: 'incomplete', code: 'unknown-rune', note: 'Новая Руна не создаётся без знания' };
-        var cost = focus.cost === undefined ? rune.cost : lairWhole(focus.cost, 'Стоимость фокуса');
-        var capacity = lairRuneCapacity(master);
-        if (capacity.available < cost) return { status: 'no-capacity', available: capacity.available, required: cost };
-        var copy = Object.assign({}, focus, { cost: cost, status: 'active', runeId: rune.id, name: rune.name });
-        master.focuses = (master.focuses || []).concat([copy]);
-        return { status: 'active', focus: copy, master: master, capacity: lairRuneCapacity(master) };
-    }
-
-    function lairSetLimit(master, limit) {
-        master.limit = lairWhole(limit, 'Предел Напряжения');
-        return {
-            status: 'updated',
-            master: master,
-            capacity: lairRuneCapacity(master),
-            note: 'Снижение предела не прекращает готовые зачарования'
-        };
     }
 
     function lairPatternFromTable(people, placement, total, branch, opts) {
@@ -11566,7 +11521,7 @@ var PSIU316 = (function () {
             items: { magic: [], gems: [], jewelry: [], books: [], other: [] },
             state: opts.state || null,
             source: opts.source || 'Приложение III; количества заданы известными значениями',
-            notes: ['Количества заданы; предметы раскрываются лениво']
+            notes: []
         };
         return hoard;
     }
@@ -11776,7 +11731,7 @@ var PSIU316 = (function () {
         var entries = [];
         function add(entry) { entries.push(entry); }
         if (cls.treasure === 'goblin') {
-            var gobMultiplier = 2;
+            var gobMultiplier = state.outside ? 1 : 2;
             add(lairTreasureEntry('goblin-unarmored', 'individual', {
                 owner: 'Гоблины без доспехов', roleKey: 'unarmored', count: pop.byRole['unarmored'] || 0,
                 profile: { coins: [{ metal: 'bronze', dice: 'd6', min: 1, max: 6 }] }, multiplier: gobMultiplier, carried: true, storage: 'при себе',
@@ -11792,7 +11747,7 @@ var PSIU316 = (function () {
                 profile: FAE_TREASURE.goblin.king, multiplier: gobMultiplier, carried: true, storage: 'при короле',
                 source: 'Приложение I. Гоблин. Добыча короля; в логове количество удваивается'
             }));
-            state.treasure = { status: 'aggregate', final: true, entries: entries, multiplier: 2, equipment: FAE_EQUIPMENT.goblin, note: 'Количество сокровищ в гоблинском логове удваивается' };
+            state.treasure = { status: 'aggregate', final: true, entries: entries, multiplier: gobMultiplier, equipment: FAE_EQUIPMENT.goblin, note: state.outside ? 'При наружном отряде' : 'Количество сокровищ в гоблинском логове удваивается' };
             return state.treasure;
         }
         if (cls.treasure === 'dwarf') {
@@ -11801,7 +11756,7 @@ var PSIU316 = (function () {
                 var roleKey = caste === 'dwarf' ? 'dwarves' : (caste === 'dwarf-rune-master' ? 'rune-masters' : (caste === 'dwarf-rune-lord' ? 'rune-lords' : 'king'));
                 add(lairTreasureEntry('dwarf-' + caste, 'individual', {
                     owner: caste, roleKey: roleKey, count: pop.byRole[roleKey] || 0,
-                    profile: profiles[caste].lair || profiles[caste],
+                    profile: state.outside ? profiles[caste].outside : profiles[caste].lair || profiles[caste],
                     stored: true, storage: caste === 'dwarf-king' ? 'тронный зал и тайники' : 'личные покои',
                     valueMultipliersApplyTo: 'items',
                     source: 'Приложение I. Дварф. Сокровища; множители относятся к стоимости предметов'
@@ -12092,6 +12047,7 @@ var PSIU316 = (function () {
     }
 
     function lairEncounterInLair(encounter, generation) {
+        if (encounter?.context?.lair === true) return true;
         if (encounter && encounter.input) {
             if (encounter.input.location === 'lair' || encounter.input.inLair === true) return true;
             if (encounter.input.context && encounter.input.context.lair === true) return true;
@@ -12126,6 +12082,7 @@ var PSIU316 = (function () {
             copy.populationNumber = generation.total;
         }
         var rng = opts.rng || createRollSource([]);
+        if (articleId === 'naga' && generation.result?.palace) copy.naga = generation.result.palaceNaga;
         var state = lairStart(articleId, copy, rng);
         if (state.status === 'not-applicable') return state;
         state.encounterLinked = true;
@@ -12391,6 +12348,7 @@ var PSIU316 = (function () {
             if (value.type !== undefined) return value.type;
         }
         var key = ii5Lower(value);
+        if (key === 'minor') return 'minor';
         if (key === 'suitable' || key === 'good' || key === 'пригодная' || key === 'подходящая') return 'suitable';
         if (key === 'unsuitable' || key === 'bad' || key === 'непригодная' || key === 'неподходящая') return 'unsuitable';
         if (key === 'none' || key === 'нет') return 'none';
@@ -12436,6 +12394,7 @@ var PSIU316 = (function () {
                 : (opts.baseSpeed !== undefined ? ii5Number(opts.baseSpeed, 'Скорость отряда') : method.speed));
         var driven = Boolean(segment.driven !== undefined ? segment.driven : opts.driven);
         if (driven && method.id === 'horse') base = 6;
+        if (opts.slowest) base = Math.min(base, opts.slowest);
         var restrictions = travelRestriction({
             encumbrance: segment.encumbrance !== undefined ? segment.encumbrance : opts.encumbrance,
             load: segment.load !== undefined ? segment.load : opts.load,
@@ -12444,8 +12403,21 @@ var PSIU316 = (function () {
         var activity = travelActivity(segment.activity !== undefined ? segment.activity : opts.activity);
         var road = segment.road !== undefined ? travelRoad(segment.road, segment) : (opts.road !== undefined ? travelRoad(opts.road, opts) : 'none');
         var terrain = travelTerrain(segment.terrain !== undefined ? segment.terrain : (opts.terrain !== undefined ? opts.terrain : 'open'));
-        var movement = travelMovementClass(terrain, road);
+        var movement = travelMovementClass(terrain, road === 'minor' ? 'suitable' : road);
+        const offRoad = road !== 'suitable' && road !== 'minor';
+        const cart = method.id === 'cart';
+        let blocked = '';
+        if (opts.flood) blocked = 'Путь затоплен.';
+        else if (opts.snow === 'stop') blocked = 'Переждите бурю или метель.';
+        else if (opts.snow === 'pass' && terrain.id === 'mountains') blocked = 'Перевалы закрыты.';
+        else if (opts.mud === 3 && road !== 'suitable') blocked = 'Организованный марш невозможен. Проход малой группы определяет Рефери.';
+        else if (cart && offRoad && opts.mud) blocked = 'В распутицу колёсный транспорт вне дорог не проходит.';
+        else if (cart && offRoad && terrain.id === 'mountains') blocked = 'В горах нужна проезжая дорога.';
+        else if (cart && offRoad && !opts.passage && ['forest','thickets','jungle','woodedHills'].includes(terrain.id)) blocked = 'Для повозки нужен свободный проход через лес.';
+        const slow = (road !== 'suitable' && (opts.mud === 2 || opts.mud === 1 && cart)) ||
+            (offRoad && opts.snow === 'snow') || ['pass','thaw'].includes(opts.snow);
         var speed = base * restrictions.factor * activity.factor;
+        if (slow) speed /= 2;
         if (movement.class === 'difficult') speed /= 2;
         return {
             method: method,
@@ -12455,6 +12427,7 @@ var PSIU316 = (function () {
             activity: activity,
             road: road,
             terrain: terrain,
+            blocked, slow,
             movementClass: movement.class,
             roadRemoved: movement.roadRemoved,
             speed: speed,
@@ -12557,6 +12530,7 @@ var PSIU316 = (function () {
             var distance = segment.distance !== undefined ? ii5Distance(segment.distance, 'Дальность сегмента') : 1;
             if (segment.remainingHexes !== undefined && segment.distance === undefined) distance = ii5Distance(segment.remainingHexes, 'Остаток сегмента');
             var speedInfo = travelEffectiveSpeed(speedOpts, segment);
+            if (speedInfo.blocked) return {status:'referee', note:speedInfo.blocked, travelled, segments:results};
             var effectiveSpeed = speedInfo.speed;
             var infiniteDistance = distance === Infinity;
             var result = {
@@ -12564,6 +12538,7 @@ var PSIU316 = (function () {
                 terrain: speedInfo.terrain.id,
                 terrainName: speedInfo.terrain.name,
                 encounterClass: speedInfo.terrain.encounter,
+                weatherSlow: speedInfo.slow,
                 movementClass: speedInfo.movementClass,
                 road: speedInfo.road,
                 roadRemoved: speedInfo.roadRemoved,
@@ -14432,7 +14407,7 @@ var PSIU316 = (function () {
             return { id: articleId, kind: 'unicorn', result: bestiaryUnicorn({ variant: opts.variant || 'horse' }) };
         }
         if ((match = /^sea-serpent-(small|common|giant)$/.exec(articleId))) {
-            return { id: articleId, kind: 'sea-serpent', result: bestiarySeaSerpent({ encounterResult: articleId }) };
+            return { id: articleId, kind: 'sea-serpent', result: bestiarySeaSerpent({ encounterResult: articleId, affiliation: opts.affiliation }, rng) };
         }
         if (articleId === 'roc-female' || articleId === 'roc-male') {
             return { id: articleId, kind: 'roc', result: rocEncounter({ sex: articleId === 'roc-female' ? 'female' : 'male', terrain: opts.terrain }) };
@@ -14571,7 +14546,7 @@ var PSIU316 = (function () {
                 status: 'resolved', kind: 'variant', articleId: articleId, result: variant,
                 total: total, allTotal: total,
                 parts: [encounterPart(articleId, record.name, total, articleId, 'rankAndFile')],
-                rolls: [], rng: true, source: record.source
+                rolls: variantRolls, rng: variantRolls.length > 0, source: record.source
             };
         }
         if (BESTIARY_SPECIAL[articleId]) return encounterSpecialGenerate(articleId, opts, rng);
@@ -15208,6 +15183,10 @@ var PSIU316 = (function () {
                     return encounterCapture(out, rng, before);
                 }
                 if (!out.generation) {
+                    if (out.articleId === 'naga' && out.input.askShore && out.context.shore == null && !out.context.lair) {
+                        encounterPause(out, 'needs-context', 'context', ['shore']);
+                        return encounterCapture(out, rng, before);
+                    }
                     if (out.input.discoverLair && out.context.lair === undefined && !out.discovery) {
                         const rule = lairArticle(out.articleId).discovery;
                         if (rule?.mode === 'encounter' && out.articleId !== 'naga') {
@@ -15222,6 +15201,8 @@ var PSIU316 = (function () {
                         total: out.input.total,
                         parts: out.input.parts,
                         knownParty: out.input.knownParty,
+                        shore: out.context.shore ?? out.input.shore,
+                        deferTreasure: true,
                         location: out.context.lair || out.input.inLair ? 'lair' : out.input.location,
                         kind: out.input.kind,
                         fae: out.input.fae,
@@ -15632,6 +15613,42 @@ var PSIU316 = (function () {
         return { status: 'prepared', treasure: finished.treasure, lair: finished, rng: true, note: 'Добыча собрана через логово; население повторно не бросалось' };
     }
 
+    // Обыск участников не требует создания места, входов или караула.
+    function canSearchParty(st) {
+        if (!st.generation?.total || !st.articleId) return false;
+        const kind = LAIR_CLASS[lairBaseId(st.articleId)]?.treasure;
+        return ['goblin','troll','dwarf','special:ogre','special:trau'].includes(kind);
+    }
+
+    function resolvePartyLoot(loot, rng) {
+        for (const entry of loot.entries || []) {
+            if (entry.count && !entry.hoard && treasureProfileSources(entry).length)
+                prepareTreasureProfile(entry, rng);
+        }
+        return loot;
+    }
+
+    function searchParty(st, rng) {
+        if (st.treasure) return st.treasure;
+        if (!canSearchParty(st)) throw Error('Нет описанной процедуры обыска.');
+        const g = st.generation;
+        const outside = !lairEncounterInLair(st, g);
+        if (!outside && st.lair?.treasure) return st.lair.treasure;
+        const byRole = {};
+        for (const part of g.parts || []) byRole[part.key] = (byRole[part.key] || 0) + part.count;
+        if (st.articleId === 'ogre') byRole.ogres = g.total;
+        if (st.articleId === 'trau') byRole.trau = g.total;
+        const loot = lairBuildTreasure({articleId:st.articleId, outside, population:{byRole}}, {}, rng);
+        if (outside) {
+            delete loot.communal;
+            for (const entry of loot.entries) delete entry.lairExtraProfile;
+            loot.note = 'При встреченном отряде';
+        }
+        resolvePartyLoot(loot,rng);
+        if (!outside && st.lair) st.lair.treasure = loot;
+        return loot;
+    }
+
     function encounterPrepareTreasure(state, options, rng) {
         var opts = typeof options === 'object' && options ? options : {};
         if (state.treasure && state.treasure.status === 'from-lair') return state.treasure;
@@ -15737,7 +15754,11 @@ var PSIU316 = (function () {
             if (rng.d2d6('Вероятность встречи')+bonus < row[opts.night ? 2 : 1] ||
                 (opts.threatening && rng.d6('Угрожающий отряд')<=3)) return {...event,status:'none'};
         }
-        Object.assign(event,townOptions(district,rng.d2d6('Содержание встречи'),opts));
+        const content = opts.content ?? rng.d2d6('Содержание встречи');
+        Object.assign(event,townOptions(district,content,opts));
+        if (opts.outskirts && opts.period==='eveningOrNight' && opts.night == null && opts.replace !== false &&
+            event.choices.includes(nightChanges[district]?.[0]))
+            return {status:'time-choice',sum:opts.sourceSum,options:{...opts,content}};
         if (event.choices.length === 1 || opts.random) townChoose(event,null,rng);
         return event;
     }
@@ -15755,10 +15776,10 @@ var PSIU316 = (function () {
     function outskirtsSource(opts,sum,rng) {
         if (sum >= (opts.night ? 6 : 8)) {
             const wild = encounterRun({mode:'additional',terrain:opts.terrain,column:opts.terrain,
-                timePeriod:opts.period,night:opts.night,discoverLair:true},rng);
+                timePeriod:opts.period,night:opts.night,discoverLair:true,askShore:true},rng);
             return {status:'wild',wild};
         }
-        return settlement({...opts,outskirts:true,known:true},rng);
+        return settlement({...opts,outskirts:true,known:true,sourceSum:sum},rng);
     }
 
     function townDetail(kind,rng) {
@@ -15777,6 +15798,257 @@ var PSIU316 = (function () {
             ['Тайное поручение','Служба на флоте','Служба на флоте','Служба в войске','Служба в войске','Гарнизон','Стража','Стража','Доставка донесения','Разведка','Особое поручение'] :
             ['Убийство по найму','Морское путешествие','Морское путешествие','Охрана каравана','Охрана каравана','Частная охрана','Телохранитель','Телохранитель','Доставка послания','Запугивание или применение силы','Особое поручение'])[index];
     }
+
+    // Часть III. Каждый запрос независим. Начальные условия задаёт Рефери.
+    const sky = ['Ясно', 'Облачно', 'Дождливо'];
+    function weather(o, rng) {
+      const seasons = {
+        spring: ['Заморозки', 'Дождь', 'Сильный дождь', 'Буря'],
+        autumn: ['Заморозки', 'Дождь', 'Сильный дождь', 'Буря'],
+        summer: ['Жара', 'Дождь', 'Сильный дождь', 'Гроза'],
+        winter: ['Сильный мороз', 'Снег', 'Сильный снегопад', 'Метель'],
+        desert: ['Жара', 'Облачно', 'Дождь', 'Песчаная буря'],
+      };
+      const season = seasons[o.season];
+      let col = sky.indexOf(o.start);
+      if (col < 0) {
+        const d = rng.d6('Начальный столбец');
+        col = d <= 3 ? 0 : d <= 5 ? 1 : 2;
+      }
+      const days = [],
+        weeks = [];
+      let dryWeeks = o.dryWeeks, ice = o.freeze;
+      let mud = o.mud,
+        previousFlood = o.previousFlood;
+      for (let i = 1; i <= o.days; i++) {
+        const d = rng.d6('Погода, день ' + i);
+        const name =
+          col === 0
+            ? d === 1
+              ? season[0]
+              : sky[d === 6 ? 1 : 0]
+            : col === 1
+              ? d === 6
+                ? 'Небо затягивается'
+                : sky[d === 1 ? 0 : 1]
+              : d <= 2
+                ? sky[1]
+                : season[d <= 4 ? 1 : d - 3];
+        const fog = o.low && ['autumn', 'winter'].includes(o.season) && col === 1 && d === 2;
+        days.push({ day: i, column: sky[col], d, name, fog });
+        col = Math.min(2, Math.max(0, col + (d === 6 ? 1 : d === 1 ? -1 : 0)));
+        if (i % 7 === 0) {
+          const week = days.slice(-7);
+          const heavy = week.filter(
+            (x) => ['Сильный дождь', 'Гроза'].includes(x.name) || (x.name === 'Буря' && !o.dryStorm),
+          ).length;
+          const rain = heavy + week.filter((x) => x.name === 'Дождь').length;
+          const flood = heavy >= 3;
+          if (Number.isInteger(mud))
+            mud = Math.max(0, Math.min(3, mud + (rain >= 4 || flood ? 1 : rain <= 1 ? -1 : 0)));
+          const summary = { rain, heavy, mud, flood, lowRoads: flood && previousFlood };
+          if (Number.isInteger(ice) && o.season === 'winter') {
+            if (o.thawWeek === i / 7) ice = Math.max(0, ice - 2);
+            else if (week.some(d => d.name === 'Сильный мороз')) ice = Math.min(3, ice + 1);
+            summary.ice = ice;
+          }
+          if (Number.isInteger(dryWeeks) && o.season !== 'winter') {
+            const heat = week.filter(d => d.name === 'Жара').length;
+            if (rain >= 4 || flood || (dryWeeks < 4 && rain)) dryWeeks = 0;
+            else if (!rain) dryWeeks += heat >= 3 ? 2 : 1;
+            summary.dryWeeks = dryWeeks;
+          }
+          weeks.push(summary);
+          previousFlood = flood;
+        }
+      }
+      return { days, weeks, next: sky[col] };
+    }
+    function supplies(o, rng) {
+      const dc = [
+        [6, 5, 5],
+        [5, 5, 5],
+        [7, 8, 7],
+        [9, 8, 8],
+        [11, 11, 11],
+        [11, 11, 5],
+      ][o.area];
+      const checks = [];
+      for (const [i, key] of ['hunt', 'food', 'water'].entries()) {
+        if (!o[key] || (i === 2 && o.known)) continue;
+        const name = ['Охота', 'Корм', 'Вода'][i];
+        const bonus = Number(i !== 2 && !!o.ranger) - (i === 0 ? 0 : o.drought || 0);
+        const roll = rng.d2d6(name);
+        const success = roll + bonus >= dc[i];
+        checks.push({
+          name,
+          roll,
+          bonus,
+          target: dc[i],
+          success,
+          rations: success && i !== 2 ? rng.d6('Рационы') * (o.ranger ? 2 : 1) : 0,
+        });
+      }
+      return { checks, water: checks.some((c) => c.success) ? rng.d6('Бурдюки воды') : 0, known: o.known };
+    }
+    function wind(o, rng) {
+      const d = rng.d6('Направление ветра');
+      const direction = o.previous ? 1 + ((o.previous + 5 + (d === 6 ? 1 : d === 1 ? -1 : 0)) % 6) : d;
+      if (o.storm || o.keep) return { direction };
+      const strength = rng.d2d6('Сила ветра');
+      return {
+        direction,
+        wind: strength <= 3 ? 'Штиль' : strength <= 8 ? 'Обычный' : strength < 12 ? 'Сильный' : 'Шквал',
+        days: strength === 12 ? 1 : rng.d6('Срок ветра'),
+      };
+    }
+    // Экипаж, места, груз, ход на вёслах и под парусом, минимум для гребли.
+    const vessels = [
+      [1, 5, 40, 3, 0, 1],
+      [3, 9, 120, 4, 6, 2],
+      [4, 24, 480, 2, 4, 2],
+      [42, 80, 1200, 6, 9, 22],
+      [6, 60, 3840, 0, 6, 0],
+      [115, 150, 1800, 6, 8, 61],
+    ];
+    function sail(o) {
+      const [full, seats, capacity, row, sail, min] = vessels[o.ship];
+      const people = o.people ?? o.crew,
+        load = (o.cargo || 0) + 10 * Math.max(0, people - full);
+      const stop = (note) => ({ note, distance: 0 });
+      if (people < o.crew || people > seats || load > capacity)
+        return stop('Проверьте экипаж, число мест и вместимость судна.');
+      const river = o.zone < 3;
+      if (o.block) return stop('Участок закрыт для этого судна.');
+      if (river) {
+        const size = Math.max(0, o.zone - Number(!!o.dry));
+        if (o.dry && o.zone === 0 && !o.deep) return stop('При обмелении малой реки нужна известная глубина.');
+        if (o.ship > 2 * size + 1) return stop('Река слишком мала для судна.');
+        if (o.ice >= 2 || (o.ice === 1 && o.zone === 0)) return stop('Река замёрзла.');
+      } else {
+        if ([0, 2].includes(o.ship) || (o.ship === 1 && o.zone === 4))
+          return stop('Судно не рассчитано на эту акваторию.');
+        if (o.harbour && o.ice === 3) return stop('Гавань замёрзла.');
+      }
+      if (o.sailing === 2) {
+        if (o.harbour) return stop('Судно в гавани.');
+        if (o.wind === 3 && !river) return stop('В шквал обстоятельства определяет Рефери.');
+        const drift = river ? (o.current ? 1 : 0) : o.wind;
+        return {distance: drift * (o.hours ?? 12) / 12, note: !drift ? 'Судно остаётся на месте' :
+            river ? 'Снос по течению' : 'Снос к стороне ' + o.direction, load, capacity, seats};
+      }
+      if (o.damage === 2) return stop('Тяжёлое повреждение. Самостоятельный ход невозможен.');
+      if (o.harbour && o.wind === 3) return stop('Шквал. Переждите в гавани.');
+      const sailing = !!o.sailing;
+      let speed = sailing ? sail : row;
+      if (!speed) return stop('У судна нет такого способа хода.');
+      if (o.crew < (sailing ? Math.ceil(full / 2) : min) || (sailing && o.untrained))
+        return stop('Не хватает команды для выбранного хода.');
+      let magicalHours = sailing ? o.magic || 0 : 0;
+      if (sailing) {
+        if (o.wind === 3 || o.narrow) return stop('Паруса нужно убрать.');
+        const delta = Math.abs(o.bearing - o.direction);
+        const offset = Math.min(delta, 6 - delta);
+        if (!o.wind || offset === 3) speed = 0;
+        else if (offset === 2) speed /= 2;
+        else if (o.wind === 2) speed += 2 - offset;
+        if (!speed && !magicalHours) return stop('Под парусом этим курсом идти нельзя.');
+      }
+      const hours = o.hours ?? 12;
+      const fog = Math.min(hours, o.fog || 0);
+      const moving = hours - (o.harbour ? fog : fog / 2);
+      magicalHours = Math.min(moving, magicalHours);
+      const normal = speed * (!river && o.rune ? 2 : 1);
+      let distance = (normal * (moving - magicalHours) + sail * 2 * magicalHours) / 12;
+      if (o.crew < full) distance /= 2;
+      if (o.damage === 1) distance /= 2;
+      if (o.tow) distance /= 2;
+      if (river && o.ice === 1) distance /= 2;
+      if (river) distance += ((o.current || 0) * (speed ? hours - (o.harbour ? fog : 0) : magicalHours)) / 12;
+      return {
+        distance,
+        load,
+        capacity,
+        seats,
+        note:
+          distance < 0 ? 'Снос вниз по течению' : distance === 0 ? 'Судно остаётся на месте' : 'Путь открыт',
+      };
+    }
+    function storm(o, rng) {
+      if (o.zone === 'safe' || o.zone === 'river')
+        return { coast: o.zone === 'river' ? 'На реке проверка не нужна' : 'Суда в укрытии', results: [] };
+      const sea = o.zone === 'sea';
+      const coast = sea ? 0 : o.coast || Math.ceil(rng.d6('Берег участка') / 2);
+      const results = Array.from({ length: o.count }, (_, i) => {
+        if (coast === 3) return 'Судно и люди спасены';
+        const d = rng.d6('Судно ' + (i + 1));
+        if (coast === 1) {
+          if (d <= 3) return 'Судно разбито, все в воде';
+          if (d === 6) return 'Все спасены, тяжёлое повреждение';
+          const saved =
+            o.people == null
+              ? 'половина (' + (d === 4 ? 'округлить вниз' : 'округлить вверх') + ')'
+              : (d === 4 ? Math.floor : Math.ceil)(o.people / 2);
+          return 'Судно потеряно, на берегу ' + saved + ', остальные в воде';
+        }
+        return d === 1
+          ? 'Тяжёлое повреждение'
+          : d === 2 || (sea && d === 3)
+            ? 'Среднее повреждение'
+            : d === 3
+              ? 'Лёгкое повреждение'
+              : 'Без новых повреждений';
+      });
+      return {
+        coast: ['Открытое море', 'Скалы', 'Камни и отмели', 'Пологий берег'][coast],
+        drift: sea || o.zone === 'washed',
+        results,
+      };
+    }
+    function crossing(o, rng) {
+      if (o.impossible) return 'Переправа здесь невозможна. Ищите другое место.';
+      const ford = o.means === 'ford' || (o.dry && o.gentle && o.size < 2 && (!o.carts || o.firm));
+      const open = ford && !o.flood && o.mud < 3 && (o.mud !== 2 || (o.mounted && !o.carts));
+      if (o.means === 'bridge' || open)
+        return (open ? 'Брод открыт' : 'Мост пригоден') + (o.army ? ' для колонны. Без задержки.' : ' для отряда. Время определяет Рефери.' + (o.fast ? ' Учтите быстрое течение.' : ''));
+      if (o.means === 'ice') {
+        const ok = !o.thaw && o.ice > o.size && (!o.mounted || o.ice >= 2) && (!o.carts || o.prepared);
+        return ok ? 'Возможна переправа по установившемуся льду.' : 'Лёд непригоден для такой переправы.';
+      }
+      const prefix = ford ? 'Брод закрыт для этого отряда. ' : '';
+      if (!o.army)
+        return (
+          prefix +
+          (o.means === 'boats' ? 'Используйте лодки. ' : '') +
+          'Рефери определяет время по числу рейсов и действиям отряда. ' +
+          (o.fast ? 'Учтите быстрое течение при выборе места и средств.' : '')
+        );
+      if (!o.size || o.means === 'boats') return prefix + 'Один походный день.';
+      if (o.means === 'train') return prefix + 'Два походных дня с мостовым обозом.';
+      if (o.means !== 'unknown') return prefix + 'Проверьте доступные средства переправы.';
+      const d = rng.d6('Средства переправы для всей колонны');
+      return d === 1
+        ? 'Нет лодок и леса. Ищите другое место.'
+        : d === 2
+          ? 'Строительство плотов займёт неделю.'
+          : d <= 4
+            ? 'Сбор лодок и переправа займут три походных дня.'
+            : 'Сбор лодок и переправа займут два походных дня.';
+    }
+    function terrainCell(hex, rng) {
+      const test = (label, n) => rng.d2d6(label) >= n;
+      const cell = [];
+      if (hex === 'mountains' && !test('Открытая клетка', 9)) return ['mountain'];
+      if (hex === 'hills' && test('Холм', 7)) cell.push('hill');
+      const forest = { open: 10, forest: 7, hills: 9, coast: 10, mountains: 8 }[hex];
+      if (forest && test('Лес', forest)) cell.push('forest');
+      if ((hex === 'swamp' || hex === 'coast') && test('Болото', hex === 'coast' ? 10 : 7))
+        cell.unshift('swamp');
+      else if ((hex === 'open' || hex === 'coast') && test('Холм', 10)) cell.unshift('hill');
+      if (hex === 'desert' && test('Дюна', 10)) cell.push('dune');
+      return cell.length ? cell : ['plain'];
+    }
+    const journey = { weather, supplies, wind, sail, storm, crossing, vessels, terrainCell };
 
     var encounters = {
         town:{districts,run:settlement,choose:townChoose,options:townOptions,detail:townDetail,outskirts,source:outskirtsSource},
@@ -15938,7 +16210,6 @@ var PSIU316 = (function () {
                 known: function (roles, meta) { return lairPopulation(roles, meta); },
                 refresh: lairRefreshPopulation,
                 allocate: lairAllocate,
-                markAbsent: lairMarkAbsent,
                 conservation: lairConservation,
                 remaining: lairRemaining
             },
@@ -15951,12 +16222,7 @@ var PSIU316 = (function () {
                 createMaster: lairCreateMaster,
                 createPattern: lairCreatePattern,
                 attach: lairAttachPattern,
-                activate: lairActivatePattern,
-                addFocus: lairAddFocus,
-                setLimit: lairSetLimit,
                 capacity: lairRuneCapacity,
-                removeMasking: lairRemoveMasking,
-                resetTrap: lairResetTrap,
                 doorCheck: lairDoorCheck,
                 intersectionCheck: lairIntersectionCheck,
                 patternFromTable: lairPatternFromTable
@@ -15966,6 +16232,7 @@ var PSIU316 = (function () {
             },
             start: lairStart,
             finish: lairFinish,
+            canSearchParty, searchParty, resolvePartyLoot,
             loot: (lair,rng) => lair.treasure || lairBuildTreasure(lair,lair.values,rng) || {status:'none',entries:[]},
             create: lairCreate,
             fromEncounter: lairFromEncounter,
@@ -16077,7 +16344,6 @@ var PSIU316 = (function () {
             canBindPermanent: faeCanBindPermanent,
             guardRune: faeGuardRune,
             craft: FAE_CRAFT,
-            learning: FAE_LEARNING,
             lightIron: faeLightIron,
             resolveLightAndFae: faeResolveLightAndFae,
             relations: {
@@ -16117,6 +16383,7 @@ var PSIU316 = (function () {
         travel: travel,
         navigation: navigation,
         detection: detection,
+        journey: journey,
         encounters: encounters,
         reinforcements: reinforcements,
         pursuit: pursuit,
@@ -16168,6 +16435,9 @@ var PSIU316 = (function () {
                     typeof o.id === 'string' && o.id.length && !objects.has(o.id),
                     'Повтор идентификатора объекта карты.'
                 );
+                requireThat(o.poi == null || (Number.isSafeInteger(o.poi) && o.poi>0), 'Неверный номер точки.');
+                for (const field of ['note','name','kind','type','fort','detail'])
+                    requireThat(o[field] == null || typeof o[field] === 'string', 'Повреждено описание объекта.');
                 objects.add(o.id);
                 if (map.version >= 3)
                     requireThat(
@@ -16201,7 +16471,10 @@ var PSIU316 = (function () {
             'Повреждены дороги или реки.'
         );
         if (map.subhexOverrides)
+            requireThat(typeof map.subhexOverrides === 'object' && !Array.isArray(map.subhexOverrides), 'Повреждён слой мелкой сетки.');
+        if (map.subhexOverrides)
             Object.keys(map.subhexOverrides).forEach(function (key) {
+                requireThat(typeof map.subhexOverrides[key] === 'string', 'Неверный тип рельефа субгекса.');
                 requireThat(/^-?\d+\.-?\d+$/.test(key), 'Неверные координаты субгекса.');
             });
         return map;
@@ -16258,6 +16531,9 @@ const MAP_PALETTE = {
 };
 
 const MAP_OBJECT_TYPES = {
+    limit: {label:"Предел судоходства",color:MAP_PALETTE.accentBlue},
+    ford: {label:"Брод",color:MAP_PALETTE.accentBlue},
+    bridge: {label:"Мост",color:MAP_PALETTE.accentBlue},
     settlement: { label: 'Поселение', color: MAP_PALETTE.accentGold },
     lair: { label: 'Логово', color: MAP_PALETTE.accentBrick },
     ruin: { label: 'Руины', color: MAP_PALETTE.accentStone },
@@ -16291,6 +16567,9 @@ const SUB_TERRAIN = {
 const SUB_TERRAIN_OPTIONS = ['woods', 'hills', 'mountains', 'highMountains', 'peaks', 'swamp', 'open', 'water', 'canyon'];
 
 const DRAW_STYLES = {
+    trail: {color:'#694c24',width:1.3,dash:[1,3]},
+    riverSmall: {color:'#6f8f9d',width:1.1,dash:[]},
+    riverLarge: {color:'#6f8f9d',width:4.7,dash:[]},
     river: { color: '#6f8f9d', width: 2.2, dash: [] },
     roadMain: { color: '#7a5b45', width: 2.8, dash: [] },
     roadMinor: { color: '#5b5148', width: 1.5, dash: [5, 4] }
@@ -16321,7 +16600,13 @@ const LEGEND_ITEMS = [
     { key: 'well', label: 'Колодец' },
     { key: 'landmark', label: 'Приметное место' },
     { key: 'note', label: 'Заметка' },
-    { key: 'river', label: 'Река' },
+    { key: 'bridge', label: 'Мост' },
+    { key: 'ford', label: 'Брод' },
+    { key: 'limit', label: 'Предел судоходства' },
+    { key: 'trail', label: 'Тропа' },
+    { key: 'riverSmall', label: 'Малая река' },
+    { key: 'river', label: 'Средняя река' },
+    { key: 'riverLarge', label: 'Крупная река' },
     { key: 'roadMain', label: 'Дорога (основная)' },
     { key: 'roadMinor', label: 'Дорога (второстепенная)' }
 ];
@@ -16665,8 +16950,9 @@ function buildFineGrid() {
     Object.keys(subhexOverrides).forEach(function (key) {
         const cell = fineCellByKey[key];
         const value = subhexOverrides[key];
-        if (cell && SUB_TERRAIN[value]) cell.override = value;
-        else delete subhexOverrides[key];
+        // Keep legacy marks verbatim, including cells outside the current grid.
+        const terrain = value === 'forest' ? 'woods' : value;
+        if (cell && Object.hasOwn(SUB_TERRAIN, terrain)) cell.override = terrain;
     });
     hexes.forEach(function (h) {
         h.subCount = h.fineCells.length;
@@ -17178,7 +17464,13 @@ function drawObjectGlyph(c, x, y, s, kind, seed, lw, color) {
     c.lineWidth = Math.max(0.45, 0.9 * lw);
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    if (kind === 'lair') {
+    if (['bridge','ford','limit'].includes(kind)) {
+        c.fillStyle = MAP_PALETTE.ink;
+        c.font = 'bold ' + s + 'px Georgia';
+        c.textAlign='center';
+        c.textBaseline='middle';
+        c.fillText({bridge:'М',ford:'Б',limit:'⊥'}[kind],0,0);
+    } else if (kind === 'lair') {
         c.fillStyle = 'rgba(44,42,37,.78)';
         c.beginPath();
         c.moveTo(-s * 0.42, s * 0.38);
@@ -17422,7 +17714,7 @@ function drawOpenGlyph(c, x, y, s, lw) {
 
 function drawFeaturesLayer(c, features, lw) {
     features.forEach(function (f) {
-        const s = DRAW_STYLES[f.type];
+        const s = Object.hasOwn(DRAW_STYLES,f.type) && DRAW_STYLES[f.type];
         if (!s) return;
         c.strokeStyle = s.color;
         c.lineWidth = s.width * lw;
@@ -17582,10 +17874,10 @@ function drawObject(c, h, o, opts) {
 
 function drawObjectLabel(c, h, o, opts, labelRects) {
     const selected = !opts.export && selectedObject === o;
-    const show = selected || opts.export || ((opts.zoom || 1) >= 1.5 && o.name);
+    const show = o.poi || selected || opts.export || ((opts.zoom || 1) >= 1.5 && o.name);
     if (!show) return;
     const p = objectPoint(h, o);
-    let text = o.name || (selected ? objectTypeLabel(o) : '');
+    let text = (o.poi ? '№' + o.poi + ' ' : '') + (o.name || (selected ? objectTypeLabel(o) : ''));
     if (!text) return;
     if (text.length > 20) text = text.slice(0, 19) + '…';
     const fs = opts.fine ? HEX * 0.17 : HEX * 0.2;
@@ -17867,7 +18159,7 @@ function serializeMapState() {
                 manual: !!h.manual,
                 objects: h.objects.map(function (o) {
                     return {
-                        id: o.id, kind: o.kind, type: o.type, fort: o.fort,
+                        id: o.id, kind: o.kind, type: o.type, fort: o.fort, poi: o.poi,
                         pop: o.pop, detail: o.detail, name: o.name,
                         castleNames: o.castleNames, note: o.note,
                         q: o.q, r: o.r, ox: o.ox || 0, oy: o.oy || 0,
@@ -17943,8 +18235,8 @@ function applyMapState(data, source) {
         (hd.objects || []).forEach(function (od) {
             const rawKm = od.km != null ? Number(od.km) : (od.miles != null ? Number(od.miles) * MAP_KM / 6 : null);
             const o = {
-                id: od.id || newObjectId(), kind: od.kind || 'note', type: od.type,
-                fort: od.fort || 'none', pop: od.pop || '', detail: od.detail || '',
+                id: od.id || newObjectId(), poi: od.poi, kind: od.kind || 'note', type: od.type,
+                fort: od.fort || 'none', pop: String(od.pop || ''), detail: od.detail || '',
                 name: od.name || null, castleNames: od.castleNames || [], note: od.note || '',
                 q: od.q == null ? null : parseInt(od.q, 10),
                 r: od.r == null ? null : parseInt(od.r, 10),
@@ -18096,6 +18388,7 @@ function restoreMapState() {
 /* ================= MAP PANELS ================= */
 
 function updateHexPanel() {
+    document.getElementById('mapBattle').hidden = !selectedHex;
     const el = document.getElementById('hexDetails');
     if (!el) return;
     if (!selectedHex) {
@@ -18174,7 +18467,9 @@ function updateObjectPanel() {
     let html = '<div class="obj-meta">' + escHtml(objectTypeLabel(o)) + ' · ' + escHtml(objectPositionText(h, o)) + '</div>';
     if (o.kind === 'settlement') html += '<div class="obj-meta">' + escHtml(o.pop) + (o.detail ? '<br>' + escHtml(o.detail) : '') + '</div>';
     html += '<label>Название <input type="text" id="objNameInput" value="' + escHtml(o.name || '') + '" placeholder="без названия"></label>';
-    html += '<label>Заметка <textarea id="objNoteInput" placeholder="что здесь находится, кто хозяин, что известно">' + escHtml(o.note || '') + '</textarea></label>';
+    html += '<label>№ точки <input type="number" id="objNumber" min="1" value="' + (o.poi || '') + '"></label>';
+    if (o.kind==='limit') html += '<p class="hint">Укажите в заметке препятствие и для каких судов закрыт путь.</p>';
+    html += '<label>Заметка <textarea id="objNoteInput" placeholder="что здесь находится">' + escHtml(o.note || '') + '</textarea></label>';
     html += '<button class="btn-clear" id="deleteObjectButton" type="button">Удалить объект</button>';
     editor.innerHTML = html;
 }
@@ -18352,7 +18647,7 @@ function eraseFeatureAt(p) {
 /* ================= MAP UI ================= */
 
 function updateToolButtons() {
-    const pairs = [['toolSelect', null], ['toolRiver', 'river'], ['toolRoadMain', 'roadMain'], ['toolRoadMinor', 'roadMinor'], ['toolErase', 'erase']];
+    const pairs = [['toolSelect', null], ['toolTrail', 'trail'], ['toolRiver', 'river'], ['toolRoadMain', 'roadMain'], ['toolRoadMinor', 'roadMinor'], ['toolErase', 'erase']];
     pairs.forEach(function (p) {
         const b = document.getElementById(p[0]);
         if (b) b.classList.toggle('active', !paintMode && drawTool === p[1]);
@@ -18443,7 +18738,7 @@ function zoomAt(factor) {
 }
 
 function bindToolbarUi() {
-    const pairs = [['toolSelect', null], ['toolRiver', 'river'], ['toolRoadMain', 'roadMain'], ['toolRoadMinor', 'roadMinor'], ['toolErase', 'erase']];
+    const pairs = [['toolSelect', null], ['toolTrail', 'trail'], ['toolRiver', 'river'], ['toolRoadMain', 'roadMain'], ['toolRoadMinor', 'roadMinor'], ['toolErase', 'erase']];
     pairs.forEach(function (p) {
         const b = document.getElementById(p[0]);
         if (b) b.addEventListener('click', function () { setDrawTool(p[1]); });
@@ -18513,6 +18808,12 @@ function bindObjectPanelUi() {
             scheduleSave();
             renderScreen();
             updateObjectPanel();
+        } else if (e.target.id === 'objNumber') {
+            if (!e.target.reportValidity()) return;
+            selectedObject.poi = e.target.value ? e.target.valueAsNumber : undefined;
+            selectedObject.manual = true;
+            scheduleSave();
+            renderScreen();
         } else if (e.target.id === 'objNoteInput') {
             selectedObject.note = e.target.value;
             selectedObject.manual = true;
@@ -18551,7 +18852,7 @@ function bindCanvasUi() {
         if (drawTool) {
             if (drawTool === 'erase') { eraseFeatureAt([p.x, p.y]); return; }
             // Точки линий хранятся парами координат: так их читают отрисовка и ластик.
-            drawing = { type: drawTool, points: [[p.x, p.y]] };
+            drawing = { type: drawTool === 'river' ? document.getElementById('riverSize').value : drawTool, points: [[p.x, p.y]] };
             try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
             renderScreen();
             return;
@@ -18780,6 +19081,7 @@ function drawLegendIcon(c, key) {
     else if (key === 'village') drawSettlementGlyph(c, 16, 17, 22, 'village', 'none', 0.3, 1);
     else if (key === 'hamlet') drawSettlementGlyph(c, 16, 17, 22, 'hamlet', 'none', 0.3, 1);
     else if (key === 'farm') drawSettlementGlyph(c, 16, 17, 22, 'farm', 'none', 0.3, 1);
+    else if (['bridge','ford','limit'].includes(key)) drawObjectGlyph(c,16,16,18,key,0,1,MAP_PALETTE.accentBlue);
     else if (key === 'lair') drawObjectGlyph(c, 16, 16, 18, 'lair', 0.3, 1, MAP_PALETTE.accentBrick);
     else if (key === 'ruin') drawObjectGlyph(c, 16, 16, 18, 'ruin', 0.3, 1, MAP_PALETTE.accentStone);
     else if (key === 'cave') drawObjectGlyph(c, 16, 16, 18, 'cave', 0.3, 1, MAP_PALETTE.inkSoft);
@@ -18787,29 +19089,15 @@ function drawLegendIcon(c, key) {
     else if (key === 'well') drawObjectGlyph(c, 16, 16, 18, 'well', 0.3, 1, MAP_PALETTE.accentBlue);
     else if (key === 'landmark') drawObjectGlyph(c, 16, 16, 18, 'landmark', 0.3, 1, MAP_PALETTE.accentStone);
     else if (key === 'note') drawObjectGlyph(c, 16, 16, 18, 'note', 0.3, 1, MAP_PALETTE.accentGold);
-    else if (key === 'river') {
-        c.strokeStyle = DRAW_STYLES.river.color;
-        c.lineWidth = 2.2;
+    else if (Object.hasOwn(DRAW_STYLES,key)) {
+        const style = DRAW_STYLES[key];
+        c.strokeStyle = style.color;
+        c.lineWidth = style.width;
+        c.setLineDash(style.dash);
         c.beginPath();
         c.moveTo(5, 24);
         c.bezierCurveTo(12, 18, 15, 26, 27, 8);
         c.stroke();
-    } else if (key === 'roadMain') {
-        c.strokeStyle = DRAW_STYLES.roadMain.color;
-        c.lineWidth = 2.8;
-        c.beginPath();
-        c.moveTo(5, 24);
-        c.bezierCurveTo(12, 18, 15, 26, 27, 8);
-        c.stroke();
-    } else if (key === 'roadMinor') {
-        c.strokeStyle = DRAW_STYLES.roadMinor.color;
-        c.lineWidth = 1.5;
-        c.setLineDash([5, 4]);
-        c.beginPath();
-        c.moveTo(5, 24);
-        c.bezierCurveTo(12, 18, 15, 26, 27, 8);
-        c.stroke();
-        c.setLineDash([]);
     }
     c.restore();
 }
@@ -18861,9 +19149,10 @@ function buildMd() {
         const h = it.h, s = it.o;
         const cell = fineCellForObject(s);
         const namePrefix = (s.name && s.pop.indexOf(s.name) < 0) ? '«' + s.name + '» — ' : '';
-        lines.push('- **Гекс ' + h.num + (cell ? ' / ' + cell.num : '') + '** — ' + namePrefix + settlementTypeLabel(s) +
+        lines.push('- **Гекс ' + h.num + (cell ? ' / ' + cell.num : '') + '** — ' + (s.poi ? '№' + s.poi + ' ' : '') + namePrefix + settlementTypeLabel(s) +
             (s.fort && s.fort !== 'none' ? ', ' + fortLabel(s.fort) : '') + '. ' +
             s.pop + (s.detail ? '. ' + s.detail : '') + ' Позиция: ' + objectPositionDetail(h, s) + '.');
+        if (s.note) lines.push('  ' + s.note.replace(/\s+/g,' ').trim());
     });
     lines.push('');
     lines.push('## Объекты');
@@ -18872,14 +19161,14 @@ function buildMd() {
         const o = it.o;
         const cell = fineCellForObject(o);
         const name = o.name ? ' «' + o.name + '»' : '';
-        lines.push('- **Гекс ' + it.h.num + (cell ? ' / ' + cell.num : '') + '** — ' + objectTypeLabel(o) + name + '. Позиция: ' + objectPositionDetail(it.h, o) + '.');
+        lines.push('- **Гекс ' + it.h.num + (cell ? ' / ' + cell.num : '') + '** — ' + objectTypeLabel(o) + (o.poi ? ' №' + o.poi : '') + name + '. Позиция: ' + objectPositionDetail(it.h, o) + '.');
         if (o.note) lines.push('  ' + o.note.replace(/\s+/g, ' ').trim());
     });
     lines.push('');
     lines.push('## Ручной рельеф субгексов');
     const painted = Object.keys(subhexOverrides).map(function (key) {
         const cell = fineCellByKey[key];
-        return cell ? { h: cell.parent, cell: cell, key: key } : null;
+        return cell ? { h: cell.parent, cell: cell, key: cell.override || subhexOverrides[key] } : null;
     }).filter(function (x) { return !!x; }).sort(function (a, b) {
         return (a.h.col - b.h.col) || (a.h.row - b.h.row) || (a.cell.q - b.cell.q) || (a.cell.r - b.cell.r);
     });
@@ -18888,6 +19177,15 @@ function buildMd() {
         lines.push('- **Гекс ' + it.h.num + ' / ' + it.cell.num + '** — ' + (SUB_TERRAIN[it.key] ? SUB_TERRAIN[it.key].label : it.key) + '.');
     });
     lines.push('');
+    if (mapFeatures.length) {
+        lines.push('## Дороги, тропы и реки');
+        for (const line of mapFeatures) {
+            const type = LEGEND_ITEMS.find(it => it.key === line.type);
+            const route = [...new Set(line.points.map(([x,y])=>findHexAt(x,y)?.num).filter(Boolean))];
+            lines.push('- ' + (type?.label || 'Линия') + (route.length ? ' · ' + route.join(' → ') : ''));
+        }
+        lines.push('');
+    }
     lines.push('## Особенности');
     if (features.length === 0) lines.push('— нет —');
     features.forEach(function (f) {
@@ -19013,6 +19311,7 @@ function rollOneHex() {
     const res = rollHexFull(biome, ocean);
 
     const state = hexHistory;
+    state.terrain = res.terrain;
     state.counter += 1;
     const entryHtml = makeEntryHtml(state.counter, res);
     state.hist.unshift(entryHtml);
@@ -19024,7 +19323,7 @@ function rollOneHex() {
 }
 
 function clearHistory() {
-    hexHistory.hist = []; hexHistory.counter = 0;
+    hexHistory.hist = []; hexHistory.counter = 0; hexHistory.terrain = null;
     document.getElementById('rollCounter').innerText = 'Гексов: 0';
     document.getElementById('rollResult').innerHTML = '<p class="empty">Нажмите «Бросить гекс», чтобы получить один гекс.</p>';
     document.getElementById('rollHistoryList').innerHTML = '<p class="empty">История пуста.</p>';
@@ -19055,7 +19354,7 @@ applyDefaultDensity('roll');
 document.getElementById('rollButton').addEventListener('click', rollOneHex);
 document.getElementById('clearHistory').addEventListener('click', clearHistory);
 
-const TAB_ORDER = ['roll', 'map', 'encounter', 'lair', 'treasure'];
+const TAB_ORDER = ['roll', 'map', 'path', 'encounter', 'lair', 'treasure'];
 
 function showTab(name) {
     if (TAB_ORDER.indexOf(name) < 0) return;
@@ -19070,6 +19369,7 @@ function showTab(name) {
     });
     const shell = document.getElementById('appShell');
     if (shell) shell.dataset.screen = name;
+    if (name === 'path') document.getElementById('useMapTerrain').hidden = !selectedHex;
     if (name === 'map') onMapShown();
 }
 
@@ -19437,16 +19737,19 @@ function creatureOptions() {
     return P.registryList.map(function (entry) { return { id: entry.id, name: entry.name }; });
 }
 
-function resolveArticleInput(text) {
+function resolveArticleInput(text, partial) {
     var value = String(text || '').trim();
     if (!value) return null;
-    if (BY_ID[value]) return value;
-    if (BY_NAME[value]) return BY_NAME[value];
+    if (Object.hasOwn(BY_ID,value)) return value;
+    if (Object.hasOwn(BY_NAME,value)) return BY_NAME[value];
     var lower = value.toLowerCase();
+    if (lower === 'вирм' || lower === 'дракон') return 'dragon';
+    if (lower === 'великий вирм') return 'dragon-great';
     var found = P.registryList.filter(function (entry) {
         return entry.name.toLowerCase() === lower || entry.id.toLowerCase() === lower;
     })[0];
     if (found) return found.id;
+    if (partial) return null;
     throw new Error('Статья «' + value + '» не найдена. Выберите название из подсказок.');
 }
 
@@ -19782,6 +20085,7 @@ function renderGeneration(gen) {
             html += renderDragon(gen.dragon);
         } else if (gen.kind === 'ordinary' || gen.kind === 'special' || gen.kind === 'variant') {
             html += renderCreatureStats(gen.articleId, gen.result || {});
+            if (gen.articleId==='naga' && gen.result?.palace) html += '<p>Подводный дворец. Наг во дворце · ' + fmt(gen.result.palaceNaga) + '.</p>';
             if (gen.result && gen.result.note) html += '<p class="psiu-result-note">' + esc(gen.result.note) + '</p>';
         } else if (gen.kind === 'human' && gen.spellcaster) {
             html += renderGroupDetails(gen.spellcaster);
@@ -19817,7 +20121,7 @@ function renderEncounter() {
     var status = st.status || 'started';
     var lead = STATUS_LABELS[status] || 'Встреча';
     var articleName = st.articleId && BY_ID[st.articleId] ? BY_ID[st.articleId].name : '';
-    if (articleName && (status === 'direct' || status === 'completed' || status === 'referee')) {
+    if (articleName && (status === 'direct' || status === 'completed' || status === 'referee' || status === 'needs-context')) {
         lead = articleName;
     }
     var time = st.night === true ? 'Ночь' : st.timePeriod ? P.encounters.timeLabel(st.timePeriod) : '';
@@ -19881,7 +20185,7 @@ function renderEncounter() {
             '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="lair-open">Открыть в «Логовах»</button></div></div></div>';
     } else if (st.generation && st.articleId && canInteract) {
         var lairArticle = safeLairArticle(st.articleId);
-        if (lairArticle && lairArticle.support !== 'none') {
+        if (lairArticle && ['explicit','described'].includes(lairArticle.support) && (st.articleId !== 'naga' || st.generation.result?.palace || st.context?.lair)) {
             body += '<div class="enc-step"><div class="enc-label">Логово</div><div class="enc-val">' +
                 '<p class="psiu-result-note">' + esc(lairArticle.note || 'Логово можно подготовить отдельным действием.') + '</p>' +
                 '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="lair-prepare">Подготовить логово</button></div></div></div>';
@@ -19891,7 +20195,7 @@ function renderEncounter() {
     if (treasure && treasure.treasure) treasure = treasure.treasure;
     if (treasure && treasure.entries) {
         body += '<div class="enc-step"><div class="enc-label">Добыча</div><div class="enc-val">' + renderTreasure(treasure, 'enc') + '</div></div>';
-    } else if (st.generation && canInteract && safeLairArticle(st.articleId)?.treasure && safeLairArticle(st.articleId).treasure !== 'none') {
+    } else if (canInteract && P.lairs.canSearchParty(st)) {
         body += '<div class="enc-step"><div class="enc-label">Добыча</div><div class="enc-val">' +
             '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="treasure-prepare">Обыскать</button></div>' +
             '<p class="psiu-result-note">Добыча собирается только по явному запросу; население логова повторно не создаётся.</p></div></div>';
@@ -19916,8 +20220,7 @@ function renderPending(st) {
     if (pending.kind === 'terrain') {
         html += '<div class="psiu-fields">' +
             '<label class="field"><span>Местность</span><select id="encPendingTerrain">' + optionList(columnOptions(), 'id', 'name', st.terrain || '') + '</select></label>' +
-            '<label class="field"><span>Время</span><select id="encPendingTime"><option value="">оставить прежним</option><option value="morning">Утро</option><option value="day">День</option><option value="evening">Вечер</option><option value="night">Ночь</option></select></label>' +
-            '</div><div class="psiu-checks"><label class="check"><input type="checkbox" id="encPendingNight"> Вечер считать ночью</label></div>';
+            '</div>';
     } else if (pending.kind === 'article') {
         html += '<div class="psiu-fields">' +
             '<label class="field"><span>Столбец таблицы</span><select id="encPendingColumn"><option value="">не задан</option>' + optionList(columnOptions(), 'id', 'name', '') + '</select></label>' +
@@ -19962,12 +20265,14 @@ function renderContextControls(needs) {
         html += '<label class="field"><span>Время суток</span><select id="encPendingTime"><option value="evening">Вечер</option><option value="night">Ночь</option></select></label>';
     }
     if (needSet.water) {
-        html += '<label class="field"><span>Водоём</span><select id="encPendingWater"><option value="river">Река</option><option value="lake">Озеро</option></select></label>';
+        html += '<label class="field"><span>Водоём</span><select id="encPendingWater"><option value="river">Река</option><option value="lake">Озеро</option><option value="lake-big">Большое озеро</option></select></label>';
     }
     html += '</div><div class="psiu-checks">';
-    if (needSet.night) html += '<label class="check"><input type="checkbox" id="encPendingNight"> Вечер считать ночью</label>';
-    if (needSet.oasis) html += '<label class="check"><input type="checkbox" id="encPendingOasis"> Оазис или поселение</label>';
-    if (needSet.lair) html += '<label class="check"><input type="checkbox" id="encPendingLair"> Логово</label>';
+
+    if (needSet.oasis) html += '<label class="check"><input type="checkbox" id="encPendingOasis"> У оазиса</label><label class="check"><input type="checkbox" id="encPendingSettlement"> У поселения</label><p>Пустыня, 9. У оазиса или поселения таблица допускает джинна. В статье указаны леса, болота и человеческие жилища. Отметьте место, если допускаете встречу с джинном.</p>';
+    if (needSet.lair) html += '<label class="check"><input type="checkbox" id="encPendingLair"> Допустить логово гидры</label><p>Гидра обитает в пустынях, горах и лесах. На 2 таблица допускает её в логове ' + (state.encounter.column==='swamp'?'на границе подходящей местности':'у берега') + '.</p>';
+    if (needSet.shore) html += '<label class="check"><input type="checkbox" id="encPendingShore"> Берег тихого озера или бухты</label>';
+    if (needSet.ford) html += '<label class="check"><input type="checkbox" id="encPendingFord"> Брод</label>';
     if (needSet.trail) html += '<label class="check"><input type="checkbox" id="encPendingTrail"> Тропа</label>';
     if (needSet.causeway) html += '<label class="check"><input type="checkbox" id="encPendingCauseway"> Гать</label>';
     html += '</div>';
@@ -20250,6 +20555,8 @@ function presentLocal(event, rng, previous=[]) {
         return;
     }
     event.rolls = rolls;
+    state.encounter = null;
+    state.lairOrigin = 'independent';
     state.town = event;
     renderLocal();
 }
@@ -20307,6 +20614,20 @@ function localAction(event) {
     } catch (error) { showError('encOutput',error); }
 }
 
+// Последние результаты живут только до закрытия страницы.
+const encounterResults = new Map(), treasureResults = new Map();
+let displayedMode = $('encMode').value;
+function switchEncounterMode() {
+    encounterResults.set(displayedMode, {encounter:state.encounter,town:state.town});
+    displayedMode = $('encMode').value;
+    const saved = encounterResults.get(displayedMode);
+    state.encounter = saved?.encounter || null;
+    state.town = saved?.town || null;
+    state.lairOrigin = state.lair && state.encounter?.lair === state.lair ? 'encounter' : 'independent';
+    if (state.encounter || !state.town) renderEncounter();
+    else renderLocal();
+    syncEncMode();
+}
 function syncEncMode() {
     var mode = $('encMode').value;
     var manual = mode === 'manual';
@@ -20326,7 +20647,7 @@ function syncEncMode() {
 }
 
 function syncEncPopulationBounds() {
-    var article = resolveArticleInput($('encArticle').value);
+    var article = resolveArticleInput($('encArticle').value, true);
     var input = $('encTotal');
     var spec = article ? P.encounters.populationDecision(article, { context: { lair: $('encLairContext').checked } }) : { min: 1, max: null };
     input.min = spec.min;
@@ -20368,7 +20689,7 @@ function onEncGenerate(event) {
             return presentLocal(local ? town.run(opts,rng) : town.outskirts(opts,rng),rng);
         }
         if (mode === 'daily' && $('preparedMode').value === 'article') mode = 'prepared';
-        var opts = { mode: mode, discoverLair: mode !== 'manual' };
+        var opts = { mode: mode, discoverLair: mode !== 'manual', askShore:true };
         if (mode === 'daily' && $('preparedMode').value === 'text') {
             opts.scene = $('preparedText').value.trim();
             if (!opts.scene) throw new Error('Введите текст встречи.');
@@ -20392,6 +20713,7 @@ function onEncGenerate(event) {
         var water = $('encWater').value;
         if (water) context.water = water;
         if ($('encOasis').checked) context.oasis = true;
+        if ($('encSettlement').checked) context.settlement = true;
         if ($('encLairContext').checked) context.lair = true;
         if ($('encTrail').checked) context.trail = true;
         if ($('encCauseway').checked) context.causeway = true;
@@ -20448,7 +20770,12 @@ function onEncClick(event) {
             prepareLairFromEncounter(true);
         } else if (act === 'treasure-prepare') {
             syncLairToEncounter();
-            continueEncounter({ treasure: {} });
+            const rng = source();
+            const st = state.encounter;
+            st.treasure = P.lairs.searchParty(st, rng);
+            st.rolls = (st.rolls || []).concat(rng.log());
+            renderEncounter();
+            if (state.lairOrigin === 'encounter') renderLair();
         } else if (act === 'surprise-roll') {
             continueEncounter({ surprise: { sides: [{ id: 'party' }, { id: 'opponent' }] } });
         } else if (act === 'reaction-roll') {
@@ -20515,10 +20842,7 @@ function applyPending() {
         var patch = {};
         var terrain = $('encPendingTerrain');
         if (terrain && terrain.value) patch.terrain = patch.column = terrain.value;
-        var time = $('encPendingTime');
-        if (time && time.value) patch.time = time.value;
-        if ($('encPendingNight') && $('encPendingNight').checked) patch.night = true;
-        if (!Object.keys(patch).length) throw new Error('Укажите местность или время.');
+        if (!Object.keys(patch).length) throw new Error('Укажите местность.');
         continueEncounter(patch);
         return;
     }
@@ -20548,9 +20872,11 @@ function applyPending() {
         if (waterEl) ctx.water = waterEl.value;
         var timeEl = $('encPendingTime');
         if (timeEl) ctx.time = timeEl.value || 'evening';
-        if ($('encPendingNight')) ctx.time = $('encPendingNight').checked ? 'night' : 'evening';
-        if (needSet.oasis) ctx.oasis = $('encPendingOasis').checked;
+
+        if (needSet.oasis) { ctx.oasis = $('encPendingOasis').checked; ctx.settlement = $('encPendingSettlement').checked; }
         if (needSet.lair) ctx.lair = $('encPendingLair').checked;
+        if (needSet.shore) ctx.shore = $('encPendingShore').checked;
+        if (needSet.ford) ctx.ford = $('encPendingFord').checked;
         if (needSet.trail) ctx.trail = $('encPendingTrail').checked;
         if (needSet.causeway) ctx.causeway = $('encPendingCauseway').checked;
         if (!Object.keys(ctx).length) throw new Error('Укажите недостающий контекст.');
@@ -20657,13 +20983,9 @@ function prepareLairFromEncounter(open) {
     const lairType = articleId === 'goblin' && st.terrain !== 'mountains' ? 'camp' : undefined;
     var full = P.lairs.fromEncounter(st, {articleId, mode:'prepare', terrain:st.terrain, lairType, deferTreasure:true, rng:source()});
     var view = P.lairs.finish(full, {}, source());
-    if (view.status === 'needs-decision' || view.status === 'invalid') {
-        state.lair = full;
-        state.lairView = view;
-    } else {
-        state.lair = full;
-        state.lairView = view;
-    }
+    state.lair = full;
+    state.lairView = view;
+    if (st.context?.lair && st.treasure?.entries) full.treasure = view.treasure = st.treasure;
     state.lairOrigin = 'encounter';
     st.lair = full;
     renderEncounter();
@@ -20828,8 +21150,24 @@ function onLairClick(event) {
             applyLairDecisions();
         } else if (act === 'lair-correct-population') {
             correctLairPopulation();
+        } else if (act === 'door-once' || act === 'intersection-once') {
+            const rng=source(), door=act==='door-once', m=P.lairs.magic;
+            const check=(door ? m.doorCheck : m.intersectionCheck)(rng.d2d6('Охрана'));
+            let result='Руны нет';
+            if (check.rune) {
+                const n=rng.d2d6('Охранная Руна'), people=state.lair.articleId;
+                result=m.guardTable(people,n,people==='dwarf' && n===7 ? rng.d6('Вариант') : null).name;
+            }
+            state.lair.runeCheck=(door ? 'Дверь' : 'Перекрёсток')+' · '+check.roll+' · '+result;
+            $('runeCheck').textContent=state.lair.runeCheck;
         } else if (act === 'lair-loot') {
-            if (!state.lair.treasure) state.lair.treasure = P.lairs.loot(state.lair, source());
+            const rng = source();
+            if ($('treasuryCount')) state.lair.treasuryRolls = readNumber($('treasuryCount'),'Броски казны',0,10000,false);
+            if (!state.lair.treasure) state.lair.treasure = P.lairs.resolvePartyLoot(P.lairs.loot(state.lair, rng), rng);
+            if (state.lairOrigin === 'encounter' && state.encounter?.context?.lair) {
+                state.encounter.treasure = state.lair.treasure;
+                renderEncounter();
+            }
             state.lairView.treasure = state.lair.treasure;
             renderLair();
         } else if (act === 'lair-open-encounter') {
@@ -20928,7 +21266,13 @@ function renderLair() {
     html += renderLairEntrances(view);
     html += renderLairStructure(view);
     html += renderLairGuards(view);
-    html += renderLairMagic(view) + '</details>';
+    html += renderLairMagic(view);
+    if (['dwarf','troll'].includes(view.articleId || full.articleId)) {
+        html += '<div class="psiu-actions"><button data-act="door-once">Проверить другую дверь</button>' +
+            '<button data-act="intersection-once">Проверить другой перекрёсток</button></div>' +
+            '<p id="runeCheck" role="status">' + esc(full.runeCheck || '') + '</p>';
+    }
+    html += '</details>';
     html += renderLairTreasure(view);
     html += renderLairIssues(view);
     html += renderLairCorrections(view);
@@ -21050,7 +21394,7 @@ function renderLairMagic(lair) {
     if (!magic) return '';
     if (magic.status === 'invalidated') return '<p class="psiu-warning">' + esc(magic.note || 'Магия требует пересмотра.') + '</p>';
     if (magic.status === 'none' && (!magic.patterns || !magic.patterns.length)) return '';
-    if (!magic.masters.length && !magic.patterns.length) {
+    if (!magic.masters?.length && !magic.patterns?.length) {
         if (magic.note) return '<div class="enc-step"><div class="enc-label">Магия</div><div class="enc-val"><p class="psiu-result-note">' + esc(magic.note) + '</p></div></div>';
         return '';
     }
@@ -21100,7 +21444,13 @@ function renderLairMagic(lair) {
 }
 
 function renderLairTreasure(lair) {
-    if (!lair.treasure) return '<button type="button" data-act="lair-loot">Определить клад</button>';
+    if (!lair.treasure) {
+        const rule = safeLairArticle(lair.articleId)?.treasure;
+        if (!rule || ['none','referee'].includes(rule)) return '';
+        const ask = ['elf-castle','fairy-castle'].includes(rule) && lair.treasuryRolls == null && lair.values?.treasuryRolls == null;
+        return (ask ? '<label>Бросков казны <input type="number" id="treasuryCount" min="0"></label>' : '') +
+            '<button type="button" data-act="lair-loot">Определить клад</button>';
+    }
     return '<div class="enc-step"><div class="enc-label">Добыча</div><div class="enc-val">' + renderTreasure(lair.treasure, 'lair') + '</div></div>';
 }
 
@@ -21122,7 +21472,7 @@ function renderLairIssues(lair) {
 function renderLairCorrections(lair) {
     if (!lair.population || !lair.population.roles) return '';
     var html = '<details class="details"><summary>Исправить первоначальное население</summary>';
-    html += '<p class="hint">Назначения и отсутствия сохраняются. При конфликте с устройством логова потребуется согласование Рефери.</p>';
+    html += '<p class="hint">Назначенная стража сохраняется. При конфликте с устройством логова потребуется согласование Рефери.</p>';
     html += '<div class="psiu-fields">' + lair.population.roles.map(function (role) {
         return '<label class="field"><span>' + esc(role.label) + '</span><input type="number" min="0" max="1000000" inputmode="numeric" data-lair-role="' + esc(role.key) + '" data-role-label="' + esc(role.label) + '" value="' + role.count + '"></label>';
     }).join('') + '</div>';
@@ -21134,7 +21484,7 @@ function placeInHex() {
     var result = P.navigation.withinHex(source());
     var html = '<div class="psiu-role"><span>Край: ' + esc(result.direction.name) + '</span><b>' + fmt(result.sixths === undefined ? result.sixth : (result.sixth || result.sixths || result.face)) + '</b></div>';
     if (result.km !== undefined) html += '<div class="psiu-result-note">Расстояние от края: ' + fmt(result.km) + ' км.</div>';
-    var target = state.lair ? $('lairPlaceResult') : $('navResult');
+    var target = $('lairPlaceResult');
     if (target) target.innerHTML = html;
     return result;
 }
@@ -21163,7 +21513,7 @@ function bronzeText(bronze) {
     if (parts.gold) text.push(coinText(parts.gold, 'gold'));
     if (parts.silver) text.push(coinText(parts.silver, 'silver'));
     if (parts.bronze || !text.length) text.push(coinText(parts.bronze, 'bronze'));
-    return text.join(', ') + ' (' + fmt(bronze) + ' бронз.)';
+    return text.join(', ') + (parts.silver || parts.gold ? ' (' + fmt(bronze) + ' бронз.)' : '');
 }
 
 function itemValueBronze(item) {
@@ -21387,7 +21737,7 @@ function renderHoard(hoard, owner, title) {
         ['Предметов без оценки', totals.unknownValueItems ? fmt(totals.unknownValueItems) : null],
         ['Нагрузка', fmt(totals.load) + (totals.unknownLoadItems ? ' + ' + fmt(totals.unknownLoadItems) + ' неизв.' : '')]
     ]);
-    html += '<p class="psiu-result-note">Оценочная стоимость имущества не является наличными деньгами.</p>';
+
     if (hoard.interests?.length) html += '<p>Интересы · ' + hoard.interests.map(id=>esc(P.hoards.interestInfo[id].name)).join(', ') + '</p>';
     var buyer = state.treasureBuyers[buyerKey(owner)] || '';
     if (totals.totalSlots) html += '<div class="psiu-actions"><label class="field"><span>Покупатель</span><select data-sale-owner="' + esc(owner) + '"><option value="">не выбран</option>' +
@@ -21720,6 +22070,7 @@ function onTreasureGenerate(event) {
         }
 
         state.treasure = result;
+        treasureResults.set(kind,result);
         renderTreasureTab();
     } catch (error) {
         showError('treasureOutput', error);
@@ -21799,17 +22150,17 @@ function refreshTreasureOwners(owner) {
 function renderTravelResult(result) {
     var target = $('trResult');
     if (!target) return;
-    var html = '<div class="psiu-lead">' + esc(result.status === 'partial' ? 'Переход не завершён' : (result.status === 'stationary' ? 'Отряд стоит' : 'Переход рассчитан')) + '</div>';
+    var html = '<div class="psiu-lead">' + esc(result.status === 'referee' ? 'Остановка' : result.status === 'partial' ? 'Переход не завершён' : (result.status === 'stationary' ? 'Отряд стоит' : 'Переход рассчитан')) + '</div>';
     if (result.travelled !== undefined) html += '<div class="psiu-role"><span>Пройдено</span><b>' + fmt(result.travelled) + ' гекс. · ' + fmt(result.travelled * P.travel.hexKm) + ' км</b></div>';
     if (result.remainingDayFraction !== undefined) html += '<div class="psiu-role"><span>Остаток дня</span><b>' + fmt(result.remainingDayFraction * 100) + '%</b></div>';
     if (result.segments) {
         html += '<table class="psiu-table"><thead><tr><th>Участок</th><th>Местность</th><th class="num">Скорость</th><th class="num">Пройдено</th><th class="num">Осталось</th></tr></thead><tbody>' +
             result.segments.map(function (segment) {
-                return '<tr><td>' + segment.index + '</td><td>' + esc(segment.terrainName) + '</td><td class="num">' + fmt(segment.speed) + '</td><td class="num">' + fmt(segment.completed) + '</td><td class="num">' + fmt(segment.remaining) + '</td></tr>';
+                return '<tr><td>' + segment.index + '</td><td>' + esc(segment.terrainName) + (segment.weatherSlow ? " · погода ×½" : "") + '</td><td class="num">' + fmt(segment.speed) + '</td><td class="num">' + fmt(segment.completed) + '</td><td class="num">' + fmt(segment.remaining) + '</td></tr>';
             }).join('') + '</tbody></table>';
     }
     if (result.pending) html += '<p class="psiu-warning">' + esc(result.note || 'Переход продолжается на следующий день.') + '</p>';
-    if (result.status === 'referee') html += '<p class="psiu-warning">' + esc(result.note || 'Нужно решение Рефери.') + '</p>';
+    if (result.status === 'referee' || result.status === 'invalid') html += '<p class="psiu-warning">' + esc(result.note || 'Нужно решение Рефери.') + '</p>';
     target.innerHTML = html;
 }
 
@@ -21827,11 +22178,18 @@ function onTravel() {
         var distance2 = readDecimal($('trDistance2'), 'Расстояние второго участка', 0, 100000, true);
         var baseSpeed = readDecimal($('trBaseSpeed'), 'Скорость отряда', 0.1, 100, true);
         var opts = { method: method, activity: activity, load: load, condition: condition, road: road };
-        if (baseSpeed !== null) opts.baseSpeed = baseSpeed;
+        opts.dayFraction = readDecimal($('trHours'),'Часы',0,12,false)/12;
+        opts.driven = method==='horse' && $('trDriven').checked;
+        opts.mud = Number($('trMud').value);
+        opts.snow = $('trSnow').value;
+        opts.flood = $('trFlood').checked;
+        opts.passage = $('trPassage').checked;
+        if (baseSpeed !== null) opts.slowest = baseSpeed;
         if (distance2 !== null && distance2 > 0) {
+            if (distance === null) throw Error('Укажите расстояние первого участка.');
             opts.segments = [
                 { terrain: terrain, distance: distance === null ? Infinity : distance },
-                { terrain: $('trTerrain2').value, distance: distance2, activity: $('trActivity2').value }
+                { terrain: $('trTerrain2').value, distance: distance2, road:$('trRoad2').value || road, activity: $('trActivity2').value }
             ];
         } else {
             opts.terrain = terrain;
@@ -21851,15 +22209,15 @@ function onDrivenHorses() {
     if (state.busy) return;
     state.busy = true;
     try {
-        var horses = readNumber($('trHorses'), 'Загнанные лошади', 0, 100, false);
+        var horses = readNumber($('trHorses'), 'Загнанные лошади', 1, 100, false);
         var result = P.travel.drivenHorses({ horses: horses }, source());
         state.drivenHorses = result;
-        var target = $('trResult');
+        var target = $('horseResult');
         target.innerHTML = '<div class="psiu-role"><span>Загнанных лошадей</span><b>' + fmt(result.horses) + '</b></div>' +
             '<div class="psiu-role"><span>Погибло</span><b>' + fmt(result.deaths) + '</b></div>' +
             '<p class="psiu-result-note">' + esc(result.note) + '</p>';
     } catch (error) {
-        showError('trResult', error);
+        showError('horseResult', error);
     } finally {
         state.busy = false;
     }
@@ -22034,7 +22392,7 @@ function populateSelect(id, items, valueKey, labelKey, selected) {
 
 function briefText(output) {
     const copy = output.cloneNode(true);
-    copy.querySelectorAll('button, input, select, label, textarea, .psiu-error, .hint, [hidden], details:not([open])').forEach(el => el.remove());
+    copy.querySelectorAll('button, input, select, option, label, textarea, fieldset, .psiu-error, .hint, .psiu-decision, [hidden], details:not([open])').forEach(el => el.remove());
     copy.querySelectorAll('details, summary').forEach(el => {
         if (el.tagName === 'SUMMARY' && /броски|журнал/i.test(el.textContent)) el.parentNode.remove();
     });
@@ -22044,7 +22402,7 @@ function briefText(output) {
 }
 
 function initCopy() {
-    for (const id of ['rollResult','encOutput','lairOutput','treasureOutput','encDragonResult','trResult','navResult']) {
+    for (const id of ['rollResult','encOutput','lairOutput','treasureOutput','encDragonResult','trResult','horseResult','navResult','weatherResult','suppliesResult','windResult','sailResult','stormResult','crossingResult']) {
         const out = $(id);
         const tools = document.createElement('div');
         tools.className = 'psiu-actions';
@@ -22064,7 +22422,7 @@ function initCopy() {
         };
         function refresh() {
             status.textContent = '';
-            tools.hidden = !briefText(out) || !!out.querySelector('.empty');
+            tools.hidden = !briefText(out) || !!out.querySelector('.empty') || !!out.querySelector(':scope > .hint:only-child');
         }
         out.after(tools);
         new MutationObserver(refresh).observe(out, {childList:true, subtree:true});
@@ -22072,12 +22430,683 @@ function initCopy() {
     }
 }
 
+// Сетка и знаки dexius9669/battle_terrain_gen @ 92c7a30. Условия клеток по Части III.
+function initBattle() {
+  var HEX_TYPES = [
+    { id: 'open', name: 'Открытая местность' },
+    { id: 'forest', name: 'Лесистая местность' },
+    { id: 'swamp', name: 'Болотистая местность' },
+    { id: 'coast', name: 'Побережье или речная местность' },
+    { id: 'desert', name: 'Пустынная местность' },
+    { id: 'hills', name: 'Холмистая местность' },
+    { id: 'mountains', name: 'Горы' },
+  ];
+
+  var TERRAINS = {
+    plain: { name: 'Ровная открытая', color: '#d7e4bd' },
+    forest: { name: 'Лес', color: '#4c7a45' },
+    hill: { name: 'Холм', color: '#cbb287' },
+    swamp: { name: 'Болото', color: '#6f9b93' },
+    dune: { name: 'Дюна', color: '#ecd9a0' },
+    mountain: { name: 'Гора', color: '#a89f91' },
+  };
+
+  var BLOCKS = 5; // участков 200 м по стороне
+  var CELLS = 40; // клеток 25 м по стороне
+
+  var BASE = 800; // базовый размер отрисовки, px
+
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function drawMarks(ctx, type, bx, by, B, rnd, k) {
+    var i, x, y, s;
+    ctx.save();
+    ctx.lineWidth = 2 * k;
+    if (type === 'forest') {
+      ctx.fillStyle = 'rgba(35,66,32,0.55)';
+      for (i = 0; i < 5; i++) {
+        x = bx + B * (0.18 + 0.64 * rnd());
+        y = by + B * (0.18 + 0.64 * rnd());
+        s = B * 0.055;
+        ctx.beginPath();
+        ctx.moveTo(x, y - s);
+        ctx.lineTo(x - s * 0.8, y + s * 0.7);
+        ctx.lineTo(x + s * 0.8, y + s * 0.7);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (type === 'hill') {
+      ctx.strokeStyle = 'rgba(122,94,58,0.6)';
+      for (i = 0; i < 2; i++) {
+        x = bx + B * (0.3 + 0.4 * rnd());
+        y = by + B * (0.35 + 0.35 * rnd());
+        s = B * (0.12 + 0.08 * rnd());
+        ctx.beginPath();
+        ctx.arc(x, y, s, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y + s * 0.45, s * 0.6, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      }
+    } else if (type === 'swamp') {
+      ctx.strokeStyle = 'rgba(38,74,68,0.6)';
+      for (i = 0; i < 4; i++) {
+        x = bx + B * (0.15 + 0.6 * rnd());
+        y = by + B * (0.15 + 0.65 * rnd());
+        s = B * 0.08;
+        ctx.beginPath();
+        ctx.moveTo(x - s, y);
+        ctx.lineTo(x + s, y);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y - s * 0.6);
+        ctx.stroke();
+      }
+    } else if (type === 'dune') {
+      ctx.strokeStyle = 'rgba(164,131,66,0.65)';
+      for (i = 0; i < 2; i++) {
+        x = bx + B * (0.3 + 0.4 * rnd());
+        y = by + B * (0.3 + 0.4 * rnd());
+        s = B * (0.12 + 0.08 * rnd());
+        ctx.beginPath();
+        ctx.arc(x, y - s * 0.4, s, Math.PI * 0.15, Math.PI * 0.85);
+        ctx.stroke();
+      }
+    } else if (type === 'mountain') {
+      ctx.fillStyle = 'rgba(84,74,62,0.65)';
+      for (i = 0; i < 2; i++) {
+        x = bx + B * (0.3 + 0.4 * rnd());
+        y = by + B * (0.35 + 0.35 * rnd());
+        s = B * 0.11;
+        ctx.beginPath();
+        ctx.moveTo(x, y - s);
+        ctx.lineTo(x - s, y + s * 0.7);
+        ctx.lineTo(x + s, y + s * 0.7);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawMap(ctx, S) {
+    var k = S / BASE;
+    var cell = S / CELLS;
+    var block = S / BLOCKS;
+    var i, j;
+
+    ctx.clearRect(0, 0, S, S);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, S, S);
+
+    for (j = 0; j < BLOCKS; j++) {
+      for (i = 0; i < BLOCKS; i++) {
+        var types = state.blocks[j * BLOCKS + i],
+          t = types[0];
+        var bx = i * block,
+          by = j * block;
+        ctx.fillStyle = TERRAINS[t].color;
+        ctx.fillRect(bx, by, block, block);
+        types.forEach((type) => drawMarks(ctx, type, bx, by, block, mulberry32(j * BLOCKS + i + 1), k));
+      }
+    }
+
+    // мелкая сетка 25 м
+    ctx.strokeStyle = 'rgba(40,40,40,0.18)';
+    ctx.lineWidth = 1 * k;
+    ctx.beginPath();
+    for (i = 1; i < CELLS; i++) {
+      if (i % (CELLS / BLOCKS) === 0) continue;
+      ctx.moveTo(i * cell, 0);
+      ctx.lineTo(i * cell, S);
+      ctx.moveTo(0, i * cell);
+      ctx.lineTo(S, i * cell);
+    }
+    ctx.stroke();
+
+    // жирная сетка 200 м
+    ctx.strokeStyle = 'rgba(30,30,30,0.55)';
+    ctx.lineWidth = 2 * k;
+    ctx.beginPath();
+    for (i = 1; i < BLOCKS; i++) {
+      ctx.moveTo(i * block, 0);
+      ctx.lineTo(i * block, S);
+      ctx.moveTo(0, i * block);
+      ctx.lineTo(S, i * block);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(30,30,30,0.8)';
+    ctx.lineWidth = 3 * k;
+    ctx.strokeRect(1.5 * k, 1.5 * k, S - 3 * k, S - 3 * k);
+
+    for (const mark of state.marks) {
+      const [x, y] = mark.points[0];
+      ctx.lineJoin = ctx.lineCap = 'round';
+      if (mark.kind === 'building') {
+        ctx.fillStyle = '#743e29';
+        ctx.fillRect(x * S - 10 * k, y * S - 8 * k, 20 * k, 16 * k);
+      } else {
+        ctx.lineWidth = (mark.kind === 'road' ? 5 : 12) * k;
+        ctx.strokeStyle = mark.kind === 'road' ? '#815233' : '#357eaa';
+        ctx.beginPath();
+        ctx.moveTo(x * S, y * S);
+        mark.points.forEach(([a, b]) => ctx.lineTo(a * S, b * S));
+        ctx.stroke();
+      }
+    }
+  }
+
+  const fields = new Map();
+  let state;
+  const canvas = $('battleCanvas'),
+    picker = $('battleType');
+  HEX_TYPES.forEach((t) => picker.add(new Option(t.name, t.id)));
+  function render() {
+    drawMap(canvas.getContext('2d'), canvas.width);
+    $('battleUndo').disabled = !state.marks.length;
+    $('battleMarks').textContent = 'Ручных пометок · ' + state.marks.length;
+  }
+  function generate() {
+    const rng = source();
+    state.hex = picker.value;
+    state.blocks = Array.from({ length: 25 }, () => P.journey.terrainCell(state.hex, rng));
+    render();
+  }
+  function open(key, t) {
+    if (!fields.has(key)) {
+      picker.value = t.isSwamp
+        ? 'swamp'
+        : t.elevTier > 1
+          ? 'mountains'
+          : t.isElevated
+            ? 'hills'
+            : t.isWooded
+              ? 'forest'
+              : t.ocean || t.isWater
+                ? 'coast'
+                : t.biome === 1
+                  ? 'desert'
+                  : 'open';
+      state = { marks: [] };
+      fields.set(key, state);
+      generate();
+    } else {
+      state = fields.get(key);
+      picker.value = state.hex;
+      render();
+    }
+    $('battle').showModal();
+  }
+  $('rollBattle').onclick = () => open(hexHistory.terrain || 'free', hexHistory.terrain || {});
+  $('mapBattle').onclick = () => {
+    if (selectedHex) open(selectedHex, selectedHex.terrain);
+  };
+  $('battleClose').onclick = () => $('battle').close();
+  $('battleRoll').onclick = generate;
+  $('battleUndo').onclick = () => {
+    state.marks.pop();
+    render();
+  };
+  function point(e) {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  }
+  canvas.onpointerdown = (e) => {
+    if (!e.isPrimary) return;
+    canvas.setPointerCapture(e.pointerId);
+    state.marks.push({ kind: $('battlePen').value, points: [point(e)] });
+    render();
+  };
+  canvas.onpointermove = (e) => {
+    if (!canvas.hasPointerCapture(e.pointerId)) return;
+    const mark = state.marks.at(-1);
+    if (mark && mark.kind !== 'building') {
+      mark.points.push(point(e));
+      render();
+    }
+  };
+  $('battlePng').onclick = () => {
+    const out = document.createElement('canvas');
+    out.width = out.height = 4000;
+    drawMap(out.getContext('2d'), 4000);
+    const a = document.createElement('a');
+    a.href = out.toDataURL('image/png');
+    a.download = 'battle_terrain_' + state.hex + '.png';
+    a.click();
+  };
+}
+
+function initJourney() {
+  const J = P.journey;
+  const labels = {
+    weather: 'Погода',
+    travel: 'Переход',
+    nav: 'Ориентирование',
+    supplies: 'Припасы',
+    sail: 'Плавание',
+    wind: 'Ветер',
+    storm: 'Шторм',
+    crossing: 'Переправа',
+  };
+  function choice(key, label, values, offset = 0) {
+    return (
+      '<label class="field"><span>' +
+      label +
+      '</span><select name="' +
+      key +
+      '">' +
+      values
+        .map((entry, i) => {
+          const [value, name] = Array.isArray(entry) ? entry : [i + offset, entry];
+          return '<option value="' + value + '">' + name + '</option>';
+        })
+        .join('') +
+      '</select></label>'
+    );
+  }
+  function number(key, label, min, max, value = '', step = 1) {
+    return (
+      '<label class="field"><span>' +
+      label +
+      '</span><input type="number" name="' +
+      key +
+      '" min="' +
+      min +
+      '" max="' +
+      max +
+      '" step="' +
+      step +
+      '" value="' +
+      value +
+      '" ' +
+      (value !== '' ? 'required' : '') +
+      '></label>'
+    );
+  }
+  function check(key, label) {
+    return '<label class="check"><input type="checkbox" name="' + key + '"> ' + label + '</label>';
+  }
+  const direction = ['1', '2', '3', '4', '5', '6'];
+  const rivers = ['Малая река', 'Средняя река', 'Крупная река'];
+  const mud = ['0', '1', '2', '3'];
+  const shipNames = [
+    'Небольшая лодка',
+    'Большая лодка',
+    'Речное грузовое судно',
+    'Длинное судно',
+    'Когг',
+    'Галера',
+  ];
+  const inputs = {
+    weather:
+      choice('season', 'Сезон', [
+        ['summer', 'Лето'],
+        ['autumn', 'Осень'],
+        ['winter', 'Зима'],
+        ['spring', 'Весна'],
+        ['desert', 'Жаркий сухой сезон в пустыне'],
+      ]) +
+      number('days', 'Дней', 1, 366, 7) +
+      choice('start', 'Начальный столбец', [
+        ['', 'Определить к6'],
+        ...['Ясно', 'Облачно', 'Дождливо'].map((x) => [x, x]),
+      ]) +
+      check('low', 'Низина, долина или у воды') +
+      check('dryStorm', 'Местные бури сухие') +
+      number('mud', 'Распутица в начале недели, если известна', 0, 3) +
+      number('dryWeeks', 'Сухих недель до начала, если водоёмы не промерзают', 0, 1000) +
+      number('freeze', 'Начальное промерзание, если известно', 0, 3) +
+      number('thawWeek', 'Неделя оттепели, если была', 1, 52) +
+      check('previousFlood', 'На прошлой неделе 3+ дня сильных осадков'),
+    supplies:
+      choice('area', 'Местность', ['Открытая', 'Лес', 'Горы', 'Болото', 'Пустыня', 'Город']) +
+      check('hunt', 'Охота') +
+      check('food', 'Корм для выбранных животных') +
+      check('water', 'Вода') +
+      check('known', 'Известен действующий источник') +
+      check('ranger', 'Егерь в знакомой природной среде') +
+      choice('drought', 'Засуха', ['Нет', 'Первая неделя', 'Вторая и далее']),
+    wind:
+      choice('previous', 'Куда дул ветер', ['Определить впервые', ...direction]) +
+      check('keep', 'Срок силы ветра ещё не истёк') +
+      check('storm', 'Шторм, буря, гроза или метель'),
+    storm:
+      choice('zone', 'Положение', [
+        ['near', 'Берег в пределах двух гексов'],
+        ['safe', 'Порт или защищённая гавань'],
+        ['sea', 'Открытое море'],
+        ['washed', 'Из моря вынесло на берег'],
+        ['river', 'Река'],
+      ]) +
+      choice('coast', 'Берег', ['Неизвестен', 'Скалы', 'Камни и отмели', 'Пологий']) +
+      number('count', 'Судов', 1, 200, 1) +
+      number('people', 'Людей на каждом, если поровну', 0, 10000),
+    crossing:
+      choice('size', 'Река', rivers) +
+      choice('means', 'На месте', [
+        ['ford', 'Пригодный брод'],
+        ['bridge', 'Пригодный мост'],
+        ['boats', 'Достаточно лодок'],
+        ['ice', 'Установившийся лёд'],
+        ['train', 'Мостовой обоз'],
+        ['unknown', 'Неизвестно'],
+        ['none', 'Нет средств'],
+      ]) +
+      check('fast', 'Быстрое течение') +
+      check('army', 'Войско') +
+      check('mounted', 'Верхом') +
+      check('carts', 'Есть обоз') +
+      choice('mud', 'Распутица', mud) +
+      check('flood', 'Броды закрыты разливом') +
+      check('dry', 'Засуха') +
+      check('gentle', 'Доступный пологий берег') +
+      check('firm', 'Твёрдый грунт') +
+      choice('ice', 'Промерзание', mud) +
+      check('thaw', 'Началась оттепель') +
+      check('prepared', 'Путь по льду подготовлен') +
+      check('impossible', 'Переправа здесь невозможна'),
+    sail:
+      choice('ship', 'Судно', shipNames) +
+      choice('zone', 'Акватория', rivers.concat(['Побережье', 'Открытое море'])) +
+      number('crew', 'Экипаж', 0, 150, 1) +
+      choice('sailing', 'Ход', ['Вёсла или шесты', 'Парус', 'Свободный дрейф']) +
+      choice('current', 'Течение', [
+        ['0', 'Нет'],
+        ['1', 'По течению'],
+        ['-1', 'Против течения'],
+      ]) +
+      choice('wind', 'Ветер', [
+        ['1', 'Обычный'],
+        ['2', 'Сильный'],
+        ['0', 'Штиль'],
+        ['3', 'Шквал'],
+      ]) +
+      choice('direction', 'Куда дует', direction, 1) +
+      choice('bearing', 'Курс', direction, 1) +
+      number('hours', 'Часов пути', 1, 12, 12, 0.5) +
+      number('people', 'Всего людей с экипажем', 0, 150) +
+      number('cargo', 'Снаряжение и груз, предметов', 0, 100000) +
+      check('block', 'Преграда для этого судна') +
+      check('dry', 'Обмеление') +
+      check('deep', 'Глубины достаточно') +
+      choice('ice', 'Промерзание', mud) +
+      check('harbour', 'Выход из гавани') +
+      number('fog', 'Часов тумана в пути', 0, 6) +
+      choice('damage', 'Повреждение', ['Нет или лёгкое', 'Среднее', 'Тяжёлое']) +
+      check('tow', 'Буксирую в тихой воде') +
+      check('untrained', 'Нет умеющего вести под парусом') +
+      check('narrow', 'Недостаточно места для паруса') +
+      number('magic', 'Чары «Ветер», часов', 0, 12) +
+      check('rune', 'Руна Моря'),
+  };
+  const lead = (text) => '<p class="psiu-lead">' + esc(text) + '</p>';
+  function render(key, x) {
+    if (key === 'weather')
+      return (
+        lead('Продолжить со столбца «' + x.next + '»') +
+        '<table class="psiu-table"><thead><tr><th>День</th><th>Столбец</th><th>к6</th><th>Погода</th></tr></thead><tbody>' +
+        x.days
+          .map(
+            (d) =>
+              '<tr><td>' +
+              d.day +
+              '</td><td>' +
+              d.column +
+              '</td><td>' +
+              d.d +
+              '</td><td>' +
+              d.name +
+              (d.fog ? ', туман до полудня' : '') +
+              '</td></tr>',
+          )
+          .join('') +
+        '</tbody></table>' +
+        x.weeks
+          .map(
+            (w, i) =>
+              '<p>Неделя ' +
+              (i + 1) +
+              ' · дней с дождём ' +
+              w.rain +
+              ', из них с сильными осадками ' +
+              w.heavy +
+              '. ' +
+              (w.mud != null ? 'Следующая ступень распутицы ' + w.mud + '. ' : '') +
+              (w.ice != null ? 'Промерзание ' + w.ice + '. ' : '') +
+              (w.dryWeeks != null ? (w.dryWeeks >= 4 ? 'На следующей неделе засуха. ' : 'Сухих недель в зачёт ' + w.dryWeeks + '. ') : '') +
+              (w.flood ? 'На следующую неделю закрыть броды. ' : '') +
+              (w.lowRoads
+                ? 'Затоплены низкие участки дорог у рек. В начале разлива проверьте временные мосты.'
+                : '') +
+              '</p>',
+          )
+          .join('')
+      );
+    if (key === 'supplies')
+      return (
+        x.checks
+          .map(
+            (c) =>
+              '<p>' +
+              c.name +
+              ' · ' +
+              c.roll +
+              (c.bonus ? ' (' + (c.bonus > 0 ? '+' : '') + c.bonus + ')' : '') +
+              ' против ' +
+              c.target +
+              '+ · ' +
+              (c.success ? 'успех' : 'неудача') +
+              (c.rations ? ' · рационов ' + c.rations : '') +
+              '</p>',
+          )
+          .join('') +
+        (x.water ? lead('Бурдюков воды · ' + x.water) : '') +
+        (x.known ? '<p>Источник известен. Количество доступной воды определяет Рефери.</p>' : '')
+      );
+    if (key === 'wind')
+      return lead(
+        'Ветер к стороне ' +
+          x.direction +
+          (x.wind ? ' · ' + x.wind + ' · дней ' + x.days : ' · сила без нового броска'),
+      );
+    if (key === 'sail')
+      return (
+        lead(x.note) +
+        '<p>' +
+        fmt(Math.abs(x.distance)) +
+        ' гекс. · ' +
+        fmt(10 * Math.abs(x.distance)) +
+        ' км</p>' +
+        (x.capacity
+          ? '<p>Загрузка ' +
+            x.load +
+            ' из ' +
+            x.capacity +
+            ' предметов. Мест с экипажем ' +
+            x.seats +
+            '.</p>'
+          : '')
+      );
+    if (key === 'storm')
+      return (
+        lead((x.drift ? 'Снос на 1 гекс по ветру. ' : '') + x.coast) +
+        '<ol>' +
+        x.results.map((t) => '<li>' + esc(t) + '</li>').join('') +
+        '</ol>'
+      );
+    return lead(x);
+  }
+  const picker = $('pathTask');
+  let forecast, currentWind;
+  for (const [key, label] of Object.entries(labels)) {
+    picker.add(new Option(label, key));
+    if (!inputs[key]) continue;
+    const form = document.createElement('form');
+    form.dataset.task = key;
+    form.innerHTML =
+      '<div class="psiu-fields">' +
+      inputs[key] +
+      '</div><button class="action" type="submit">Рассчитать</button><div class="travel-output" id="' +
+      key +
+      'Result" aria-live="polite"></div>';
+    $('pathTab').append(form);
+    const firstOptional = {sail:'hours', weather:'low', crossing:'mud'}[key];
+    if (firstOptional) {
+        const panel = document.createElement('details');
+        panel.className = 'details';
+        panel.innerHTML = '<summary>Дополнительные условия</summary><div class="psiu-fields"></div>';
+        const grid = form.firstElementChild;
+        const first = form.elements[firstOptional].closest('label');
+        const fields = Array.from(grid.children);
+        panel.lastElementChild.append(...fields.slice(fields.indexOf(first)));
+        grid.after(panel);
+        panel.addEventListener('invalid', () => panel.open=true, true);
+    }
+    const el = form.elements;
+    if (key === 'sail') {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'useWind';
+        button.hidden = true;
+        button.textContent = 'Подставить ветер';
+        button.onclick = () => {
+            el.direction.value = currentWind.direction;
+            if (currentWind.wind) el.wind.value = ['Штиль','Обычный','Сильный','Шквал'].indexOf(currentWind.wind);
+            sync();
+        };
+        form.querySelector('button').before(button);
+    }
+    if (key === 'supplies') el.hunt.checked = true;
+    function sync() {
+      const show = (keys, ok) =>
+        keys.split(' ').forEach((k) => {
+          el[k].closest('label').hidden = !ok;
+          el[k].disabled = !ok;
+        });
+      if (key === 'weather') {
+        show('low', ['autumn', 'winter'].includes(el.season.value));
+        show('dryStorm', ['autumn', 'spring'].includes(el.season.value));
+        show('dryWeeks', el.days.valueAsNumber >= 7 && el.season.value !== 'winter');
+        show('freeze thawWeek', el.days.valueAsNumber >= 7 && el.season.value === 'winter');
+        show('mud previousFlood', el.days.valueAsNumber >= 7);
+        form.querySelector('details').hidden = !form.querySelector('details label:not([hidden])');
+      } else if (key === 'storm') {
+        show('coast people', ['near', 'washed'].includes(el.zone.value));
+        show('count', !['safe', 'river'].includes(el.zone.value));
+      } else if (key === 'sail') {
+        const river = +el.zone.value < 3,
+          sailing = +el.sailing.value === 1;
+        show('current dry', river);
+        show('deep', +el.zone.value === 0 && el.dry.checked);
+        show('rune', !river && +el.sailing.value !== 2);
+        const drift = +el.sailing.value === 2;
+        show('wind', sailing || el.harbour.checked || (drift && !river));
+        show('tow fog damage', !drift);
+        show('direction', sailing || (drift && !river));
+        show('bearing untrained narrow magic', sailing);
+      } else if (key === 'crossing') {
+        const ice = el.means.value === 'ice';
+        show('thaw ice', ice);
+        show('prepared', ice && el.carts.checked);
+        show('mud flood dry', !ice);
+        show('gentle', !ice && el.dry.checked);
+        show('firm', !ice && el.dry.checked && el.carts.checked);
+      }
+    }
+    if (key === 'sail')
+      el.ship.onchange = () => {
+        el.crew.value = J.vessels[el.ship.value][0];
+        el.sailing.value = el.ship.value === '4' ? '1' : '0';
+      };
+    form.oninput = form.onchange = sync;
+    sync();
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const o = {};
+      for (const f of el)
+        if (f.name && !f.disabled)
+          o[f.name] =
+            f.type === 'checkbox'
+              ? f.checked
+              : f.value === ''
+                ? undefined
+                : isNaN(Number(f.value))
+                  ? f.value
+                  : Number(f.value);
+      const id = key + 'Result';
+      try {
+        if (key === 'supplies' && !o.hunt && !o.food && !o.water && !o.known)
+          throw Error('Выберите, что добывать.');
+        const rng = source();
+        const x = J[key](o, rng);
+        if (key === 'weather') {
+            forecast = x;
+            const days = $('forecastDay');
+            days.innerHTML = '<option value="">Погода из прогноза…</option>';
+            for (const d of x.days) days.add(new Option(d.day + ' · ' + d.name, d.day));
+            days.hidden = false;
+        }
+        if (key === 'wind') {
+            currentWind = x;
+            $('useWind').hidden = false;
+        }
+        $(id).innerHTML = render(key, x) + renderDiceLog(rng.log(), 'Броски');
+      } catch (err) {
+        showError(id, err);
+      }
+    };
+  }
+  picker.onchange = () =>
+    document
+      .querySelectorAll('#pathTab [data-task]')
+      .forEach((x) => (x.hidden = x.dataset.task !== picker.value));
+  picker.onchange();
+  $('forecastDay').onchange = e => {
+      const d = forecast.days[Number(e.target.value)-1];
+      if (!d) return;
+      $('trSnow').value = ['Метель','Песчаная буря'].includes(d.name) ? 'stop' :
+          d.name === 'Сильный снегопад' ? 'snow' : '';
+      const week = forecast.weeks[Math.floor((d.day-1)/7)-1];
+      if (week?.mud != null) $('trMud').value = week.mud;
+      $('trMud').closest('details').open = true;
+  };
+  $('useMapTerrain').onclick = () => {
+      const t = selectedHex.terrain;
+      $('trTerrain').value = t.isSwamp ? 'swamp' : t.elevTier>1 ? 'mountains' :
+          t.isElevated ? (t.isWooded ? 'woodedHills' : 'hills') :
+          t.isWooded ? 'forest' : t.ocean ? 'coast' : t.biome===1 ? 'desert' : 'open';
+  };
+  function march() {
+    const horse = $('trMethod').value === 'horse';
+    $('trDriven').closest('label').hidden = !horse;
+    $('horseResult').hidden = $('trHorsesButton').hidden = $('trHorses').closest('label').hidden = !horse || !$('trDriven').checked;
+    $('trPassage').closest('label').hidden = $('trMethod').value !== 'cart';
+  }
+  $('trMethod').onchange = $('trDriven').onchange = march;
+  march();
+  $('navKnown').onchange = () => {
+    for (const id of ['navDiscovered', 'navActual']) $(id).closest('label').hidden = !$('navKnown').checked;
+  };
+  $('navKnown').onchange();
+}
+
 function initUi() {
     if (!$('encForm')) return;
     populateSelect('encTerrain', columnOptions(), 'id', 'name', 'open');
     $('encTerrain').add(new Option('Менялась в пути','changing'));
     $('preparedMode').onchange = syncEncMode;
-    populateSelect('trMethod', P.travel.methods, 'id', 'name', 'foot');
+    populateSelect('trMethod', P.travel.methods.filter(m=>!m.id.startsWith("boat")), 'id', 'name', 'foot');
     populateSelect('trTerrain', terrainOptions(), 'id', 'name', 'open');
     populateSelect('trTerrain2', terrainOptions(), 'id', 'name', 'broken');
     populateSelect('trActivity', P.travel.activities, 'id', 'name', 'normal');
@@ -22104,7 +23133,7 @@ function initUi() {
     renderDragonResult();
 
     $('encForm').addEventListener('submit', onEncGenerate);
-    $('encMode').addEventListener('change', syncEncMode);
+    $('encMode').addEventListener('change', switchEncounterMode);
     $('encArticle').addEventListener('input', syncEncPopulationBounds);
     $('encArticle').addEventListener('change', syncEncPopulationBounds);
     $('encLairContext').addEventListener('change', syncEncPopulationBounds);
@@ -22115,7 +23144,11 @@ function initUi() {
     $('lairOutput').addEventListener('click', onLairClick);
     $('lairOutput').addEventListener('change', onLairChange);
     $('treasureForm').addEventListener('submit', onTreasureGenerate);
-    $('treasureKind').addEventListener('change', syncTreasureFields);
+    $('treasureKind').addEventListener('change', () => {
+        syncTreasureFields();
+        state.treasure = treasureResults.get($('treasureKind').value) || null;
+        renderTreasureTab();
+    });
     $('treasureOutput').addEventListener('click', onTreasureClick);
     $('treasureOutput').addEventListener('change', onTreasureChange);
     ['encOutput','lairOutput','encDragonResult'].forEach(function (id) { $(id).addEventListener('click',onTreasureClick); $(id).addEventListener('change',onTreasureChange); });
@@ -22153,6 +23186,8 @@ function initUi() {
     }
     mode.addEventListener('change', syncDetection);
     syncDetection();
+    initBattle();
+    initJourney();
     initCopy();
 }
 

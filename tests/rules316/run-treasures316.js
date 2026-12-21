@@ -640,6 +640,102 @@ test('деньги: разбор и обратный пересчёт остаю
 
 // ---------- итог ----------
 
+// Имущество по составу отряда.
+{
+const profiles=P.hoards.profiles;
+const clone = v => JSON.parse(JSON.stringify(v));
+const empty = () => P.createRollSource([]);
+const entry = (profile, count = 1, extra = {}) => ({ count, profile: clone(profile), ...extra });
+function pending(e) { return e.profileResolution.components.filter(d => d.status === 'pending'); }
+function resolveMinimum(e) { const ds = {}; for (const d of pending(e)) ds[d.id] = d.min * d.qualifyingCount; profiles.complete(e, ds); }
+
+test('range-only profile preserves per-inhabitant bounds and goblin quantity multiplier', () => {
+  const e = entry(P.fae.treasure.profile.goblin.armored, 3, { multiplier: 2 });
+  profiles.prepare(e, empty()); const d = pending(e)[0];
+  assert.strictEqual(d.qualifyingCount, 3); assert.strictEqual(d.min, 10); assert.strictEqual(d.max, 100);
+  profiles.complete(e, { [d.id]: 100 }); assert.strictEqual(e.hoard.coins.bronze, 200); assert.ok(e.profileResolution.complete);
+});
+test('fixed quantities and known zero are resolved without RNG', () => {
+  const e = entry({ jewelry: { count: 2 }, books: { count: 0 } }, 4);
+  profiles.prepare(e, empty()); assert.strictEqual(e.hoard.slots.jewelry, 8); assert.strictEqual(e.hoard.slots.books, 0);
+  assert.strictEqual(e.profileResolution.components[1].status, 'resolved'); assert.strictEqual(pending(e).length, 0);
+});
+test('explicit dice are rolled once per applicable inhabitant', () => {
+  const e = entry(P.fae.treasure.profile.goblin.normal, 2, { multiplier: 2 }), rng = P.createRollSource([2, 5]);
+  profiles.prepare(e, rng); assert.strictEqual(e.hoard.coins.bronze, 14);
+  profiles.prepare(e, empty()); assert.strictEqual(e.hoard.coins.bronze, 14); assert.strictEqual(rng.log().length, 2);
+});
+test('mixed profile resumes after JSON round trip without quantity rerolls', () => {
+  let e = entry({ coins: [{ metal: 'silver', min: 2, max: 20 }], gems: { dice: 'd3' } }, 2);
+  profiles.prepare(e, P.createRollSource([2, 6])); assert.strictEqual(e.hoard.slots.gems, 4);
+  e = clone(e); resolveMinimum(e); assert.strictEqual(e.hoard.coins.silver, 4); assert.strictEqual(e.hoard.slots.gems, 4);
+  assert.strictEqual(e.profileResolution.components[1].quantityRolls.length, 2);
+});
+test('identical coin labels from carried and additional profiles remain distinct decisions', () => {
+  const e = { count: 2, outsideProfile: { coins: [{ metal: 'silver', min: 1, max: 100 }] }, lairExtraProfile: { coins: [{ metal: 'silver', min: 400, max: 1000 }] } };
+  profiles.prepare(e, empty()); const [a, b] = pending(e); assert.notStrictEqual(a.id, b.id);
+  profiles.complete(e, { [a.id]: 5 }); assert.strictEqual(pending(e).length, 1);
+  profiles.complete(e, { [b.id]: 800 }); assert.strictEqual(e.hoard.coins.silver, 805);
+});
+test('conditional troll profile records successful subgroup before manual quantity', () => {
+  const e = entry(P.fae.treasure.profile.troll.rank, 2), rng = P.createRollSource([6, 5, 1, 1]);
+  profiles.prepare(e, rng); assert.strictEqual(pending(e)[0].qualifyingCount, 1);
+  assert.strictEqual(e.profileResolution.sources[0].presenceChecks.length, 2); resolveMinimum(e);
+  assert.strictEqual(e.hoard.coins.bronze, 1); assert.strictEqual(rng.log().length, 4);
+});
+test('failed presence is absent treasure, not an unresolved zero', () => {
+  const e = entry(P.fae.treasure.profile.troll.rank, 1);
+  profiles.prepare(e, P.createRollSource([1, 1])); assert.strictEqual(e.profileResolution.components[0].status, 'absent');
+  assert.strictEqual(e.hoard.coins.bronze, 0); assert.strictEqual(pending(e).length, 0);
+});
+test('ordinary dwarf has one gem on 1 at d6 rather than d6 gems', () => {
+  const e = entry(P.fae.treasure.profile.dwarf.castes.dwarf.lair, 2), rng = P.createRollSource([1, 2]);
+  profiles.prepare(e, rng); assert.strictEqual(e.hoard.slots.gems, 1); assert.strictEqual(rng.log().length, 2);
+  resolveMinimum(e); assert.strictEqual(e.hoard.coins.silver, 4);
+});
+test('goblin king jewelry presence precedes quantity and both quantities double once', () => {
+  const e = entry(P.fae.treasure.profile.goblin.king, 1, { multiplier: 2 });
+  profiles.prepare(e, P.createRollSource([1, 6])); assert.strictEqual(e.hoard.slots.jewelry, 6);
+  resolveMinimum(e); assert.strictEqual(e.hoard.coins.gold, 20);
+  const absent = entry(P.fae.treasure.profile.goblin.king); profiles.prepare(absent, P.createRollSource([6]));
+  assert.strictEqual(absent.hoard.slots.jewelry, 0); assert.strictEqual(absent.profileResolution.components[1].status, 'absent');
+});
+test('dwarf item value multipliers never multiply quantities or coins', () => {
+  const e = entry(P.fae.treasure.profile.dwarf.castes['dwarf-king'].lair);
+  profiles.prepare(e, P.createRollSource([3])); resolveMinimum(e);
+  assert.strictEqual(e.hoard.coins.gold, 10); assert.strictEqual(e.hoard.slots.gems, 1); assert.strictEqual(e.hoard.slots.jewelry, 2);
+  assert.strictEqual(e.hoard.campaignValueRanges.gems[0].multiplier, 10); assert.strictEqual(e.hoard.campaignValueRanges.jewelry[0].multiplier, 5);
+});
+test('troll king carried and extra jewelry retain independent value multipliers', () => {
+  const e = { count: 1, outsideProfile: P.fae.treasure.profile.troll.king.outside, lairExtraProfile: P.fae.treasure.profile.troll.king.lairExtra };
+  profiles.prepare(e, P.createRollSource([3])); resolveMinimum(e);
+  assert.deepStrictEqual(clone(e.hoard.campaignValueRanges.jewelry), [{ from: 0, to: 1, multiplier: 2 }, { from: 1, to: 2, multiplier: 4 }]);
+  assert.strictEqual(e.hoard.slots.jewelry, 2); assert.strictEqual(e.hoard.coins.silver, 1500);
+});
+test('communal troll treasure uses three Referee ranges without random distributions', () => {
+  const e = { ranges: { gold: [100, 600], gems: [1, 100], things: [1, 10] } };
+  profiles.prepare(e, empty()); assert.strictEqual(pending(e).length, 3);
+  const ds = {}; for (const d of pending(e)) ds[d.id] = d.max;
+  profiles.complete(e, ds); assert.strictEqual(e.hoard.coins.gold, 600); assert.strictEqual(e.hoard.slots.gems, 100); assert.strictEqual(e.hoard.slots.other, 10);
+});
+test('invalid manual inputs are atomic and consume no RNG', () => {
+  const e = entry({ gems: { min: 1, max: 10 }, jewelry: { min: 1, max: 4 } }); profiles.prepare(e, empty());
+  const before = JSON.stringify(e), [a, b] = pending(e);
+  for (const bad of [0, -1, 11, 1.5, '2', null, NaN]) { assert.throws(() => profiles.complete(e, { [a.id]: bad })); assert.strictEqual(JSON.stringify(e), before); }
+  assert.throws(() => profiles.complete(e, { [a.id]: 3, [b.id]: 99 })); assert.strictEqual(JSON.stringify(e), before);
+  assert.throws(() => profiles.complete(e, { unknown: 2 })); assert.strictEqual(JSON.stringify(e), before);
+});
+
+test('ogre and trau lairs retain individual treasure presence checks',()=>{
+  for(const [id,key] of [['ogre','ogres'],['trau','trau']]){
+    const rng=P.createRollSource(Array(2000).fill(3));const l=P.lairs.start(id,{population:{parts:[{key,count:2,creatureId:id}]}},rng);
+    for(let i=0;i<5;i++){const ds={};for(const d of l.decisions||[])ds[d.id]=Math.max(1,d.min||1);P.lairs.finish(l,ds,rng);if(l.status==='ready')break;}
+    const e=l.treasure.entries[0];assert.ok(e.profile.on2d6);assert.strictEqual(e.count,2);
+    profiles.prepare(e,P.createRollSource([6,6,1,1,2]));assert.strictEqual(e.profileResolution.sources[0].qualifyingCount,1);
+  }
+});
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) {
   failures.forEach(f => console.log('\n[' + f.name + ']\n' + (f.err && f.err.stack ? f.err.stack : f.err)));

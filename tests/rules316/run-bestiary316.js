@@ -89,9 +89,15 @@ function speedPair(record, mode) {
 
 // ---------- матрица ----------
 
-test('матрица: все 126 записей Приложения I', () => {
-  assert.strictEqual(B.all.length, 126);
-  assert.strictEqual(new Set(B.all.map(r => r.id)).size, 126);
+test('матрица: статьи Приложения I и их имена', () => {
+  assert.strictEqual(new Set(B.all.map(r => r.id)).size, B.all.length);
+  const added = {
+    norggen:'Норгген', 'green-hound':'Зелёный пёс фэйри','rotting-hound':'Гнилой гончий',
+    'giant-spider':'Паук, гигантский', asrai:'Асраи', afanc:'Афанк', beithir:'Беитир',
+    edimmu:'Бесплотный эдимму', ghost:'Призрак','stone-automaton':'Каменный автоматон',
+    'barrow-dead':'Курганный мертвец','animated-dead':'Оживлённый мертвец'
+  };
+  for (const [id,name] of Object.entries(added)) assert.strictEqual(B.get(id).name,name);
   for (const f of FIX) {
     const r = B.get(f.id);
     assert.strictEqual(r.name, f.name, f.id + ' name');

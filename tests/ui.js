@@ -26,14 +26,34 @@ async function test(page) {
     const file = await download.path();
     const exported = JSON.parse(fs.readFileSync(file));
     assert.deepEqual(exported.features,JSON.parse(fixture).map.data.features);
+    assert.deepEqual(exported.subhexOverrides,JSON.parse(fixture).map.data.subhexOverrides);
+    for(const k of ['q','r','ox','oy','km']) assert.equal(exported.hexes[0].objects[0][k],JSON.parse(fixture).map.data.hexes[0].objects[0][k]);
     assert.ok(!exported.entities && !exported.map);
     await page.setInputFiles('#importJson',file);
     await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
     await page.reload();
+    await page.click('[data-tab=map]');
+    const [original] = await Promise.all([page.waitForEvent('download'),(async()=>{
+        await page.locator('#sources summary').click();
+        await page.locator('#sources a[download]').first().click();
+    })()]);
+    assert.equal(fs.readFileSync(await original.path(),'utf8'),fixture);
     const saved = await page.evaluate(()=>JSON.parse(JSON.stringify(serializeMapState())));
     assert.deepEqual(saved, exported);
     assert.equal(saved.hexes[0].objects[0].note,'Следы');
     assert.equal(await get(campaign),fixture);
+    await page.evaluate(()=>selectObject(hexes[0],hexes[0].objects[0]));
+    await page.click('[data-tab=path]');
+    await page.selectOption('#pathTask','nav');
+    await page.click('#navWithin');
+    await page.locator('#pathTab').getByRole('button',{name:'Вставить в заметку'}).click();
+    await page.click('[data-tab=map]');
+    assert.match(await page.inputValue('#objNoteInput'),/^Следы\n[\s\S]*км/);
+    assert.equal(await get(campaign),fixture);
+    await page.setInputFiles('#importJson',{name:'campaign.json',mimeType:'application/json',buffer:Buffer.from(fixture)});
+    await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+    assert.equal(await get(campaign),fixture);
+
     for(const version of [2,3,4]){
         const data = JSON.parse(fixture).map.data;
         data.version = version;
@@ -68,12 +88,13 @@ async function test(page) {
     await page.selectOption('#treasureKind','human');
     await page.click('#treasureButton');
     assert.doesNotMatch(await page.innerText('#treasureOutput'),/ошибка|undefined|not defined/i);
-    await page.click('[data-tab=encounter]');
-    await page.click('#encNavTools summary');
+    await page.click('[data-tab=path]');
+    await page.selectOption('#pathTask','nav');
     await page.click('#navWithin');
     assert.match(await page.innerText('#navResult'),/км/);
     assert.equal(await get(campaign),null);
     assert.equal(await page.evaluate(()=>window.mapCalls),0);
+    await page.click('[data-tab=encounter]');
     await page.selectOption('#encMode','manual');
     await page.fill('#encArticle','Гоблин');
     await page.click('#encDetails summary');
@@ -83,6 +104,7 @@ async function test(page) {
     await page.check('#encDetectBoth');
     await page.click('#encGenerate');
     assert.match(await page.innerText("#encOutput"),/Отряд обнаруживает противника[\s\S]*Противник обнаруживает отряд/);
+    if(!await page.locator('#encDetectMode').isVisible())await page.click('#encDetails summary');
     await page.selectOption('#encDetectMode','none');
     await page.check('#encLairContext');
     await page.click('#encGenerate');
@@ -94,6 +116,9 @@ async function test(page) {
     await page.uncheck('#encLairContext');
     await page.click('#encGenerate');
     assert.match(await page.innerText('#encOutput'),/10 × Гоблины/);
+    await page.click('[data-act=treasure-prepare]');
+    assert.match(await page.innerText('#encOutput'),/20 бронзовых/);
+    assert.doesNotMatch(await page.innerText('#encOutput'),/Стража главного входа/);
     await page.click('[data-act=lair-prepare]');
     assert.match(await page.innerText('#lairOutput'),/48 × Гоблины[\s\S]*12 × Гоблины[\s\S]*15 × Багбиры/);
     const dice = async faces=>page.evaluate(faces=>{
@@ -131,10 +156,141 @@ async function test(page) {
     await dice([1,6,3,4,3,4,5,6]);
     await page.click('#encGenerate');
     assert.match(await page.innerText('#encOutput'),/Работники × 11/);
+    await page.click('[data-tab=path]');
+    const path=key=>page.selectOption('#pathTask',key);
+    const field=(key,name)=>page.locator('[data-task="'+key+'"] [name="'+name+'"]');
+    async function run(key,faces){
+        await dice(faces);
+        await page.click('[data-task="'+key+'"] button[type=submit]');
+        return page.innerText('#'+key+'Result');
+    }
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','daily');
+    await page.selectOption('#encTerrain','changing');
+    await dice([1,1]);
+    await page.click('#encGenerate');
+    assert.match(await page.innerText('#encOutput'),/Утро/);
+    await page.selectOption('#encPendingTerrain','open');
+    await page.click('[data-act=pending-continue]');
+    assert.match(await page.innerText('#encOutput'),/Утро.*Встречи нет/);
+    await page.selectOption('#encMode','manual');
+    assert.match(await page.innerText('#encOutput'),/20 бронзовых/);
+    await page.selectOption('#encMode','daily');
+    await page.selectOption('#encTerrain','open');
+    await page.selectOption('#preparedMode','text');
+    await page.fill('#preparedText','Следы волков');
+    await dice([2,6]);
+    await page.click('#encGenerate');
+    assert.match(await page.innerText('#encOutput'),/Следы волков/);
+    await page.click('[data-tab=path]');
+    await path('weather');
+    await field('weather','days').fill('2');
+    await field('weather','start').selectOption('Облачно');
+    assert.match(await run('weather',[6,5]),/Небо затягивается[\s\S]*Сильный дождь/);
+    await path('supplies');
+    await field('supplies','food').check();
+    assert.match(await run('supplies',[3,3,4,2,3,2,6]),/Бурдюков воды · 6/);
+    await path('sail');
+    await field('sail','ship').selectOption('2');
+    await field('sail','zone').selectOption('1');
+    await field('sail','current').selectOption('1');
+    assert.match(await run('sail',[]),/30 км/);
+    await path('wind');
+    assert.match(await run('wind',[2,6,6]),/Шквал/);
+    await path('storm');
+    await field('storm','count').fill('2');
+    assert.match(await run('storm',[1,1,6]),/Скалы[\s\S]*разбито[\s\S]*спасены/);
+    await path('crossing');
+    assert.match(await run('crossing',[]),/Брод открыт/);
+    await path('travel');
+    await page.selectOption('#trMethod','horse');
+    await page.fill('#trHours','6');
+    await page.click('#trButton');
+    assert.match(await page.innerText('#trResult'),/20 км/);
+    await page.click('[data-tab=roll]');
+    await page.click('#rollBattle');
+    await page.selectOption('#battlePen','building');
+    await page.click('#battleCanvas');
+    await page.click('#battleRoll');
+    assert.match(await page.innerText('#battleMarks'),/1/);
+    const [png] = await Promise.all([page.waitForEvent('download'),page.click('#battlePng')]);
+    assert.equal(fs.readFileSync(await png.path()).readUInt32BE(16),4000);
+    await page.click('#battleClose');
+    await page.click('[data-tab=map]');
+    await page.click('#hexCanvas');
+    await page.click('#mapBattle');
+    await page.click('#battleClose');
+    await page.selectOption('#objectType','bridge');
+    await page.click('#addObjectButton');
+    await page.fill('#objNumber','42');
+    await page.locator('#objNumber').blur();
+    for(const id of ['toolTrail','toolRiver']){
+        await page.selectOption('#riverSize','riverLarge');
+        await page.click('#'+id);
+        const box=await page.locator('#hexCanvas').boundingBox();
+        await page.mouse.move(box.x+80,box.y+80);
+        await page.mouse.down();
+        await page.mouse.move(box.x+180,box.y+130,{steps:10});
+        await page.mouse.up();
+    }
+    const [area]=await Promise.all([page.waitForEvent('download'),page.click('#exportJson')]);
+    const drawn=JSON.parse(fs.readFileSync(await area.path(),'utf8'));
+    assert.ok(drawn.hexes.some(h=>h.objects.some(o=>o.kind==='bridge' && o.poi===42)));
+    assert.deepEqual(drawn.features.slice(-2).map(f=>f.type),['trail','riverLarge']);
+    const [md]=await Promise.all([page.waitForEvent('download'),page.click('#exportMd')]);
+    const markdown = fs.readFileSync(await md.path(),'utf8');
+    for(const label of ['Мост №42','Крупная река','Тропа','Dragons at Dawn']) assert.ok(markdown.includes(label),label);
+    await page.setInputFiles('#importJson',await area.path());
+    await page.waitForFunction(()=>document.querySelector('#placementNote').textContent.includes('JSON'));
+    await page.reload();
+    await page.click('[data-tab=map]');
+    const loaded=JSON.parse(await get(key));
+    assert.deepEqual(loaded.features,drawn.features);
+    assert.ok(loaded.hexes.some(h=>h.objects.some(o=>o.kind==='bridge' && o.poi===42)));
+    for(const width of [360,1440]){
+        await page.setViewportSize({width,height:820});
+        await page.click('#themeToggle');
+        for(const tab of ['map','roll','encounter','path','treasure','lair']){
+            await page.click('[data-tab='+tab+']');
+            if(tab==='path')await path('sail');
+            const excess=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+            assert.ok(excess<=1,tab+' '+width+'px excess '+excess);
+        }
+    }
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','manual');
+    if(!await page.locator('#encDetectMode').isVisible())await page.click('#encDetails summary');
+    await page.selectOption('#encDetectMode','none');
+    await page.locator('#encArticle').fill('');
+    await page.locator('#encArticle').pressSequentially('Вирм');
+    await page.click('#encGenerate');
+    assert.doesNotMatch(await page.innerText('#encOutput'),/не найдена/);
+    const articles=await page.locator('#encCreatureList option').evaluateAll(nodes=>nodes.map(el=>el.value));
+    await page.evaluate(()=>{
+        let n=142;
+        Math.random=()=>((n=16807*n%2147483647)/2147483647);
+    });
+    for(const article of articles){
+        await page.fill('#encArticle',article);
+        await page.click('#encGenerate');
+        const result=await page.innerText('#encOutput');
+        assert.equal(await page.locator('#encOutput [role=alert]').count(),0,article+' '+result);
+        assert.doesNotMatch(result,/undefined|NaN|\[object Object\]/,article);
+    }
+    console.log('Прямой вызов статей · '+articles.length);
+    const readonly=await page.context().newPage();
+    readonly.on('pageerror',err=>errors.push(err));
+    await readonly.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new Error('Недоступно')}}));
+    await readonly.goto(url);
+    await readonly.click('#tabMapBtn');
+    assert.match(await readonly.innerText('#mapStatus'),/остановлено/);
+    const [emergency]=await Promise.all([readonly.waitForEvent('download'),readonly.click('#exportJson')]);
+    assert.equal(JSON.parse(fs.readFileSync(await emergency.path())).hexes.length,25);
+    await readonly.close();
     assert.deepEqual(errors,[]);
 }
 (async()=>{
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium', args:['--no-sandbox']});
-    try { await test(await browser.newPage()); console.log('UI OK'); }
+    try { const context = await browser.newContext(); await test(await context.newPage()); console.log('UI OK'); }
     finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exitCode=1});
