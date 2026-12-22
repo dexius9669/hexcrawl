@@ -3299,7 +3299,6 @@ var PSIU316 = (function () {
         }
 
         if (cell.kind === 'water') {
-            var waterCheck = conditionState({ water: 'river' }, ctx);
             var lakeCheck = conditionState({ water: 'lake' }, ctx);
             if (ctx.water === undefined) {
                 result.status = 'needs-context';
@@ -7484,11 +7483,6 @@ var PSIU316 = (function () {
         goblin: { songs: [], runes: [] }
     };
 
-    var FAE_PEOPLE_NAMES = {
-        goblin: 'Гоблины', dwarf: 'Дварфы', troll: 'Тролли',
-        elf: 'Эльфы', fairy: 'Феи', 'dark-elf': 'Свартальвы'
-    };
-
     var FAE_CASTES = {
         'dwarf-rune-master': { people: 'dwarf', pn: 12, songs: 2, runes: 3, equipment: ['enchanted-armor'] },
         'dwarf-rune-lord': { people: 'dwarf', pn: 18, songs: 6, runes: 8, equipment: ['enchanted-armor', 'enchanted-weapon'] },
@@ -11167,7 +11161,6 @@ var PSIU316 = (function () {
         if (popInfo.guardDetails) state.guardDetails = popInfo.guardDetails;
         if (popInfo.party && popInfo.party.guardDetails) state.guardDetails = popInfo.party.guardDetails;
 
-        var clsTypes = cls.types || [];
         if (state.lairType === 'cave-complex') {
             state.entrances = lairPlanEntrances(articleId, opts, rng);
             state.runePlan = lairPlanGuardRunes(articleId, state.entrances, opts, rng);
@@ -12350,7 +12343,6 @@ var PSIU316 = (function () {
     // «Исследование Дикой Местности», «Встречи», «Нагрузка», «Усталость».
     // Только чистые расчёты и сериализуемое состояние; DOM и карта не затрагиваются.
 
-    var II5_SOURCE = 'Исследование Дикой Местности; Встречи';
     var HEX_KM = 10;
 
     function ii5Number(value, label, allowZero) {
@@ -14081,7 +14073,6 @@ var PSIU316 = (function () {
     // ---------- encounter selection and generation ----------
 
     var ENCOUNTER_MODES = ['daily', 'additional', 'prepared', 'manual'];
-    var ENCOUNTER_TIME_PERIODS = ['morning', 'day', 'eveningOrNight'];
     var FAE_PEOPLE = {
         goblin: 'goblin',
         dwarf: 'dwarf',
@@ -17198,8 +17189,6 @@ const SUB_TERRAIN = {
     canyon: { label: 'Каньон', name: 'Каньон', kind: 'open', isCanyon: true, isOpen: false }
 };
 
-const SUB_TERRAIN_OPTIONS = ['woods', 'hills', 'mountains', 'highMountains', 'peaks', 'swamp', 'open', 'water', 'canyon'];
-
 const DRAW_STYLES = {
     trail: {color:'#694c24',width:1.3,dash:[1,3]},
     riverSmall: {color:'#6f8f9d',width:1.1,dash:[]},
@@ -17615,11 +17604,6 @@ function fineCellAtPoint(h, x, y) {
         if (pointInFineHex(h.fineCells[i], x, y)) return h.fineCells[i];
     }
     return nearestFineCell(h, x, y);
-}
-
-function findFineAt(x, y) {
-    const h = findHexAt(x, y);
-    return h ? fineCellAtPoint(h, x, y) : null;
 }
 
 function fineCellForObject(o) {
@@ -20367,10 +20351,6 @@ function columnOptions() {
     return P.columns.map(function (column) { return { id: column.id, name: column.name }; });
 }
 
-function creatureOptions() {
-    return P.registryList.map(function (entry) { return { id: entry.id, name: entry.name }; });
-}
-
 function resolveArticleInput(text, partial) {
     var value = String(text || '').trim();
     if (!value) return null;
@@ -21920,12 +21900,6 @@ function correctLairPopulation() {
     syncLairToEncounter();
     renderLair();
     renderEncounter();
-}
-
-function masterForPattern(pattern) {
-    if (!state.lair || !state.lair.magic) return null;
-    var masters = state.lair.magic.masters || [];
-    return masters.filter(function (m) { return m.id === pattern.lastChargingMaster || m.id === pattern.occupiedBy; })[0] || null;
 }
 
 function renderLair() {
