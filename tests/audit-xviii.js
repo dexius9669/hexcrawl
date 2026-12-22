@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
-const html = require('node:fs').readFileSync(__dirname+'/../DaD_Hexcrawl.html','utf8');
-const P = new Function(html.match(/<script id="psiu316-rules">([\s\S]*?)<\/script>/)[1]+';return PSIU316')();
+const { extractBlock, loadRulesEngine } = require('./rules316/rules-source.js');
+const P = loadRulesEngine();
 const {encounters:E, lairs:L, createRollSource:dice} = P;
 function manual(articleId, opts={}, faces=[]) {
     const rng = dice(faces);
@@ -428,7 +428,7 @@ const winter = (faces,opts={}) => P.journey.weather({season:'winter',start:'До
     }
     // R08. Незаконченный ввод в поле числа не принимается за пустое необязательное поле.
     {
-        const ui = html.match(/<script id="psiu316-ui">([\s\S]*?)<\/script>/)[1];
+        const ui = extractBlock('psiu316-ui');
         const readNumber = new Function(ui.match(/function readNumber\([\s\S]*?\n\}/)[0] + ';return readNumber;')();
         assert.throws(()=>readNumber({value:'', validity:{badInput:true}}, 'Численность', 1, 100000, true), /недопустимое число/);
         assert.equal(readNumber({value:'', validity:{badInput:false}}, 'Численность', 1, 100000, true), null);

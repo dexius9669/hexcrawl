@@ -3,37 +3,12 @@
 // Запуск: node tests/rules316/run-rules316.js
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
 const assert = require('assert');
-
-const ROOT = path.resolve(__dirname, '..', '..');
-const HTML = path.join(ROOT, 'DaD_Hexcrawl.html');
+const { loadRulesEngine } = require('./rules-source.js');
+const { createRunner } = require('./harness.js');
 const FIXTURE = require('./encounter-matrix.js');
 
-let passed = 0;
-let failed = 0;
-const failures = [];
-
-function test(name, fn) {
-  try {
-    fn();
-    passed++;
-    console.log('ok   ' + name);
-  } catch (err) {
-    failed++;
-    failures.push({ name, err });
-    console.log('FAIL ' + name + '\n     ' + (err && err.message ? err.message : err));
-  }
-}
-
-function loadEngine() {
-  const html = fs.readFileSync(HTML, 'utf8');
-  const match = html.match(/<script id="psiu316-rules">([\s\S]*?)<\/script>/);
-  if (!match) throw new Error('В DaD_Hexcrawl.html нет блока <script id="psiu316-rules">');
-  const factory = new Function(match[1] + '\nreturn PSIU316;');
-  return factory();
-}
+const { test, finish } = createRunner();
 
 // ---------- matrix comparison ----------
 
@@ -78,7 +53,7 @@ function allCells(matrix) {
   return out;
 }
 
-const PSIU = loadEngine();
+const PSIU = loadRulesEngine();
 const rngFactory = PSIU.createRollSource;
 const pop = PSIU.population;
 
@@ -447,8 +422,4 @@ test('старые названия не проникают в новые дан
   });
 });
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-if (failed) {
-  failures.forEach(f => console.log('\n[' + f.name + ']\n' + (f.err && f.err.stack ? f.err.stack : f.err)));
-  process.exit(1);
-}
+finish();
