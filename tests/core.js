@@ -1,8 +1,7 @@
-const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const html = fs.readFileSync(__dirname+'/../DaD_Hexcrawl.html','utf8');
-for(const block of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) new Function(block[1]);
-const P = new Function(html.match(/<script id="psiu316-rules">([\s\S]*?)<\/script>/)[1]+';return PSIU316')();
+const { readHtml, loadRulesEngine, checkScriptSyntax } = require('./rules316/rules-source.js');
+checkScriptSyntax(readHtml());
+const P = loadRulesEngine();
 const rng = P.createRollSource;
 const outside = P.encounters.run({mode:'manual',articleId:'goblin',total:30},rng([5,4,2,2,2,2,2]));
 assert.deepEqual(outside.generation.parts.map(r=>r.count),[27,3]);

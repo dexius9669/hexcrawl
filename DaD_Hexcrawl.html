@@ -3299,7 +3299,6 @@ var PSIU316 = (function () {
         }
 
         if (cell.kind === 'water') {
-            var waterCheck = conditionState({ water: 'river' }, ctx);
             var lakeCheck = conditionState({ water: 'lake' }, ctx);
             if (ctx.water === undefined) {
                 result.status = 'needs-context';
@@ -3679,6 +3678,12 @@ var PSIU316 = (function () {
 
     function isWholeNumber(n) {
         return typeof n === 'number' && isFinite(n) && Math.floor(n) === n;
+    }
+
+    // Единый валидатор численности (II.4B «Частные модели» и реестр населения логова).
+    function wholeCount(value, label) {
+        if (!isWholeNumber(value) || value < 0) throw new Error((label || 'Численность') + ' должна быть неотрицательным целым: ' + value);
+        return value;
     }
 
     function bandOf(bands, value) {
@@ -5777,8 +5782,13 @@ var PSIU316 = (function () {
         return generateHoard({ profile: 'ifrit', ageStep: 1, countMultiplier: multiplier, state: opts.state }, rng);
     }
 
+    // Общий конструктор сокровищ по профилю вида (нага, ракшас): ageStep 1, состояние из opts.
+    function profileHoard(opts, rng, profile) {
+        return generateHoard({ profile: profile, ageStep: 1, state: (opts || {}).state }, rng);
+    }
+
     function nagaHoard(opts, rng) {
-        return generateHoard({ profile: 'naga', ageStep: 1, state: (opts || {}).state }, rng);
+        return profileHoard(opts, rng, 'naga');
     }
 
     function nagaGem(wounds) {
@@ -5806,7 +5816,7 @@ var PSIU316 = (function () {
     }
 
     function rakshasaHoard(opts, rng) {
-        return generateHoard({ profile: 'rakshasa', ageStep: 1, state: (opts || {}).state }, rng);
+        return profileHoard(opts, rng, 'rakshasa');
     }
 
     function attachHumanMagicItem(property, item) {
@@ -7484,11 +7494,6 @@ var PSIU316 = (function () {
         goblin: { songs: [], runes: [] }
     };
 
-    var FAE_PEOPLE_NAMES = {
-        goblin: 'Гоблины', dwarf: 'Дварфы', troll: 'Тролли',
-        elf: 'Эльфы', fairy: 'Феи', 'dark-elf': 'Свартальвы'
-    };
-
     var FAE_CASTES = {
         'dwarf-rune-master': { people: 'dwarf', pn: 12, songs: 2, runes: 3, equipment: ['enchanted-armor'] },
         'dwarf-rune-lord': { people: 'dwarf', pn: 18, songs: 6, runes: 8, equipment: ['enchanted-armor', 'enchanted-weapon'] },
@@ -7879,14 +7884,9 @@ var PSIU316 = (function () {
     // Один список частей хранит численность. Производные виды (рядовые,
     // предводители, маги, союзники, подчинённые, кони) не дублируют счётчики.
 
-    function faeWhole(value, label) {
-        if (!isWholeNumber(value) || value < 0) throw new Error((label || 'Численность') + ' должна быть неотрицательным целым: ' + value);
-        return value;
-    }
-
     function faePart(key, category, label, count, extra) {
         extra = extra || {};
-        faeWhole(count, label);
+        wholeCount(count, label);
         var part = {
             key: key,
             category: category,
@@ -7977,7 +7977,7 @@ var PSIU316 = (function () {
         if (localForces === undefined || localForces === null) {
             return { parts: parts, localRemainder: null, issues: [] };
         }
-        faeWhole(localForces, 'Местные силы');
+        wholeCount(localForces, 'Местные силы');
         var total = faeCounts(parts).total;
         if (total <= localForces) {
             return { parts: parts, localRemainder: localForces - total, issues: [] };
@@ -8108,11 +8108,11 @@ var PSIU316 = (function () {
     // ---------- goblins ----------
 
     function faeGoblinAttack(total, opponents) {
-        faeWhole(total, 'Численность гоблинов');
+        wholeCount(total, 'Численность гоблинов');
         if (opponents === undefined || opponents === null) {
             return { status: 'needs-context', note: 'Для правила 3:2 нужна численность противника', total: total };
         }
-        faeWhole(opponents, 'Численность противника');
+        wholeCount(opponents, 'Численность противника');
         if (opponents === 0) return { status: 'resolved', attacks: true, total: total, opponents: 0, note: 'Противников нет' };
         var attacks = total * 2 >= opponents * 3;
         return {
@@ -8133,9 +8133,9 @@ var PSIU316 = (function () {
         var issues = [];
         var kind = location;
         if (location === 'outside') {
-            rolled.total = opts.total === undefined ? rng.d6n(5, '5к6 гоблинов вне логова').reduce(function (s, x) { return s + x; }, 0) : faeWhole(opts.total, 'Численность гоблинов');
+            rolled.total = opts.total === undefined ? rng.d6n(5, '5к6 гоблинов вне логова').reduce(function (s, x) { return s + x; }, 0) : wholeCount(opts.total, 'Численность гоблинов');
             if (opts.bugbears !== undefined) {
-                rolled.bugbears = faeWhole(opts.bugbears, 'Багбиры');
+                rolled.bugbears = wholeCount(opts.bugbears, 'Багбиры');
             } else if (opts.bugbearCheck === 'success' || opts.bugbearCheck === true) {
                 rolled.bugbears = Math.floor(rolled.total / 10);
             } else if (opts.bugbearCheck === 'fail' || opts.bugbearCheck === false) {
@@ -8147,8 +8147,8 @@ var PSIU316 = (function () {
             }
             if (rolled.bugbears > rolled.total) issues.push({ code: 'bugbears-exceed-total', message: 'Багбиров больше, чем гоблинов' });
         } else {
-            rolled.population = opts.population === undefined ? rng.d6('к6×30 гоблинов в логове') * 30 : faeWhole(opts.population, 'Население логова');
-            rolled.bugbears = opts.bugbears === undefined ? Math.max(15, Math.floor(rolled.population / 10)) : faeWhole(opts.bugbears, 'Багбиры');
+            rolled.population = opts.population === undefined ? rng.d6('к6×30 гоблинов в логове') * 30 : wholeCount(opts.population, 'Население логова');
+            rolled.bugbears = opts.bugbears === undefined ? Math.max(15, Math.floor(rolled.population / 10)) : wholeCount(opts.bugbears, 'Багбиры');
             issues.push({ code: 'goblin-king-accounting', message: 'Король учитывается отдельно', status: 'open' });
         }
         return {
@@ -8227,7 +8227,7 @@ var PSIU316 = (function () {
         var lords = 0;
         var king = 0;
         if (kind === 'hunt') {
-            rolled.rankAndFile = opts.rankAndFile === undefined ? rng.d6('к6 дварфов на охоте') : faeWhole(opts.rankAndFile, 'Дварфы');
+            rolled.rankAndFile = opts.rankAndFile === undefined ? rng.d6('к6 дварфов на охоте') : wholeCount(opts.rankAndFile, 'Дварфы');
         } else if (kind === 'noble-hunt') {
             rolled.rankAndFile = opts.rankAndFile;
             if (rolled.rankAndFile === undefined) decisions.push(faeDateDecision('rankAndFile', 'Численность знатной охоты', 1, 10));
@@ -8237,16 +8237,16 @@ var PSIU316 = (function () {
             if (rolled.rankAndFile === undefined) decisions.push(faeDateDecision('rankAndFile', 'Численность дозора', 10, 20));
             masters = 1;
         } else if (kind === 'guard') {
-            masters = opts.masters === undefined ? rng.d6('к6 мастеров рун стражи') : faeWhole(opts.masters, 'Мастера рун');
+            masters = opts.masters === undefined ? rng.d6('к6 мастеров рун стражи') : wholeCount(opts.masters, 'Мастера рун');
             rolled.rankAndFile = masters * 5;
         } else if (kind === 'army') {
-            lords = opts.lords === undefined ? rng.d3('к3 владык рун') : faeWhole(opts.lords, 'Владыки рун');
-            rolled.rankAndFile = opts.rankAndFile === undefined ? lords * 200 : faeWhole(opts.rankAndFile, 'Дварфы');
-            masters = opts.masters === undefined ? lords : faeWhole(opts.masters, 'Мастера рун');
+            lords = opts.lords === undefined ? rng.d3('к3 владык рун') : wholeCount(opts.lords, 'Владыки рун');
+            rolled.rankAndFile = opts.rankAndFile === undefined ? lords * 200 : wholeCount(opts.rankAndFile, 'Дварфы');
+            masters = opts.masters === undefined ? lords : wholeCount(opts.masters, 'Мастера рун');
         } else if (kind === 'great-army') {
-            lords = opts.lords === undefined ? rng.d6('к6 владык рун великого войска') : faeWhole(opts.lords, 'Владыки рун');
-            rolled.rankAndFile = opts.rankAndFile === undefined ? lords * 200 : faeWhole(opts.rankAndFile, 'Дварфы');
-            masters = opts.masters === undefined ? lords : faeWhole(opts.masters, 'Мастера рун');
+            lords = opts.lords === undefined ? rng.d6('к6 владык рун великого войска') : wholeCount(opts.lords, 'Владыки рун');
+            rolled.rankAndFile = opts.rankAndFile === undefined ? lords * 200 : wholeCount(opts.rankAndFile, 'Дварфы');
+            masters = opts.masters === undefined ? lords : wholeCount(opts.masters, 'Мастера рун');
             king = opts.king === false ? 0 : 1;
         } else {
             throw new Error('Неизвестный отряд дварфов: ' + kind);
@@ -8323,7 +8323,7 @@ var PSIU316 = (function () {
 
     function faeDwarfTribe(opts, rng) {
         opts = opts || {};
-        var guardParties = opts.guardParties === undefined ? rng.d6('к6 отрядов стражи племени') : faeWhole(opts.guardParties, 'Отряды стражи');
+        var guardParties = opts.guardParties === undefined ? rng.d6('к6 отрядов стражи племени') : wholeCount(opts.guardParties, 'Отряды стражи');
         var rank = 0;
         var masters = 0;
         var guardDetails = [];
@@ -8413,14 +8413,14 @@ var PSIU316 = (function () {
         if (location === 'lair' && opts.largeLair) {
             kind = 'large-raid';
             rolled.largeLair = true;
-            rolled.rankAndFile = opts.rankAndFile === undefined ? 200 : faeWhole(opts.rankAndFile, 'Рядовые тролли');
-            rolled.lords = opts.lords === undefined ? 10 : faeWhole(opts.lords, 'Владыки');
-            if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+            rolled.rankAndFile = opts.rankAndFile === undefined ? 200 : wholeCount(opts.rankAndFile, 'Рядовые тролли');
+            rolled.lords = opts.lords === undefined ? 10 : wholeCount(opts.lords, 'Владыки');
+            if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : wholeCount(opts.lairOgres, 'Огры');
             rolled.lairTrau = 2;
             rolled.king = opts.king ? 1 : 0;
         } else if (location === 'lair' && opts.kind) {
             kind = opts.kind;
-            if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+            if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : wholeCount(opts.lairOgres, 'Огры');
             rolled.lairTrau = 2;
         } else if (location === 'lair') {
             var tribeSum = opts.tribeSum === undefined ? rng.d2d6('2к6 численности племени троллей') : opts.tribeSum;
@@ -8429,7 +8429,7 @@ var PSIU316 = (function () {
             if (tribeSum === 7) extra = opts.tribeExtra === undefined ? rng.d6('к6 численности племени при сумме 7') : opts.tribeExtra;
             rolled.tribeExtra = extra;
             kind = faeTrollTribeKind(tribeSum, extra).kind;
-            if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+            if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : wholeCount(opts.lairOgres, 'Огры');
             rolled.lairTrau = 2;
         } else {
             var sumValue = opts.sum;
@@ -8464,26 +8464,26 @@ var PSIU316 = (function () {
             rolled.rankAndFile = opts.rankAndFile === undefined ? (function () {
                 var face = rng.d6('к6 числа троллей на охоте');
                 return face <= 3 ? 1 : (face <= 5 ? 2 : 3);
-            })() : faeWhole(opts.rankAndFile, 'Тролли');
+            })() : wholeCount(opts.rankAndFile, 'Тролли');
         } else if (kind === 'hunt-many') {
             rolled.rankAndFile = opts.rankAndFile;
             if (rolled.rankAndFile === undefined) decisions.push(faeDateDecision('rankAndFile', 'Численность охоты', 1, 10));
         } else if (kind === 'noble-hunt') {
             rolled.rankAndFile = opts.rankAndFile;
             if (rolled.rankAndFile === undefined) decisions.push(faeDateDecision('rankAndFile', 'Численность знатной охоты', 11, 20));
-            rolled.lords = opts.lords === undefined ? rng.d3('к3 владык') : faeWhole(opts.lords, 'Владыки');
+            rolled.lords = opts.lords === undefined ? rng.d3('к3 владык') : wholeCount(opts.lords, 'Владыки');
             if (location === 'lair') {
-                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : wholeCount(opts.lairOgres, 'Огры');
                 rolled.lairTrau = 2;
             } else {
-                rolled.ogres = opts.ogres === undefined ? rng.d3('к3 огров') : faeWhole(opts.ogres, 'Огры');
+                rolled.ogres = opts.ogres === undefined ? rng.d3('к3 огров') : wholeCount(opts.ogres, 'Огры');
             }
         } else if (kind === 'small-raid') {
-            rolled.lords = opts.lords === undefined ? rng.d6('к6 владык малого набега') : faeWhole(opts.lords, 'Владыки');
+            rolled.lords = opts.lords === undefined ? rng.d6('к6 владык малого набега') : wholeCount(opts.lords, 'Владыки');
             if (opts.rankPerLord === undefined) decisions.push(faeDateDecision('rankPerLord', 'Рядовых троллей при каждом владыке', 1, 10));
-            else rolled.rankPerLord = faeWhole(opts.rankPerLord, 'Рядовые при владыке');
+            else rolled.rankPerLord = wholeCount(opts.rankPerLord, 'Рядовые при владыке');
             if (location === 'lair') {
-                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : wholeCount(opts.lairOgres, 'Огры');
                 rolled.lairTrau = 2;
             } else {
                 rolled.ogres = rolled.lords;
@@ -8492,11 +8492,11 @@ var PSIU316 = (function () {
             rolled.lords = opts.lords;
             if (rolled.lords === undefined) decisions.push(faeDateDecision('lords', 'Число владык большого набега', 1, 10));
             if (location === 'lair') {
-                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : wholeCount(opts.lairOgres, 'Огры');
                 rolled.lairTrau = 2;
             } else {
                 if (opts.ogres === undefined) decisions.push(faeDateDecision('ogres', 'Огры на весь большой набег', 11, 20));
-                else rolled.ogres = faeWhole(opts.ogres, 'Огры');
+                else rolled.ogres = wholeCount(opts.ogres, 'Огры');
                 rolled.trau = rolled.lords;
             }
             if (opts.king === true) rolled.king = 1;
@@ -8504,12 +8504,12 @@ var PSIU316 = (function () {
             rolled.lords = opts.lords;
             if (rolled.lords === undefined) decisions.push(faeDateDecision('lords', 'Число владык королевского войска', 2, 13));
             if (location === 'lair') {
-                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : faeWhole(opts.lairOgres, 'Огры');
+                if (rolled.lairOgres === undefined) rolled.lairOgres = opts.lairOgres === undefined ? rng.d6('к6 огров в логове') : wholeCount(opts.lairOgres, 'Огры');
                 rolled.lairTrau = 2;
             } else {
                 if (opts.trau === undefined) decisions.push(faeDateDecision('trau', 'Трау на всё королевское войско', 2, 20));
-                else rolled.trau = faeWhole(opts.trau, 'Трау');
-                rolled.ogres = opts.ogres === undefined ? rng.d2d6('2к6 огров королевского войска') : faeWhole(opts.ogres, 'Огры');
+                else rolled.trau = wholeCount(opts.trau, 'Трау');
+                rolled.ogres = opts.ogres === undefined ? rng.d2d6('2к6 огров королевского войска') : wholeCount(opts.ogres, 'Огры');
             }
             if (opts.king === true) rolled.king = 1;
         }
@@ -8729,7 +8729,7 @@ var PSIU316 = (function () {
             kind = location === 'castle' ? faeElfCastleKind(sumValue, extra).kind : faeElfOutsideKind(sumValue, extra).kind;
         }
         if (kind === 'hunting') {
-            rolled.total = opts.total === undefined ? rng.d6('к6 эльфов охотничьего отряда') : faeWhole(opts.total, 'Эльфы');
+            rolled.total = opts.total === undefined ? rng.d6('к6 эльфов охотничьего отряда') : wholeCount(opts.total, 'Эльфы');
             if (opts.huntingMage !== undefined) {
                 rolled.huntingMage = opts.huntingMage ? 1 : 0;
                 rolled.huntingMageSource = 'known';
@@ -8742,15 +8742,15 @@ var PSIU316 = (function () {
         } else if (kind === 'noble-hunt') {
             rolled.total = opts.total;
             if (rolled.total === undefined) decisions.push(faeDateDecision('total', 'Численность знатных охотников', 2, 20));
-            rolled.nobleMages = opts.nobleMages === undefined ? rng.d3('к3 магов знатной охоты') : faeWhole(opts.nobleMages, 'Маги знатной охоты');
+            rolled.nobleMages = opts.nobleMages === undefined ? rng.d3('к3 магов знатной охоты') : wholeCount(opts.nobleMages, 'Маги знатной охоты');
         } else if (kind === 'small-raid') {
             rolled.total = opts.total;
             if (rolled.total === undefined) decisions.push(faeDateDecision('total', 'Численность малого набега', 10, 60));
-            rolled.raidingMages = opts.raidingMages === undefined ? rng.d6('к6 магов набега') : faeWhole(opts.raidingMages, 'Маги набега');
+            rolled.raidingMages = opts.raidingMages === undefined ? rng.d6('к6 магов набега') : wholeCount(opts.raidingMages, 'Маги набега');
         } else if (kind === 'noble-raiders') {
             rolled.total = opts.total;
             if (rolled.total === undefined) decisions.push(faeDateDecision('total', 'Численность знатных налётчиков', 20, 120));
-            rolled.nobleMages = opts.nobleMages === undefined ? rng.d2d6('2к6 магов знатной охоты') : faeWhole(opts.nobleMages, 'Маги знатной охоты');
+            rolled.nobleMages = opts.nobleMages === undefined ? rng.d2d6('2к6 магов знатной охоты') : wholeCount(opts.nobleMages, 'Маги знатной охоты');
             rolled.princes = 1;
         } else if (kind === 'small-army') {
             rolled.total = opts.total;
@@ -8763,7 +8763,7 @@ var PSIU316 = (function () {
             if (rolled.total === undefined) decisions.push(faeDateDecision('total', 'Численность королевского войска', 400, 1000));
             rolled.raidingMages = opts.raidingMages;
             if (rolled.raidingMages === undefined) decisions.push(faeDateDecision('raidingMages', 'Маги набега в королевском войске', 4, 10));
-            rolled.princes = opts.princes === undefined ? rng.d3('к3 принцев') : faeWhole(opts.princes, 'Принцы');
+            rolled.princes = opts.princes === undefined ? rng.d3('к3 принцев') : wholeCount(opts.princes, 'Принцы');
             rolled.master = 1;
         } else {
             throw new Error('Неизвестный отряд эльфов: ' + kind);
@@ -8873,8 +8873,8 @@ var PSIU316 = (function () {
 
     function faeElfAttackDecision(opts, rng) {
         opts = opts || {};
-        faeWhole(opts.elves, 'Эльфы');
-        faeWhole(opts.humans, 'Люди');
+        wholeCount(opts.elves, 'Эльфы');
+        wholeCount(opts.humans, 'Люди');
         var roll = opts.roll === undefined ? rng.d6('к6 нападения эльфов на людей') : opts.roll;
         var eligible = opts.humans <= opts.elves * 2;
         return {
@@ -9060,7 +9060,7 @@ var PSIU316 = (function () {
         if (location !== 'outside' && location !== 'lair') throw new Error('Неизвестное место встречи свартальвов: ' + location);
         var decisions = [];
         var rolled = {};
-        if (opts.population !== undefined) rolled.population = faeWhole(opts.population, 'Население свартальвов');
+        if (opts.population !== undefined) rolled.population = wholeCount(opts.population, 'Население свартальвов');
         else decisions.push(faeDateDecision('population', location === 'lair' ? 'Население логова свартальвов' : 'Численность свартальвов', location === 'lair' ? 30 : 3, location === 'lair' ? 180 : 30));
         return {
             status: decisions.length ? 'needs-decision' : 'ready',
@@ -9104,7 +9104,7 @@ var PSIU316 = (function () {
         if (opts.available === undefined || opts.available === null) {
             return { status: 'needs-context', lured: opts.lured, required: required, engaged: null, shortfall: null, note: 'Местные силы неизвестны; недостающих не создаём' };
         }
-        faeWhole(opts.available, 'Местные силы');
+        wholeCount(opts.available, 'Местные силы');
         var engaged = Math.min(required, opts.available);
         return {
             status: engaged < required ? 'limited' : 'ready',
@@ -9233,7 +9233,7 @@ var PSIU316 = (function () {
 
     function faeBugbearEncounter(opts, rng) {
         opts = opts || {};
-        var count = opts.count === undefined ? (rng || faeNoRng()).d2d6('2к6 багбиров') : faeWhole(opts.count, 'Багбиры');
+        var count = opts.count === undefined ? (rng || faeNoRng()).d2d6('2к6 багбиров') : wholeCount(opts.count, 'Багбиры');
         return {
             status: 'resolved',
             count: count,
@@ -9743,11 +9743,6 @@ var PSIU316 = (function () {
 
     // ---------- population ledger ----------
 
-    function lairWhole(value, label) {
-        if (!isWholeNumber(value) || value < 0) throw new Error((label || 'Численность') + ' должна быть неотрицательным целым: ' + value);
-        return value;
-    }
-
     function lairClone(value) {
         return JSON.parse(JSON.stringify(value));
     }
@@ -9762,7 +9757,7 @@ var PSIU316 = (function () {
         }, part);
         role.key = part.key || part.role || ('role-' + (index + 1));
         role.label = part.label || part.name || part.key || ('Роль ' + (index + 1));
-        role.count = lairWhole(part.count, part.label || part.key || 'Численность');
+        role.count = wholeCount(part.count, part.label || part.key || 'Численность');
         role.includedInTotal = part.includedInTotal === undefined ? true : Boolean(part.includedInTotal);
         return role;
     }
@@ -9945,7 +9940,7 @@ var PSIU316 = (function () {
         var requests = Object.create(null);
         (posts || []).forEach(function (post, index) {
             if (!post || !post.roleKey) throw new Error('Пост охраны должен указывать roleKey');
-            var requested = lairWhole(post.count, post.label || post.id || 'Пост');
+            var requested = wholeCount(post.count, post.label || post.id || 'Пост');
             var id = post.id || ('post-' + (index + 1));
             var previous = requests[id];
             var recorded = out.assigned.filter(function (a) { return (a.postId || a.id) === id; });
@@ -10043,8 +10038,8 @@ var PSIU316 = (function () {
             name: opts.name || opts.id || 'Мастер',
             people: opts.people || null,
             role: opts.role || null,
-            limit: lairWhole(opts.limit === undefined ? 12 : opts.limit, 'Предел Напряжения'),
-            tension: lairWhole(opts.tension === undefined ? 0 : opts.tension, 'Напряжение'),
+            limit: wholeCount(opts.limit === undefined ? 12 : opts.limit, 'Предел Напряжения'),
+            tension: wholeCount(opts.tension === undefined ? 0 : opts.tension, 'Напряжение'),
             knownRunes: (opts.knownRunes || []).slice(),
             knownSongs: (opts.knownSongs || []).slice(),
             permanentMastery: Boolean(opts.permanentMastery),
@@ -10302,7 +10297,7 @@ var PSIU316 = (function () {
             out.decisions.push({ id: id, label: label, kind: 'count', min: min, max: max, note: note || null });
         }
         function knownNumber(value, label) {
-            return value !== undefined && value !== null ? lairWhole(value, label) : null;
+            return value !== undefined && value !== null ? wholeCount(value, label) : null;
         }
         if (base === 'anakim') {
             var anakim = bestiaryAnakim({
@@ -10341,11 +10336,11 @@ var PSIU316 = (function () {
             out.lairKind = kind;
             out.roles = [];
             if (kind === 'cave') {
-                var djinnCount = opts.djinn !== undefined ? lairWhole(opts.djinn, 'Джинны') : rng.d3('к3 джиннов в пещере');
+                var djinnCount = opts.djinn !== undefined ? wholeCount(opts.djinn, 'Джинны') : rng.d3('к3 джиннов в пещере');
                 out.rolled.djinn = djinnCount;
                 out.roles.push({ key: 'djinns', label: 'Джинны', count: djinnCount, creatureId: 'djinn', category: 'rankAndFile' });
                 out.population = lairPopulation(out.roles, { source: 'djinn-cave' });
-                out.hoardCount = opts.hoards !== undefined ? lairWhole(opts.hoards, 'Клады джиннов') : (opts.treasure !== undefined ? null : rng.d3('к3 клада джинна'));
+                out.hoardCount = opts.hoards !== undefined ? wholeCount(opts.hoards, 'Клады джиннов') : (opts.treasure !== undefined ? null : rng.d3('к3 клада джинна'));
                 out.rolled.hoards = out.hoardCount;
             } else {
                 var ordinary = knownNumber(opts.ordinaryDjinn, 'Обычные джинны');
@@ -10353,7 +10348,7 @@ var PSIU316 = (function () {
                 out.roles.push({ key: 'djinns', label: 'Обычные джинны', count: ordinary === null ? 0 : ordinary, creatureId: 'djinn', category: 'rankAndFile' });
                 out.roles.push({ key: 'djinn-lord', label: 'Повелитель джиннов', count: 1, creatureId: 'djinn', category: 'leaders', note: '9 ранений, 4 атаки, ПН 40' });
                 out.population = lairPopulation(out.roles, { source: 'djinn-castle' });
-                var spellCount = opts.permanentSpells !== undefined ? lairWhole(opts.permanentSpells, 'Постоянные Чары') : rng.d6('к6 постоянных Чар замка джинна');
+                var spellCount = opts.permanentSpells !== undefined ? wholeCount(opts.permanentSpells, 'Постоянные Чары') : rng.d6('к6 постоянных Чар замка джинна');
                 out.rolled.permanentSpells = spellCount;
                 out.spells = [];
                 for (var ds = 0; ds < spellCount; ds++) {
@@ -10379,7 +10374,7 @@ var PSIU316 = (function () {
             return out;
         }
         if (base === 'naga') {
-            var palaceNaga = opts.naga !== undefined ? lairWhole(opts.naga, 'Наги') : rng.d6('к6 наг во дворце');
+            var palaceNaga = opts.naga !== undefined ? wholeCount(opts.naga, 'Наги') : rng.d6('к6 наг во дворце');
             out.rolled.naga = palaceNaga;
             out.roles = [{ key: 'nagas', label: 'Наги', count: palaceNaga, creatureId: 'naga', category: 'rankAndFile', gem: nagaGem(5) }];
             out.population = lairPopulation(out.roles, { source: 'naga-palace' });
@@ -10389,7 +10384,7 @@ var PSIU316 = (function () {
             return out;
         }
         if (base === 'rakshasa') {
-            var baseCount = opts.baseRakshasa !== undefined ? lairWhole(opts.baseRakshasa, 'Ракшасы') : rng.d6('к6 ракшасов');
+            var baseCount = opts.baseRakshasa !== undefined ? wholeCount(opts.baseRakshasa, 'Ракшасы') : rng.d6('к6 ракшасов');
             out.rolled.baseRakshasa = baseCount;
             var total = baseCount * 3;
             out.roles = [
@@ -10401,9 +10396,9 @@ var PSIU316 = (function () {
             return out;
         }
         if (base === 'centaur') {
-            var men = opts.men !== undefined ? lairWhole(opts.men, 'Мужчины') : rng.d6('к6 мужчин-кентавров');
-            var women = opts.women !== undefined ? lairWhole(opts.women, 'Женщины') : rng.d2d6('2к6 женщин-кентавров');
-            var children = opts.children !== undefined ? lairWhole(opts.children, 'Дети') : rng.d6('к6 детей-кентавров');
+            var men = opts.men !== undefined ? wholeCount(opts.men, 'Мужчины') : rng.d6('к6 мужчин-кентавров');
+            var women = opts.women !== undefined ? wholeCount(opts.women, 'Женщины') : rng.d2d6('2к6 женщин-кентавров');
+            var children = opts.children !== undefined ? wholeCount(opts.children, 'Дети') : rng.d6('к6 детей-кентавров');
             out.rolled.men = men; out.rolled.women = women; out.rolled.children = children;
             var groveCheck = opts.groveCheck !== undefined ? opts.groveCheck : rng.d2d6('2к6 рощи гамадриад');
             var satyrCheck = opts.satyrCheck !== undefined ? opts.satyrCheck : rng.d2d6('2к6 сатиров в стойбище');
@@ -10428,7 +10423,7 @@ var PSIU316 = (function () {
             return out;
         }
         if (base === 'dryad') {
-            var dryads = opts.dryads !== undefined ? lairWhole(opts.dryads, 'Дриады') : rng.d6('к6 дриад');
+            var dryads = opts.dryads !== undefined ? wholeCount(opts.dryads, 'Дриады') : rng.d6('к6 дриад');
             out.rolled.dryads = dryads;
             out.roles = [{ key: 'dryads', label: 'Дриады', count: dryads, creatureId: 'dryad', category: 'rankAndFile' }];
             out.companions = [];
@@ -10444,7 +10439,7 @@ var PSIU316 = (function () {
             return out;
         }
         if (base === 'hamadryad') {
-            var oaks = opts.oaks !== undefined ? lairWhole(opts.oaks, 'Дубы') : rng.d6('к6 дубов гамадриад');
+            var oaks = opts.oaks !== undefined ? wholeCount(opts.oaks, 'Дубы') : rng.d6('к6 дубов гамадриад');
             out.rolled.oaks = oaks;
             out.roles = [{ key: 'hamadryads', label: 'Гамадриады', count: oaks, creatureId: 'hamadryad', category: 'rankAndFile', note: 'По одной на дуб' }];
             out.population = lairPopulation(out.roles, { source: 'hamadryad-grove' });
@@ -10452,7 +10447,7 @@ var PSIU316 = (function () {
         }
         if (base === 'nymph') {
             var nereid = articleId === 'nymph-nereid';
-            var nymphs = opts.nymphs !== undefined ? lairWhole(opts.nymphs, 'Нимфы') : rng.d3('к3 нимф');
+            var nymphs = opts.nymphs !== undefined ? wholeCount(opts.nymphs, 'Нимфы') : rng.d3('к3 нимф');
             out.rolled.nymphs = nymphs;
             out.roles = [{ key: 'nymphs', label: 'Нимфы', count: nymphs, creatureId: articleId, category: 'rankAndFile' }];
             out.companions = [];
@@ -10534,13 +10529,13 @@ var PSIU316 = (function () {
             return out;
         }
         if (base === 'sphinx' && articleId === 'sphinx-beast') {
-            var beasts = opts.beasts !== undefined ? lairWhole(opts.beasts, 'Сфинксы') : rng.d6('к6 сфинксов со звериной головой');
+            var beasts = opts.beasts !== undefined ? wholeCount(opts.beasts, 'Сфинксы') : rng.d6('к6 сфинксов со звериной головой');
             out.rolled.beasts = beasts;
             out.population = lairPopulation([{ key: 'sphinxes', label: 'Сфинксы со звериной головой', count: beasts, creatureId: 'sphinx-beast', category: 'rankAndFile' }], { source: 'sphinx-lair' });
             return out;
         }
         if (base === 'trau') {
-            var trauCount = opts.count !== undefined ? lairWhole(opts.count, 'Трау') : (opts.trollLair ? 2 : null);
+            var trauCount = opts.count !== undefined ? wholeCount(opts.count, 'Трау') : (opts.trollLair ? 2 : null);
             if (trauCount === null) decision('trau', 'Трау в логове', 1, 3);
             out.population = trauCount === null ? null : lairPopulation([{ key: 'trau', label: 'Трау', count: trauCount, creatureId: 'trau', category: 'rankAndFile' }], { source: 'trau-cave' });
             return out;
@@ -10635,7 +10630,7 @@ var PSIU316 = (function () {
         var sideSpecs = opts.sideEntrances;
         var count = null;
         if (sideSpecs === undefined) count = rng.d3('к3 боковых входов');
-        else if (typeof sideSpecs === 'number') count = lairWhole(sideSpecs, 'Боковые входы');
+        else if (typeof sideSpecs === 'number') count = wholeCount(sideSpecs, 'Боковые входы');
         else if (Array.isArray(sideSpecs)) count = sideSpecs.length;
         else throw new Error('sideEntrances: нужен массив или число');
         for (var i = 0; i < count; i++) {
@@ -10691,7 +10686,7 @@ var PSIU316 = (function () {
         if (Array.isArray(opts.mainRunes)) {
             opts.mainRunes.forEach(function (id, index) { makeRune(id, 'main', 'main', index + 1); });
         } else {
-            var mainCount = opts.mainRunes !== undefined ? lairWhole(opts.mainRunes, 'Охранные Руны главного входа') : rng.d3('к3 охранных Рун главного входа');
+            var mainCount = opts.mainRunes !== undefined ? wholeCount(opts.mainRunes, 'Охранные Руны главного входа') : rng.d3('к3 охранных Рун главного входа');
             for (var m = 0; m < mainCount; m++) rollRune('main', 'main', m + 1);
         }
         (entrances.sides || []).forEach(function (side) {
@@ -10764,7 +10759,7 @@ var PSIU316 = (function () {
         var tunnels = Math.round(goblins * 0.6 * 10) / 10;
         var chambers = Math.floor(goblins / 30);
         var posts = [];
-        var mainGuard = decisions && decisions.mainGuard !== undefined ? lairWhole(decisions.mainGuard, 'Стража главного входа') : null;
+        var mainGuard = decisions && decisions.mainGuard !== undefined ? wholeCount(decisions.mainGuard, 'Стража главного входа') : null;
         if (mainGuard !== null) {
             posts.push({ id: 'goblin-main-guard', label: 'Стража главного входа', roleKey: 'unarmored', count: mainGuard - Math.min(Math.floor(mainGuard / 10), pop.byRole['armored'] || 0) });
             posts.push({ id: 'goblin-main-armored', label: 'Стража главного входа в доспехах', roleKey: 'armored', count: Math.min(Math.floor(mainGuard / 10), pop.byRole['armored'] || 0) });
@@ -10772,7 +10767,7 @@ var PSIU316 = (function () {
         var alloc = lairAllocate(pop, posts);
         (state.entrances.sides || []).forEach(function (side) {
             if (side.type !== 'constructed') return;
-            var value = decisions && decisions['sideGuard:' + side.id] !== undefined ? lairWhole(decisions['sideGuard:' + side.id], 'Стража бокового входа') : null;
+            var value = decisions && decisions['sideGuard:' + side.id] !== undefined ? wholeCount(decisions['sideGuard:' + side.id], 'Стража бокового входа') : null;
             if (value === null) return;
             var one = lairAllocate(alloc.population, [{ id: side.id + '-guard', label: 'Стража ' + side.label, roleKey: 'unarmored', count: value }]);
             alloc.population = one.population;
@@ -10808,7 +10803,7 @@ var PSIU316 = (function () {
         var dwarfRoles = pop.roles.filter(function (r) { return r.creatureId === 'dwarf'; });
         var dwarfs = dwarfRoles.reduce(function (s, r) { return s + r.count; }, 0);
         var levels = Math.ceil(dwarfs / 100);
-        var perLevel = decisions && decisions.chambersPerLevel !== undefined ? lairWhole(decisions.chambersPerLevel, 'Помещения на уровне') : null;
+        var perLevel = decisions && decisions.chambersPerLevel !== undefined ? wholeCount(decisions.chambersPerLevel, 'Помещения на уровне') : null;
         if (levels > 0 && perLevel === null) perLevel = null;
         var posts = [];
         posts.push({ id: 'dwarf-main-masters', label: 'Мастера рун главного входа', roleKey: 'rune-masters', count: 6 });
@@ -10823,7 +10818,7 @@ var PSIU316 = (function () {
                 posts.push({ id: side.id + '-masters', label: 'Мастера рун ' + side.label, roleKey: 'rune-masters', count: masters });
                 posts.push({ id: side.id + '-guard', label: 'Стража ' + side.label, roleKey: 'dwarves', count: detail.rankAndFile });
             } else {
-                var value = decisions && decisions['sideGuardMasters:' + side.id] !== undefined ? lairWhole(decisions['sideGuardMasters:' + side.id], 'Мастера рун бокового входа') : null;
+                var value = decisions && decisions['sideGuardMasters:' + side.id] !== undefined ? wholeCount(decisions['sideGuardMasters:' + side.id], 'Мастера рун бокового входа') : null;
                 if (value !== null) {
                     posts.push({ id: side.id + '-masters', label: 'Мастера рун ' + side.label, roleKey: 'rune-masters', count: value });
                     posts.push({ id: side.id + '-guard', label: 'Стража ' + side.label, roleKey: 'dwarves', count: value * 5 });
@@ -10877,7 +10872,7 @@ var PSIU316 = (function () {
         var posts = [];
         var mainLords = state.rolled.mainLords !== undefined ? state.rolled.mainLords : 0;
         posts.push({ id: 'troll-main-lords', label: 'Владыки главного входа', roleKey: 'troll-lords', count: mainLords });
-        var mainTrolls = decisions && decisions.mainTrolls !== undefined ? lairWhole(decisions.mainTrolls, 'Тролли главного входа') : null;
+        var mainTrolls = decisions && decisions.mainTrolls !== undefined ? wholeCount(decisions.mainTrolls, 'Тролли главного входа') : null;
         if (mainTrolls !== null) posts.push({ id: 'troll-main-guard', label: 'Тролли главного входа', roleKey: 'trolls', count: mainTrolls });
         (state.entrances.sides || []).forEach(function (side, index) {
             if (side.type !== 'constructed') return;
@@ -11167,7 +11162,6 @@ var PSIU316 = (function () {
         if (popInfo.guardDetails) state.guardDetails = popInfo.guardDetails;
         if (popInfo.party && popInfo.party.guardDetails) state.guardDetails = popInfo.party.guardDetails;
 
-        var clsTypes = cls.types || [];
         if (state.lairType === 'cave-complex') {
             state.entrances = lairPlanEntrances(articleId, opts, rng);
             state.runePlan = lairPlanGuardRunes(articleId, state.entrances, opts, rng);
@@ -11188,7 +11182,7 @@ var PSIU316 = (function () {
                     retainDecision(lairDecision(id, 'Мастера рун ' + side.label, 1, 6, 'Отряд стражи: к6 мастеров, при каждом 5 дварфов'));
                 });
             } else if (base === 'troll') {
-                state.rolled.mainLords = opts.mainLords !== undefined ? lairWhole(opts.mainLords, 'Владыки главного входа') : rng.d6('к6 владык главного входа');
+                state.rolled.mainLords = opts.mainLords !== undefined ? wholeCount(opts.mainLords, 'Владыки главного входа') : rng.d6('к6 владык главного входа');
                 retainDecision(lairDecision('mainTrolls', 'Тролли главного входа', 21, 30));
                 (state.entrances.sides || []).forEach(function (side, index) {
                     if (side.type !== 'constructed') return;
@@ -11228,8 +11222,8 @@ var PSIU316 = (function () {
         var base = state.baseId;
         var popInfo = state.popInfo || {};
         function value(id) {
-            if (values[id] !== undefined) return lairWhole(values[id], id);
-            if (popInfo.rolled && popInfo.rolled[id] !== undefined) return lairWhole(popInfo.rolled[id], id);
+            if (values[id] !== undefined) return wholeCount(values[id], id);
+            if (popInfo.rolled && popInfo.rolled[id] !== undefined) return wholeCount(popInfo.rolled[id], id);
             throw new Error('Нет решения: ' + id);
         }
         if (base === 'elf' || base === 'fairy') {
@@ -11614,7 +11608,7 @@ var PSIU316 = (function () {
         opts = opts || {};
         var keys = ['bronze', 'silver', 'gold', 'magic', 'gems', 'jewelry', 'books', 'other'];
         var normal = {};
-        keys.forEach(function (key) { normal[key] = lairWhole((counts && counts[key]) || 0, 'Количество ' + key); });
+        keys.forEach(function (key) { normal[key] = wholeCount((counts && counts[key]) || 0, 'Количество ' + key); });
         var hoard = {
             type: 'hoard',
             profile: opts.profile || 'lair-counts',
@@ -12045,7 +12039,7 @@ var PSIU316 = (function () {
                 return state.treasure;
             }
             var multiplier = cls.treasure === 'fairy-castle' ? 2 : 1;
-            var totalRolls = lairWhole(suppliedRolls, 'Броски казны') * multiplier;
+            var totalRolls = wholeCount(suppliedRolls, 'Броски казны') * multiplier;
             var treasuryCaches = [];
             for (var tc = 0; tc < totalRolls; tc++) treasuryCaches.push(rollCache({ state: state.artifactState }, rng));
             state.treasure = { status: 'resolved', final: true, entries: treasuryCaches.map(function (cache, i) { return { id: 'treasury-' + (i + 1), category: 'communal', cache: cache, source: 'Приложение III. Что лежит в логове' }; }), baseRolls: suppliedRolls, multiplier: multiplier, note: cls.treasure === 'fairy-castle' ? 'Для замка фей — вдвое больше бросков, чем для эльфийского замка того же размера' : null };
@@ -12242,7 +12236,7 @@ var PSIU316 = (function () {
         list.forEach(function (c) {
             var role = out.population.roles.filter(function (r) { return r.key === (c.roleKey || c.key); })[0];
             if (!role) throw new Error('Неизвестная роль: ' + (c.roleKey || c.key));
-            role.count = lairWhole(c.count, role.label);
+            role.count = wholeCount(c.count, role.label);
         });
         // Assignments and absences are accepted facts, not derived allocations.
         lairRefreshPopulation(out.population);
@@ -12357,7 +12351,6 @@ var PSIU316 = (function () {
     // «Исследование Дикой Местности», «Встречи», «Нагрузка», «Усталость».
     // Только чистые расчёты и сериализуемое состояние; DOM и карта не затрагиваются.
 
-    var II5_SOURCE = 'Исследование Дикой Местности; Встречи';
     var HEX_KM = 10;
 
     function ii5Number(value, label, allowZero) {
@@ -14088,7 +14081,6 @@ var PSIU316 = (function () {
     // ---------- encounter selection and generation ----------
 
     var ENCOUNTER_MODES = ['daily', 'additional', 'prepared', 'manual'];
-    var ENCOUNTER_TIME_PERIODS = ['morning', 'day', 'eveningOrNight'];
     var FAE_PEOPLE = {
         goblin: 'goblin',
         dwarf: 'dwarf',
@@ -17205,8 +17197,6 @@ const SUB_TERRAIN = {
     canyon: { label: 'Каньон', name: 'Каньон', kind: 'open', isCanyon: true, isOpen: false }
 };
 
-const SUB_TERRAIN_OPTIONS = ['woods', 'hills', 'mountains', 'highMountains', 'peaks', 'swamp', 'open', 'water', 'canyon'];
-
 const DRAW_STYLES = {
     trail: {color:'#694c24',width:1.3,dash:[1,3]},
     riverSmall: {color:'#6f8f9d',width:1.1,dash:[]},
@@ -17622,11 +17612,6 @@ function fineCellAtPoint(h, x, y) {
         if (pointInFineHex(h.fineCells[i], x, y)) return h.fineCells[i];
     }
     return nearestFineCell(h, x, y);
-}
-
-function findFineAt(x, y) {
-    const h = findHexAt(x, y);
-    return h ? fineCellAtPoint(h, x, y) : null;
 }
 
 function fineCellForObject(o) {
@@ -19975,14 +19960,18 @@ function applyDefaultDensity(which) {
     if (el) el.value = String(defaultDensityForBiome(biome));
 }
 
+function syncOceanWrap(wrapId, selectId) {
+    document.getElementById(wrapId).style.display = document.getElementById(selectId).value === '1' ? '' : 'none';
+}
+
 function syncOcean() {
-    document.getElementById('oceanWrap').style.display = document.getElementById('biomeSelect').value === '1' ? '' : 'none';
+    syncOceanWrap('oceanWrap', 'biomeSelect');
 }
 document.getElementById('biomeSelect').addEventListener('change', function () { syncOcean(); applyDefaultDensity('map'); });
 syncOcean();
 
 function syncRollOcean() {
-    document.getElementById('rollOceanWrap').style.display = document.getElementById('rollBiome').value === '1' ? '' : 'none';
+    syncOceanWrap('rollOceanWrap', 'rollBiome');
 }
 document.getElementById('rollBiome').addEventListener('change', function () { syncRollOcean(); applyDefaultDensity('roll'); });
 syncRollOcean();
@@ -20279,14 +20268,7 @@ function fmt(value) {
     return parts.join(',');
 }
 
-function plural(number, one, few, many) {
-    var n = Math.abs(number) % 100;
-    var n1 = n % 10;
-    if (n > 10 && n < 20) return many;
-    if (n1 > 1 && n1 < 5) return few;
-    if (n1 === 1) return one;
-    return many;
-}
+// plural(n, forms) — единая реализация в блоке карты (загружается раньше UI).
 
 function readNumber(el, label, min, max, optional) {
     if (!el) return null;
@@ -20372,10 +20354,6 @@ function terrainOptions() {
 
 function columnOptions() {
     return P.columns.map(function (column) { return { id: column.id, name: column.name }; });
-}
-
-function creatureOptions() {
-    return P.registryList.map(function (entry) { return { id: entry.id, name: entry.name }; });
 }
 
 function resolveArticleInput(text, partial) {
@@ -20729,7 +20707,7 @@ function renderGeneration(gen) {
     if (!gen) return '';
     var html = '';
     if (gen.total !== undefined) {
-        html += '<div class="psiu-role"><span><b>' + fmt(gen.total) + '</b> ' + plural(gen.total, 'участник', 'участника', 'участников') + '</span>' +
+        html += '<div class="psiu-role"><span><b>' + fmt(gen.total) + '</b> ' + plural(gen.total, ['участник', 'участника', 'участников']) + '</span>' +
             (gen.allTotal !== undefined && gen.allTotal !== gen.total ? tag('всего с отдельными: ' + fmt(gen.allTotal)) : '') + '</div>';
     }
     if (gen.kind === 'fae') {
@@ -21704,7 +21682,7 @@ function renderLairCompact(lair) {
     var type = view.type && view.type.name ? view.type.name : '';
     var html = '<div class="psiu-lead">' + esc(name) + (type ? '<small>' + esc(type) + '</small>' : '') + '</div>';
     if (view.population) {
-        html += '<div class="psiu-role"><span><b>' + fmt(view.population.total) + '</b> ' + plural(view.population.total, 'обитатель', 'обитателя', 'обитателей') + '</span></div>';
+        html += '<div class="psiu-role"><span><b>' + fmt(view.population.total) + '</b> ' + plural(view.population.total, ['обитатель', 'обитателя', 'обитателей']) + '</span></div>';
         if (view.population.roles) html += renderParts(view.population.roles.map(function (role) {
             return { label: role.label, count: role.count, category: role.category || 'rankAndFile', includedInTotal: role.includedInTotal };
         }));
@@ -21931,12 +21909,6 @@ function correctLairPopulation() {
     renderEncounter();
 }
 
-function masterForPattern(pattern) {
-    if (!state.lair || !state.lair.magic) return null;
-    var masters = state.lair.magic.masters || [];
-    return masters.filter(function (m) { return m.id === pattern.lastChargingMaster || m.id === pattern.occupiedBy; })[0] || null;
-}
-
 function renderLair() {
     clearError('lairOutput');
     var out = $('lairOutput');
@@ -21992,7 +21964,7 @@ function supportLabel(support) {
 function renderLairPopulation(pop) {
     if (!pop) return '';
     var html = '<div class="enc-step"><div class="enc-label">Население</div><div class="enc-val">';
-    html += '<div class="psiu-role"><span><b>' + fmt(pop.total) + '</b> ' + plural(pop.total, 'обитатель', 'обитателя', 'обитателей') + '</span>' +
+    html += '<div class="psiu-role"><span><b>' + fmt(pop.total) + '</b> ' + plural(pop.total, ['обитатель', 'обитателя', 'обитателей']) + '</span>' +
         (pop.allTotal !== undefined && pop.allTotal !== pop.total ? tag('всего с отдельными: ' + fmt(pop.allTotal)) : '') + '</div>';
     html += renderParts((pop.roles || []).map(function (role) {
         return { label: role.label, count: role.count, category: role.category || 'rankAndFile', includedInTotal: role.includedInTotal, armor: role.armor, magic: role.magic, pn: role.pn };
@@ -22195,7 +22167,7 @@ function coinText(count, metal) {
     if (!count) return '';
     var forms = metal === 'gold' ? ['золотая', 'золотые', 'золотых'] :
         (metal === 'silver' ? ['серебряная', 'серебряные', 'серебряных'] : ['бронзовая', 'бронзовые', 'бронзовых']);
-    return fmt(count) + ' ' + plural(count, forms[0], forms[1], forms[2]);
+    return fmt(count) + ' ' + plural(count, forms);
 }
 
 function renderCoins(coins) {

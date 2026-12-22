@@ -2,38 +2,14 @@
 // Нормативные тесты II.3a: сокровища Приложения III.
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
 const assert = require('assert');
-
-const ROOT = path.resolve(__dirname, '..', '..');
-const HTML = path.join(ROOT, 'DaD_Hexcrawl.html');
+const { loadRulesEngine } = require('./rules-source.js');
+const { createRunner } = require('./harness.js');
 const FIX = require('./treasure-tables.js');
 
-let passed = 0;
-let failed = 0;
-const failures = [];
+const { test, finish } = createRunner();
 
-function test(name, fn) {
-  try {
-    fn();
-    passed++;
-    console.log('ok   ' + name);
-  } catch (err) {
-    failed++;
-    failures.push({ name, err });
-    console.log('FAIL ' + name + '\n     ' + (err && err.message ? err.message : err));
-  }
-}
-
-function loadEngine() {
-  const html = fs.readFileSync(HTML, 'utf8');
-  const match = html.match(/<script id="psiu316-rules">([\s\S]*?)<\/script>/);
-  if (!match) throw new Error('нет блока psiu316-rules');
-  return new Function(match[1] + '\nreturn PSIU316;')();
-}
-
-const P = loadEngine();
+const P = loadRulesEngine();
 const T = P.treasures;
 const H = P.hoards;
 const rng = (faces) => P.createRollSource(faces);
@@ -736,9 +712,5 @@ test('ogre and trau lairs retain individual treasure presence checks',()=>{
 });
 }
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-if (failed) {
-  failures.forEach(f => console.log('\n[' + f.name + ']\n' + (f.err && f.err.stack ? f.err.stack : f.err)));
-  process.exit(1);
-}
+finish();
 

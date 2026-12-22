@@ -3,39 +3,15 @@
 // каталог 91 формула и «Что при человеке».
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
 const assert = require('assert');
-
-const ROOT = path.resolve(__dirname, '..', '..');
-const HTML = path.join(ROOT, 'DaD_Hexcrawl.html');
+const { loadRulesEngine } = require('./rules-source.js');
+const { createRunner } = require('./harness.js');
 const FIX = require('./human-tables.js');
 const CATALOG = require('./formulas-catalog.json');
 
-let passed = 0;
-let failed = 0;
-const failures = [];
+const { test, finish } = createRunner();
 
-function test(name, fn) {
-  try {
-    fn();
-    passed++;
-    console.log('ok   ' + name);
-  } catch (err) {
-    failed++;
-    failures.push({ name, err });
-    console.log('FAIL ' + name + '\n     ' + (err && err.message ? err.message : err));
-  }
-}
-
-function loadEngine() {
-  const html = fs.readFileSync(HTML, 'utf8');
-  const match = html.match(/<script id="psiu316-rules">([\s\S]*?)<\/script>/);
-  if (!match) throw new Error('нет блока psiu316-rules');
-  return new Function(match[1] + '\nreturn PSIU316;')();
-}
-
-const P = loadEngine();
+const P = loadRulesEngine();
 const H = P.humans;
 const F = P.formulas;
 const rng = (faces) => P.createRollSource(faces);
@@ -702,8 +678,4 @@ test('Заклинатель: верховая езда 8+ и к3 спутник
 
 // ---------- итог ----------
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-if (failed) {
-  failures.forEach(f => console.log('\n[' + f.name + ']\n' + (f.err && f.err.stack ? f.err.stack : f.err)));
-  process.exit(1);
-}
+finish();

@@ -3,19 +3,13 @@
 // Границы численности и сохранение известных решений.
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
 const assert = require('assert');
-const html = fs.readFileSync(path.resolve(__dirname, '../../DaD_Hexcrawl.html'), 'utf8');
-const script = html.match(/<script id="psiu316-rules">([\s\S]*?)<\/script>/)[1];
-const P = new Function(script + '\nreturn PSIU316;')();
+const { loadRulesEngine } = require('./rules-source.js');
+const { createRunner } = require('./harness.js');
+const P = loadRulesEngine();
 const E = P.encounters;
 const L = P.lairs;
-let passed = 0, failed = 0;
-const test = (name, fn) => {
-  try { fn(); passed++; console.log('ok   ' + name); }
-  catch (error) { failed++; console.error('FAIL ' + name + '\n     ' + error.message); }
-};
+const { test, finish } = createRunner();
 const rng = () => P.createRollSource(Array(3000).fill(1));
 
 // Сохранённые независимые компоненты: отклонённый ввод не должен их затронуть.
@@ -430,6 +424,4 @@ test('R01: an existing values key alone does not authorize an unsupported submis
   assert.deepStrictEqual(r.log(), log);
 });
 
-
-console.log('\nГраницы ввода: ' + passed + ' passed, ' + failed + ' failed');
-process.exitCode = failed ? 1 : 0;
+finish();
