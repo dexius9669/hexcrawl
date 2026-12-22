@@ -365,7 +365,32 @@ const winter = (faces,opts={}) => P.journey.weather({season:'winter',start:'До
         assert.match(st.generation.note,/логово/);
         assert.equal(st.discovery.inLair,true);
         assert.equal(st.rolls.length,3);
-        assert.equal(E.advance(E.correct(st,{total:10}),null,dice(Array(200).fill(2))).paused,true);
+        // R07. До решения Рефери нельзя обойти конфликт через логово или обыск.
+        function blocked(encounter) {
+            const before = JSON.stringify(encounter);
+            const rng = dice(Array(200).fill(2));
+            assert.throws(()=>L.fromEncounter(encounter,{mode:'prepare',rng}),/состав отряда/);
+            assert.throws(()=>E.prepareLair(encounter,{},rng),/состав отряда/);
+            assert.throws(()=>E.prepareTreasure(encounter,{},rng),/состав отряда/);
+            assert.equal(L.canSearchParty(encounter),false);
+            assert.throws(()=>L.searchParty(encounter,rng),/обыск/);
+            assert.deepEqual(rng.log(),[]);
+            assert.equal(JSON.stringify(encounter),before);
+        }
+        blocked(st);
+        blocked(E.advance(E.correct(st,{total:2}),null,dice([])));
+        const pending = E.advance(E.correct(st,{total:10,activity:'ambush'}),null,dice([]));
+        assert.equal(pending.paused,true);
+        blocked(pending);
+        const choice = pending.generation.needs[0].options[0];
+        const fixed = E.advance(pending,{decisions:{composition:choice}},dice([]));
+        assert.deepEqual(fixed.rolls,st.rolls);
+        assert.deepEqual(fixed.discovery,st.discovery);
+        assert.equal(L.canSearchParty(fixed),true);
+        const site = L.fromEncounter(fixed,{mode:'prepare',deferTreasure:true,rng:dice(Array(200).fill(2))});
+        assert.equal(site.generated.population,false);
+        assert.equal(site.population.total,10);
+        assert.ok(L.searchParty(fixed,dice(Array(200).fill(2))).entries.length);
         assert.throws(()=>manual('troll',{total:1,context:{lair:true}}),/Нет состава/);
         assert.equal(manual('troll',{total:1}).generation.total,1);
     }

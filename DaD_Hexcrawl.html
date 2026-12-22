@@ -12169,10 +12169,17 @@ var PSIU316 = (function () {
         return false;
     }
 
+    // У встречи может быть итоговый статус «Рефери» даже при готовом отряде.
+    // Здесь важно, завершено ли определение самого состава.
+    function partyNeedsDecision(generation) {
+        return generation?.status === 'referee' || generation?.status === 'needs-decision';
+    }
+
     function lairFromEncounter(encounter, opts) {
         opts = opts || {};
         if (!encounter) throw new Error('Нужна сгенерированная встреча');
         var generation = encounter.generation || encounter;
+        if (partyNeedsDecision(generation)) throw new Error('Сначала уточните состав отряда.');
         var articleId = opts.articleId || encounter.articleId || generation.articleId || generation.people || generation.creatureId || generation.id;
         if (!articleId) throw new Error('Встреча не указывает статью');
         var previous = encounter.lair && (encounter.lair.state || encounter.lair);
@@ -15702,7 +15709,7 @@ var PSIU316 = (function () {
                             location: location
                         });
                         if (!knownFaeCompositions(out.articleId, compositionInput).length) {
-                            out.generation = {status:'referee', kind:'fae', articleId: out.articleId, total: out.input.total,
+                            out.generation = {status:'referee', kind:'fae', articleId: out.articleId,
                                 note: 'Численность ' + out.input.total + ' подходит только для наружной встречи, но обнаружено логово. Уточните численность или контекст (встреча в логове) и примените исправление.',
                                 rolls: [], rng: false, source: REGISTRY[out.articleId].source};
                             encounterTerminal(out, 'referee', { generation: out.generation, note: out.generation.note });
@@ -16204,7 +16211,7 @@ var PSIU316 = (function () {
 
     // Обыск участников не требует создания места, входов или караула.
     function canSearchParty(st) {
-        if (!st.generation?.total || st.generation.status==='needs-decision' || !st.articleId) return false;
+        if (!st.generation?.total || partyNeedsDecision(st.generation) || !st.articleId) return false;
         const kind = LAIR_CLASS[lairBaseId(st.articleId)]?.treasure;
         return ['goblin','troll','dwarf','special:ogre','special:trau'].includes(kind);
     }
@@ -16857,7 +16864,7 @@ var PSIU316 = (function () {
             },
             start: lairStart,
             finish: lairFinish,
-            canSearchParty, searchParty, resolvePartyLoot,
+            partyNeedsDecision, canSearchParty, searchParty, resolvePartyLoot,
             loot: (lair,rng) => lair.treasure || lairBuildTreasure(lair,lair.values,rng) || {status:'none',entries:[]},
             create: lairCreate,
             fromEncounter: lairFromEncounter,
@@ -20832,7 +20839,8 @@ function renderEncounter() {
     if (st.reinforcements) {
         body += '<div class="enc-step"><div class="enc-label">Подкрепления</div><div class="enc-val">' + renderReinforcements(st.reinforcements) + '</div></div>';
     }
-    var canInteract = status !== 'avoided' && status !== 'signs' && status !== 'no-encounter';
+    var canInteract = !P.lairs.partyNeedsDecision(st.generation) &&
+        status !== 'avoided' && status !== 'signs' && status !== 'no-encounter';
     var shared = state.lair && state.lairOrigin === 'encounter' ? state.lair : null;
     if (st.lair) {
         body += '<div class="enc-step"><div class="enc-label">Логово</div><div class="enc-val">' + renderLairCompact(st.lair) +
@@ -21153,6 +21161,7 @@ function renderEncounterExtras(st) {
         ['ambush', 'hiding', 'foraging', 'marching', 'positioned', 'searching'].map(function (id) { return '<option value="' + id + '">' + esc(ACTIVITY_LABELS[id]) + '</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>Численность</span><input type="number" id="encCorrectTotal" min="1" max="100000" inputmode="numeric" placeholder="не менять"></label>' +
         '</div><div class="psiu-actions"><button class="tool-btn" type="button" data-act="correct-apply">Применить исправление</button></div>';
+    if (P.lairs.partyNeedsDecision(st.generation)) return html + '</details>';
     if (st.status !== 'avoided' && st.status !== 'signs') {
         if (!st.surprise || st.surprise.status === 'not-rolled') {
             html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="surprise-roll">Проверить внезапность</button>';
