@@ -6,12 +6,45 @@ const fixture = fs.readFileSync(__dirname+'/rules316/fixtures/campaign-ii6b.json
 const campaign = 'psiu316CampaignV1';
 const key = 'psiu:map:XVIII';
 
+async function testLairConflict(page) {
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','daily');
+    await page.selectOption('#encTerrain','forest');
+    await page.click('#encDetails summary');
+    await page.selectOption('#preparedMode','article');
+    await page.fill('#encArticle','Тролль');
+    await page.fill('#encTotal','1');
+    await page.evaluate(()=>{
+        const faces = [5,6,1];
+        Math.random = () => ((faces.shift() || 2)-0.5)/6;
+    });
+    await page.click('#encGenerate');
+    const output = page.locator('#encOutput');
+    const actions = output.locator('[data-act=lair-prepare], [data-act=treasure-prepare]');
+    assert.match(await output.innerText(),/обнаружено логово/);
+    assert.equal(await actions.count(),0);
+    await output.locator('summary').filter({hasText:'Исправления'}).click();
+    await page.fill('#encCorrectTotal','10');
+    await page.selectOption('#encCorrectActivity','ambush');
+    await page.click('[data-act=correct-apply]');
+    assert.equal(await actions.count(),0);
+    await page.click('[data-act=pending-continue]');
+    assert.match(await output.innerText(),/Тролль × 10/);
+    assert.equal(await actions.count(),2);
+    await page.click('[data-act=treasure-prepare]');
+    assert.match(await output.innerText(),/Общий клад троллей/);
+    await page.click('[data-act=lair-prepare]');
+    await page.click('[data-tab=encounter]');
+    assert.match(await output.innerText(),/Тролль × 10[\s\S]*10 обитателей/);
+}
+
 async function test(page) {
     const errors = [];
     page.on('pageerror', e => { errors.push(e); console.error(e); });
     page.on('dialog', d => d.accept());
     page.setDefaultTimeout(3000);
     await page.goto(url);
+    await testLairConflict(page);
     async function load(data) {
         await page.evaluate(data => {localStorage.clear(); Object.assign(localStorage, data);}, data);
         await page.reload();
