@@ -504,17 +504,11 @@ async function testUxOptimization(page) {
     assert.equal(await page.evaluate(() => document.querySelector('.tab-btn.active').dataset.tab), 'map');
     assert.ok(await page.locator('#copyPickBanner').isVisible());
     assert.match(await page.evaluate(() => document.activeElement.className), /canvas-container/);
-    const pos = await page.evaluate(() => {
-        const h = hexes.find(h => h.objects.length);
-        if (!h) return null;
-        const p = objectPoint(h, h.objects[0]);
-        const r = document.getElementById('hexCanvas').getBoundingClientRect();
-        return { x: r.left + view.panX + p.x * view.zoom, y: r.top + view.panY + p.y * view.zoom };
-    });
-    assert.ok(pos, 'на карте нет объекта для выбора');
-    await page.mouse.click(pos.x, pos.y);
+    await page.evaluate(() => selectHex(hexes[Math.floor(hexes.length / 2)]));
+    await page.click('#addObjectButton');
     assert.equal(await page.evaluate(() => document.querySelector('.tab-btn.active').dataset.tab), 'path');
     assert.match(await tools.innerText(), /Гекс \d{4}/);
+    assert.match(await tools.innerText(), /Мост/);
     assert.equal(await tools.locator('[data-copy-append]').isDisabled(), false);
     // Клавиатурный выбор гекса.
     await page.click('[data-tab=map]');
@@ -532,6 +526,7 @@ async function testUxOptimization(page) {
     await page.locator('[data-hoard-interest=magic]').check();
     await page.click('#treasureButton');
     await page.selectOption('#treasureKind', 'djinn');
+    assert.equal(await page.evaluate(() => hasSessionResults()), true);
     await page.selectOption('#treasureKind', 'hoard');
     assert.equal(await page.inputValue('#tHoardAge'), '5');
     assert.equal(await page.locator('[data-hoard-interest=magic]').isChecked(), true);

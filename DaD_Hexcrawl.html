@@ -4130,14 +4130,16 @@ function hasManualWork() {
 
 function hasSessionResults() {
     if (typeof hexHistory !== 'undefined' && hexHistory.hist.length) return true;
+    if (window.hasCachedSessionResults && window.hasCachedSessionResults()) return true;
     var ids = ['rollResult','encOutput','lairOutput','treasureOutput','encDragonResult','trResult','horseResult','navResult','weatherResult','suppliesResult','windResult','sailResult','stormResult','crossingResult','lairPlaceResult','searchResult'];
     return ids.some(function (id) {
         var out = document.getElementById(id);
         if (!out || !out.textContent.trim()) return false;
-        if (out.querySelector(':scope > .empty:only-child')) return false;
-        if (out.querySelector(':scope > .hint:only-child')) return false;
-        if (out.querySelector(':scope > .psiu-error[data-runtime-error]:only-child')) return false;
-        return true;
+        return Array.from(out.children).some(function (node) {
+            if (node.classList.contains('empty') || node.classList.contains('hint')) return false;
+            if (node.classList.contains('psiu-error') && node.hasAttribute('data-runtime-error')) return false;
+            return true;
+        });
     });
 }
 
@@ -4187,7 +4189,8 @@ function saveMapState() {
         mapStatus.textContent = 'Карта сохранена';
     } catch (error) {
         mapLocked = true;
-        mapStatus.textContent = error.message + ' Сохранение остановлено. Выгрузите JSON.';
+        ensureStartNewMapAction();
+        mapStatus.textContent = error.message + ' Сохранение остановлено. Выгрузите JSON или начните новую карту.';
     }
 }
 
@@ -4302,6 +4305,25 @@ function applyMapState(data, source) {
     return true;
 }
 
+function mapReadErrorText(error) {
+    if (error && error.name === 'SyntaxError') return 'Файл не является корректным JSON.';
+    return error && error.message ? error.message : 'Не удалось прочитать запись.';
+}
+
+function ensureStartNewMapAction() {
+    const archive = document.getElementById('sources');
+    if (!archive) return;
+    archive.hidden = false;
+    archive.open = true;
+    if (document.getElementById('startNewMapButton')) return;
+    const startNew = document.createElement('button');
+    startNew.type = 'button';
+    startNew.id = 'startNewMapButton';
+    startNew.textContent = 'Начать новую карту (перезаписать сохранение)';
+    startNew.onclick = startNewMapFromLock;
+    archive.append(startNew);
+}
+
 function extractMap(doc) {
     if (doc && doc.schemaVersion != null) {
         if (doc.schemaVersion !== 1 || typeof doc.id !== 'string' || !doc.id ||
@@ -4337,12 +4359,12 @@ function restoreMapState() {
             if (raw === null) continue;
             const doc = JSON.parse(raw);
             const data = extractMap(doc);
-            if (key.startsWith(campaignKey) !== (doc.schemaVersion === 1)) throw new Error();
+            if (key.startsWith(campaignKey) !== (doc.schemaVersion === 1)) throw new Error('Ключ сохранения не соответствует формату записи.');
             records.push({ key, doc, data, raw });
         } catch (error) {
             if (raw == null || key === standaloneKey) mapLocked = true;
             damaged = true;
-            if (raw != null) records.push({key, raw, error: error && error.message ? error.message : ''});
+            if (raw != null) records.push({key, raw, error: mapReadErrorText(error)});
         }
     }
     const current = records.find(r => r.key === standaloneKey);
@@ -4368,9 +4390,13 @@ function restoreMapState() {
             const button = document.createElement('button');
             button.textContent = 'Открыть карту';
             button.onclick = () => {
-                if (!confirm('Заменить текущую карту выбранной?')) return;
+                const warning = 'Заменить текущую карту выбранной?' + (mapLocked ? ' Автосохранение будет возобновлено, сохранённая карта перезаписана.' : '');
+                if (!confirm(warning)) return;
                 applyMapState(extractMap(JSON.parse(row.raw)), 'import');
-                if (needsChoice && mapToken === null) mapLocked = false;
+                if (mapLocked) {
+                    mapLocked = false;
+                    try { mapToken = localStorage.getItem(standaloneKey); } catch (e) { mapToken = null; }
+                }
                 saveMapState();
             };
             line.append(' ', button);
@@ -4378,12 +4404,7 @@ function restoreMapState() {
         archive.append(line);
     }
     if (mapLocked) {
-        archive.open = true;
-        const startNew = document.createElement('button');
-        startNew.type = 'button';
-        startNew.textContent = 'Начать новую карту (перезаписать сохранение)';
-        startNew.onclick = startNewMapFromLock;
-        archive.append(startNew);
+        ensureStartNewMapAction();
         mapStatus.textContent = 'Автосохранение остановлено. Проверьте прежние сохранения, начните новую карту или выгрузите JSON.';
     }
     if (current?.data) return applyMapState(current.data, 'local');
@@ -5301,8 +5322,7 @@ function importJsonFile(file) {
             if (!applyMapState(data, 'import')) throw new Error('bad map');
             saveMapState();
         } catch (e) {
-            const reason = e && e.message ? ': ' + e.message : '.';
-            placementNote = 'Не удалось прочитать JSON карты' + reason;
+            placementNote = 'Не удалось прочитать JSON карты: ' + mapReadErrorText(e);
             document.getElementById('placementNote').textContent = placementNote;
             mapStatus.textContent = placementNote;
         }
@@ -6772,6 +6792,13 @@ function invalidateTreasureResult() {
     state.treasure = null;
     renderTreasureTab();
 }
+window.hasCachedSessionResults = function () {
+    if (state.encounter || state.town || state.treasure) return true;
+    if (treasureResults.size) return true;
+    return Array.from(encounterResults.values()).some(function (saved) {
+        return saved && (saved.encounter || saved.town);
+    });
+};
 
 let displayedMode = $('encMode').value;
 function switchEncounterMode() {
@@ -8547,11 +8574,12 @@ function onCreateDragon() {
 function onDragonClick(event) {
     var button = event.target.closest('button[data-act]');
     if (!button || !state.dragon) return;
+    var act = button.getAttribute('data-act');
+    if (!act || act.indexOf('dragon-') !== 0) return;
     if (state.busy) return;
     state.busy = true;
     clearError('encDragonResult');
     try {
-        var act = button.getAttribute('data-act');
         var dragon = state.dragon.dragon;
         if (act === 'dragon-age') {
             var age = readNumber($('dragonAgeStep'), 'Возрастная ступень', dragon.ageStepRange[0], dragon.ageStepRange[1], false);
@@ -9466,8 +9494,10 @@ const ENCOUNTER_LOCAL_FIELDS = new Set(['district','vicinity','townTime','townKn
 const ENCOUNTER_DAILY_FIELDS = new Set(['preparedMode','preparedText']);
 function encounterFieldAffectsMode(mode, fieldId) {
     if (fieldId === 'encMode') return false;
-    if (ENCOUNTER_LOCAL_FIELDS.has(fieldId)) return mode === 'town' || mode === 'outskirts';
+    const local = mode === 'town' || mode === 'outskirts';
+    if (ENCOUNTER_LOCAL_FIELDS.has(fieldId)) return local;
     if (ENCOUNTER_DAILY_FIELDS.has(fieldId)) return mode === 'daily';
+    if (local) return fieldId === 'encTerrain';
     if (fieldId === 'encTerrain') return mode !== 'manual';
     return true;
 }
@@ -9521,7 +9551,13 @@ function initUi() {
     town.districts.forEach(([name],i)=>$('district').add(new Option(name,String(i))));
     for (const id of ['district','townTime','townKnown']) $(id).onchange = syncDistrict;
     $('encOutput').addEventListener('click',localAction);
-    $('encMode').addEventListener('change',()=>{ if ($('encMode').value==='outskirts') $('townTime').value='auto'; });
+    $('encMode').addEventListener('change',()=>{
+        if ($('encMode').value === 'outskirts' && $('townTime').value !== 'auto') {
+            $('townTime').value = 'auto';
+            encounterResults.delete('town');
+            if (displayedMode === 'town') state.town = null;
+        }
+    });
     initLairForm();
     syncEncMode();
     syncTreasureFields();
