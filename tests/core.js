@@ -5,7 +5,10 @@ checkScriptSyntax(html);
 // @ac-rules-file — внешний скрипт правил на прежнем месте, inline-блока нет.
 assert.match(html, /<script src="js\/psiu316-rules\.js"><\/script>/);
 assert.doesNotMatch(html, /<script id="psiu316-rules">/);
-assert.ok(html.indexOf('<script src="js/psiu316-rules.js"></script>') < html.indexOf('<script id="psiu316-ui">'));
+const rulesTag = html.indexOf('<script src="js/psiu316-rules.js"></script>');
+assert.ok(rulesTag > html.indexOf('</footer>'));
+assert.ok(rulesTag < html.indexOf('function belongsToHex'));
+assert.ok(rulesTag < html.indexOf('<script id="psiu316-ui">'));
 assert.match(readRulesSource(), /var PSIU316 = \(function \(\) \{/);
 // @ac-rules-behavior — PSIU316 собирается из js-файла и работает как прежде.
 const P = loadRulesEngine();

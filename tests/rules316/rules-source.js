@@ -40,6 +40,7 @@ function loadRulesEngine() {
 
 function checkScriptSyntax(html) {
   for (const block of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) new Function(block[1]);
+  if (!fs.existsSync(RULES_PATH)) throw new Error('Нет файла js/psiu316-rules.js');
   for (const file of fs.readdirSync(JS_DIR).filter((name) => name.endsWith('.js')).sort()) {
     new Function(fs.readFileSync(path.join(JS_DIR, file), 'utf8'));
   }

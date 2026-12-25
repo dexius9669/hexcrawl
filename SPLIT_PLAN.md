@@ -83,14 +83,13 @@
 
 ## 5. Правки тестов (в том же PR, что и этап 1)
 
-1. **`tests/core.js`**:
-   - Сейчас вытаскивает правила regex'ом
-     `<script id="psiu316-rules">([\s\S]*?)</script>` из HTML.
-     Заменить на чтение `js/psiu316-rules.js` и обёртку
-     `new Function(src + ';return PSIU316')()` — семантика та же.
-   - Цикл проверки синтаксиса продолжает проверять `<script>`-блоки
-     HTML-файла **и** пройтись по всем `js/*.js` тем же `new Function`.
-   - Все существующие assert'ы (гоблины, логова, asrai, сокровища) не менять.
+1. **`tests/core.js` и `tests/rules316/rules-source.js`** (выполнено 25.12.2026):
+   - правила читаются из `js/psiu316-rules.js` (`readRulesSource()`), а не
+     извлекаются regex'ом из HTML; `loadRulesEngine()` собирает `PSIU316`
+     через `new Function(src + ';return PSIU316')()` — семантика та же;
+   - `checkScriptSyntax()` проверяет `<script>`-блоки HTML-файла **и** все
+     `js/*.js` тем же `new Function`; при отсутствии файла — понятная ошибка;
+   - все существующие assert'ы (гоблины, логова, asrai, сокровища) сохранены.
 2. **`tests/ui.js`**: не требует правок по существу — страница грузится по
    URL, `src`-скрипты подхватятся автоматически. Проверить, что нет
    expectations по количеству `<script>`-блоков.
@@ -122,7 +121,7 @@
 
 ## 8. Порядок работ и верификация
 
-1. Ветка `refactor/hexcrawl-xviii`, свежая с origin.
+1. Ветка `ai/hexcrawl-rules-split-hexcrawl` (SDLC v4; сделано 25.12.2026).
 2. Дословный перенос блока правил в `js/psiu316-rules.js` + замена на
    `<script src>` в HTML. **Ноль изменений логики.**
 3. Правки `tests/core.js` (§5.1).
