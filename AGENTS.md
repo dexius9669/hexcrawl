@@ -1,6 +1,10 @@
 # Hexcrawl
+Процесс поставки: .sdlc/AGENTS.md
 Open index.html or DaD_Hexcrawl.html directly. No build, server or runtime dependencies.
-Use refactor/hexcrawl-xviii. Keep the XVIII source outside the tree. Never write
+The page loads js/psiu316-rules.js as a classic script: keep js/ next to the HTML;
+ES modules are forbidden (file:// CORS).
+Use ai/<id>-hexcrawl for changes (SDLC v4; see .sdlc/AGENTS.md).
+Keep the XVIII source outside the tree. Never write
 legacy map or campaign keys. Only map and theme persist. Preserve the II.6b fixture.
 Keep RNG out of rendering and storage. Validate script syntax and git diff --check.
 
