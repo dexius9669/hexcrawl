@@ -9462,12 +9462,29 @@ function initJourney() {
   $('pathTab').addEventListener('change', onPathFieldChange);
 }
 
+const ENCOUNTER_LOCAL_FIELDS = new Set(['district','vicinity','townTime','townKnown','townReplace','rich','foreign','threat','townRandom','village']);
+const ENCOUNTER_DAILY_FIELDS = new Set(['preparedMode','preparedText']);
+function encounterFieldAffectsMode(mode, fieldId) {
+    if (fieldId === 'encMode') return false;
+    if (ENCOUNTER_LOCAL_FIELDS.has(fieldId)) return mode === 'town' || mode === 'outskirts';
+    if (ENCOUNTER_DAILY_FIELDS.has(fieldId)) return mode === 'daily';
+    if (fieldId === 'encTerrain') return mode !== 'manual';
+    return true;
+}
 function invalidateEncounterResult(event) {
-    if (event && event.target && event.target.id === 'encMode') return;
-    if (!state.encounter && !state.town) return;
-    state.encounter = null;
-    state.town = null;
-    if (typeof displayedMode !== 'undefined') encounterResults.delete(displayedMode);
+    const fieldId = event && event.target ? event.target.id : '';
+    if (!fieldId || fieldId === 'encMode') return;
+    let currentCleared = false;
+    if ((state.encounter || state.town) && encounterFieldAffectsMode(displayedMode, fieldId)) {
+        state.encounter = null;
+        state.town = null;
+        encounterResults.delete(displayedMode);
+        currentCleared = true;
+    }
+    Array.from(encounterResults.keys()).forEach(function (mode) {
+        if (encounterFieldAffectsMode(mode, fieldId)) encounterResults.delete(mode);
+    });
+    if (!currentCleared) return;
     clearError('encOutput');
     $('encOutput').innerHTML = '<p class="hint">Параметры изменены — выполните расчёт заново.</p>';
 }
