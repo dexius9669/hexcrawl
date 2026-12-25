@@ -10,7 +10,7 @@ assert.ok(rulesTag > html.indexOf('</footer>'));
 assert.ok(rulesTag < html.indexOf('function belongsToHex'));
 assert.ok(rulesTag < html.indexOf('<script id="psiu316-ui">'));
 assert.match(readRulesSource(), /var PSIU316 = \(function \(\) \{/);
-// @ac-rules-behavior — PSIU316 собирается из js-файла и работает как прежде.
+// @ac-rules-logic — PSIU316 собирается из js-файла и работает как прежде.
 const P = loadRulesEngine();
 const rng = P.createRollSource;
 const outside = P.encounters.run({mode:'manual',articleId:'goblin',total:30},rng([5,4,2,2,2,2,2]));

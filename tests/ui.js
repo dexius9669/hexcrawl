@@ -38,7 +38,7 @@ async function testLairConflict(page) {
     assert.match(await output.innerText(),/Тролль × 10[\s\S]*10 обитателей/);
 }
 
-// @ac-rules-behavior — браузерные сценарии страницы через file:// после выноса правил.
+// @ac-rules-ui — браузерные сценарии страницы через file:// после выноса правил.
 async function test(page) {
     const errors = [];
     page.on('pageerror', e => { errors.push(e); console.error(e); });
