@@ -1,4 +1,5 @@
 # Hexcrawl
+Процесс поставки: .sdlc/AGENTS.md
 Open index.html or DaD_Hexcrawl.html directly. No build, server or runtime dependencies.
 Use refactor/hexcrawl-xviii. Keep the XVIII source outside the tree. Never write
 legacy map or campaign keys. Only map and theme persist. Preserve the II.6b fixture.
