@@ -4098,6 +4098,19 @@ function hasManualWork() {
     });
 }
 
+function hasSessionResults() {
+    if (typeof hexHistory !== 'undefined' && hexHistory.hist.length) return true;
+    var ids = ['rollResult','encOutput','lairOutput','treasureOutput','encDragonResult','trResult','horseResult','navResult','weatherResult','suppliesResult','windResult','sailResult','stormResult','crossingResult','lairPlaceResult','searchResult'];
+    return ids.some(function (id) {
+        var out = document.getElementById(id);
+        if (!out || !out.textContent.trim()) return false;
+        if (out.querySelector(':scope > .empty:only-child')) return false;
+        if (out.querySelector(':scope > .hint:only-child')) return false;
+        if (out.querySelector(':scope > .psiu-error[data-runtime-error]:only-child')) return false;
+        return true;
+    });
+}
+
 function serializeMapState() {
     return {
         version: 4,
@@ -4269,6 +4282,16 @@ function extractMap(doc) {
     return validateMap(doc);
 }
 
+function startNewMapFromLock() {
+    if (!confirm('Начать новую карту? Повреждённое или конфликтующее сохранение будет перезаписано.')) return;
+    mapLocked = false;
+    try { mapToken = localStorage.getItem(standaloneKey); } catch (e) { mapToken = null; }
+    initMap({ silent: true });
+    saveMapState();
+    const archive = document.getElementById('sources');
+    if (archive) archive.open = false;
+}
+
 function restoreMapState() {
     const archive = document.getElementById('sources');
     const campaignKey = 'psiu316CampaignV1';
@@ -4286,10 +4309,10 @@ function restoreMapState() {
             const data = extractMap(doc);
             if (key.startsWith(campaignKey) !== (doc.schemaVersion === 1)) throw new Error();
             records.push({ key, doc, data, raw });
-        } catch {
+        } catch (error) {
             if (raw == null || key === standaloneKey) mapLocked = true;
             damaged = true;
-            if (raw != null) records.push({key, raw});
+            if (raw != null) records.push({key, raw, error: error && error.message ? error.message : ''});
         }
     }
     const current = records.find(r => r.key === standaloneKey);
@@ -4321,12 +4344,17 @@ function restoreMapState() {
                 saveMapState();
             };
             line.append(' ', button);
-        } else line.append(' · ошибка чтения');
+        } else line.append(' · ошибка чтения' + (row.error ? ': ' + row.error : ''));
         archive.append(line);
     }
     if (mapLocked) {
         archive.open = true;
-        mapStatus.textContent = 'Автосохранение остановлено. Проверьте прежние сохранения или выгрузите JSON.';
+        const startNew = document.createElement('button');
+        startNew.type = 'button';
+        startNew.textContent = 'Начать новую карту (перезаписать сохранение)';
+        startNew.onclick = startNewMapFromLock;
+        archive.append(startNew);
+        mapStatus.textContent = 'Автосохранение остановлено. Проверьте прежние сохранения, начните новую карту или выгрузите JSON.';
     }
     if (current?.data) return applyMapState(current.data, 'local');
     if (!mapLocked && latest.length) {
@@ -4708,6 +4736,8 @@ function bindToolbarUi() {
         if (b) b.addEventListener('click', function () { setDrawTool(p[1]); });
     });
     document.getElementById('toolClear').addEventListener('click', function () {
+        if (!mapFeatures.length) return;
+        if (!confirm('Очистить все линии, дороги и реки?')) return;
         mapFeatures = [];
         scheduleSave();
         renderScreen();
@@ -5009,8 +5039,12 @@ function bindWindowUi() {
             }
         }, 120);
     });
-    window.addEventListener('beforeunload', function () {
+    window.addEventListener('beforeunload', function (e) {
         if (saveTimer) saveMapState();
+        if (hasSessionResults()) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
     });
 }
 
@@ -5203,8 +5237,10 @@ function importJsonFile(file) {
             if (!applyMapState(data, 'import')) throw new Error('bad map');
             saveMapState();
         } catch (e) {
-            placementNote = 'Не удалось прочитать JSON карты.';
+            const reason = e && e.message ? ': ' + e.message : '.';
+            placementNote = 'Не удалось прочитать JSON карты' + reason;
             document.getElementById('placementNote').textContent = placementNote;
+            mapStatus.textContent = placementNote;
         }
     };
     reader.readAsText(file);
@@ -5303,6 +5339,8 @@ function rollOneHex() {
 }
 
 function clearHistory() {
+    if (!hexHistory.hist.length) return;
+    if (!confirm('Очистить историю бросков?')) return;
     hexHistory.hist = []; hexHistory.counter = 0; hexHistory.terrain = null;
     document.getElementById('rollCounter').innerText = 'Гексов: 0';
     document.getElementById('rollResult').innerHTML = '<p class="empty">Нажмите «Бросить гекс», чтобы получить один гекс.</p>';
@@ -8174,11 +8212,13 @@ function onTreasureGenerate(event) {
 function onTreasureClick(event) {
     var button = event.target.closest('button[data-act]');
     if (!button) return;
+    var act = button.getAttribute('data-act');
+    if (['verify','profile-expand','profile-complete','sword-claim','hoard-expand','hoard-expand-all'].indexOf(act) < 0) return;
     if (state.busy) return;
+    var outId = event.currentTarget && event.currentTarget.id ? event.currentTarget.id : 'treasureOutput';
     state.busy = true;
-    clearError('treasureOutput');
+    clearError(outId);
     try {
-        var act = button.getAttribute('data-act');
         var owner = button.getAttribute('data-owner') || 'tab';
         if (act === 'verify') {
             P.treasures.finds.verify(findItem(state,button.dataset.itemRef),source());
@@ -8215,7 +8255,7 @@ function onTreasureClick(event) {
             refreshTreasureOwners(owner);
         }
     } catch (error) {
-        showError('treasureOutput', error);
+        showError(outId, error);
     } finally {
         state.busy = false;
     }
