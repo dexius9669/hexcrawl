@@ -1,6 +1,11 @@
 const assert = require('node:assert/strict');
-const { readHtml, loadRulesEngine, checkScriptSyntax } = require('./rules316/rules-source.js');
-checkScriptSyntax(readHtml());
+const { readHtml, readRulesSource, loadRulesEngine, checkScriptSyntax } = require('./rules316/rules-source.js');
+const html = readHtml();
+checkScriptSyntax(html);
+assert.match(html, /<script src="js\/psiu316-rules\.js"><\/script>/);
+assert.doesNotMatch(html, /<script id="psiu316-rules">/);
+assert.ok(html.indexOf('<script src="js/psiu316-rules.js"></script>') < html.indexOf('<script id="psiu316-ui">'));
+assert.match(readRulesSource(), /var PSIU316 = \(function \(\) \{/);
 const P = loadRulesEngine();
 const rng = P.createRollSource;
 const outside = P.encounters.run({mode:'manual',articleId:'goblin',total:30},rng([5,4,2,2,2,2,2]));
