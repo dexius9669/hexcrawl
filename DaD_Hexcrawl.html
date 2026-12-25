@@ -4401,6 +4401,7 @@ function updateObjectPanel() {
     } else {
         list.innerHTML = objects.map(function (o) {
             const selected = o === selectedObject ? ' selected' : '';
+            const rawLabel = objectTypeLabel(o) + (o.name ? ' — ' + o.name : '');
             const name = o.name ? ' — ' + escHtml(o.name) : '';
             const color = o.kind === 'settlement' ? MAP_PALETTE.accentGold : (MAP_OBJECT_TYPES[o.kind] ? MAP_OBJECT_TYPES[o.kind].color : MAP_PALETTE.inkSoft);
             return '<div class="obj-row' + selected + '">' +
@@ -4409,7 +4410,7 @@ function updateObjectPanel() {
                 '<span class="obj-main"><span class="obj-name">' + escHtml(objectTypeLabel(o)) + name + '</span>' +
                 '<span class="obj-pos">' + escHtml(objectPositionText(h, o)) + '</span></span>' +
                 '</button>' +
-                '<button class="obj-del" data-del-id="' + escHtml(o.id) + '" title="Удалить" aria-label="Удалить объект: ' + escHtml(objectTypeLabel(o) + name) + '">×</button>' +
+                '<button class="obj-del" data-del-id="' + escHtml(o.id) + '" title="Удалить" aria-label="Удалить объект: ' + escHtml(rawLabel) + '">×</button>' +
                 '</div>';
         }).join('');
     }
@@ -4543,6 +4544,8 @@ function addObject() {
     renderScreen();
     updateHexPanel();
     updateObjectPanel();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
+    if (window.finishCopyPickIfSelected) window.finishCopyPickIfSelected();
 }
 
 function hitTestObject(x, y) {
@@ -4772,6 +4775,7 @@ function bindObjectPanelUi() {
             scheduleSave();
             renderScreen();
             updateObjectPanel();
+            if (window.refreshCopyTargets) window.refreshCopyTargets();
         } else if (e.target.id === 'objNumber') {
             if (!e.target.reportValidity()) return;
             selectedObject.poi = e.target.value ? e.target.valueAsNumber : undefined;
@@ -4945,6 +4949,7 @@ function bindCanvasUi() {
             }
             renderScreen();
         }
+        if (window.refreshCopyTargets) window.refreshCopyTargets();
         if (objectPointerSelect) {
             objectPointerSelect = false;
             if (window.finishCopyPickIfSelected) window.finishCopyPickIfSelected();
@@ -5350,6 +5355,8 @@ function showTab(name) {
     if (shell) shell.dataset.screen = name;
     if (name === 'path') document.getElementById('useMapTerrain').hidden = !selectedHex;
     if (name === 'map') onMapShown();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
+    if (window.cancelCopyPickOnTab) window.cancelCopyPickOnTab(name);
 }
 
 document.querySelectorAll('.tab-btn').forEach(function (b) {
@@ -5410,6 +5417,7 @@ var state = {
     lair: null,
     lairView: null,
     lairOrigin: null,
+    lairFromEncounter: false,
     dragon: null,
     travel: null,
     navigation: null,
@@ -6650,6 +6658,10 @@ function restoreTreasureFields(kind) {
         if (el.type === 'checkbox') el.checked = !!values[key];
         else el.value = values[key];
     });
+    if (kind === 'human') {
+        const circumstance = $('tHumanCircumstance');
+        if (circumstance && circumstance.onchange) circumstance.onchange();
+    }
 }
 function invalidateTreasureResult() {
     snapshotTreasureFields(displayedTreasureKind);
@@ -7031,6 +7043,10 @@ function syncLairFormToResult(articleId, typeId) {
     syncLairForm();
     var type = $('lairType');
     if (type && typeId && Array.from(type.options).some(function (o) { return o.value === typeId; })) type.value = typeId;
+    if (articleId === 'djinn') {
+        var kind = $('lairKind');
+        if (kind && typeId && Array.from(kind.options).some(function (o) { return o.value === typeId; })) kind.value = typeId;
+    }
 }
 
 function prepareLairFromEncounter(open) {
@@ -7044,6 +7060,7 @@ function prepareLairFromEncounter(open) {
         state.lair = st.lair.state || st.lair;
         state.lairView = st.lair;
         state.lairOrigin = 'encounter';
+        state.lairFromEncounter = true;
         syncLairFormToResult(st.articleId, (state.lairView && state.lairView.type && state.lairView.type.id) || (state.lair && state.lair.type && state.lair.type.id));
         renderLair();
         if (open) switchTab('lair');
@@ -7061,6 +7078,7 @@ function prepareLairFromEncounter(open) {
     state.lairView = view;
     if (st.context?.lair && st.treasure?.entries) full.treasure = view.treasure = st.treasure;
     state.lairOrigin = 'encounter';
+    state.lairFromEncounter = true;
     st.lair = full;
     syncLairFormToResult(articleId, full.type && full.type.id);
     renderEncounter();
@@ -7163,7 +7181,7 @@ function syncLairForm() {
 function onLairGenerate(event) {
     event.preventDefault();
     if (state.busy) return;
-    if (state.lair && state.lairOrigin === 'encounter') {
+    if (state.lair && state.lairFromEncounter) {
         if (!confirm('Логово уже подготовлено из встречи. Создать новое логово и заменить его?')) return;
     }
     clearError('lairOutput');
@@ -7208,6 +7226,7 @@ function onLairGenerate(event) {
         state.lair = full;
         state.lairView = view;
         state.lairOrigin = 'independent';
+        state.lairFromEncounter = false;
         renderLair();
     } catch (error) {
         showError('lairOutput', error);
@@ -8512,7 +8531,8 @@ function startCopyPick(id) {
     copyPick = { id: id, tab: document.querySelector('.tab-btn.active')?.dataset.tab || 'roll' };
     setCopyPickBanner(true);
     showTab('map');
-    if (canvas) canvas.focus();
+    const mapCanvasContainer = document.querySelector('.canvas-container');
+    if (mapCanvasContainer) mapCanvasContainer.focus();
     const status = tools.querySelector('[data-copy-status]');
     if (status) status.textContent = '';
 }
@@ -8580,6 +8600,12 @@ function initCopy() {
     }
     window.refreshCopyTargets = refreshCopyTargets;
     window.finishCopyPickIfSelected = finishCopyPickIfSelected;
+    window.cancelCopyPickOnTab = function (name) {
+        if (copyPick && name !== 'map') {
+            copyPick = null;
+            setCopyPickBanner(false);
+        }
+    };
     document.getElementById('copyPickCancel').addEventListener('click', cancelCopyPick);
     document.querySelectorAll('.tab-btn').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -9278,8 +9304,8 @@ function initJourney() {
   function clearTaskResult(key) {
     const ids = {travel: 'trResult'};
     const out = $(ids[key] || (key + 'Result'));
-    if (!out || !out.innerHTML.trim()) return;
-    out.innerHTML = '<p class="hint">Параметры изменены — выполните расчёт заново.</p>';
+    const stale = '<p class="hint">Параметры изменены — выполните расчёт заново.</p>';
+    if (out && out.innerHTML.trim()) out.innerHTML = stale;
     if (key === 'weather') {
       forecast = null;
       $('forecastDay').hidden = true;
@@ -9288,8 +9314,13 @@ function initJourney() {
       $('useWind').hidden = true;
     } else if (key === 'travel') {
       state.travel = null;
+      state.drivenHorses = null;
+      const horse = $('horseResult');
+      if (horse && horse.innerHTML.trim()) horse.innerHTML = stale;
     } else if (key === 'nav') {
       state.navigation = null;
+      state.randomDirection = null;
+      state.withinHex = null;
       $('navDiscover').disabled = true;
     }
   }
@@ -9317,6 +9348,7 @@ function invalidateLairResult() {
     state.lair = null;
     state.lairView = null;
     state.lairOrigin = null;
+    state.lairFromEncounter = false;
     clearError('lairOutput');
     $('lairOutput').innerHTML = '<p class="hint">Параметры изменены — выполните расчёт заново.</p>';
 }
