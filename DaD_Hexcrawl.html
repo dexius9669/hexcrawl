@@ -847,6 +847,7 @@ textarea:disabled {
     margin: var(--s2) 0 0;
     padding: 0;
     border-top: var(--border-w) solid var(--border);
+    font-variant-numeric: tabular-nums;
 }
 
 .facts > div {
@@ -1654,6 +1655,30 @@ div.enc-cache {
 
 .copy-pick-banner[hidden] { display: none; }
 
+.tool-field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    color: var(--text-2);
+    font-size: var(--text-sm);
+}
+
+.tool-field select { min-width: 8rem; }
+
+.object-type-field {
+    flex: 1 1 14rem;
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    min-width: 0;
+    color: var(--text-2);
+    font-size: var(--text-sm);
+}
+
+.object-type-field select { flex: 1 1 auto; min-width: 0; }
+
+.hoard-interests { flex: 1 1 100%; }
+
 .psiu-decision {
     margin: var(--s3) 0;
     padding: var(--s3);
@@ -1824,7 +1849,7 @@ div.enc-cache {
     <div class="roll-layout">
         <div class="panel roll-result-panel">
             <div class="section-heading"><h2>Текущий гекс</h2></div>
-            <div id="rollResult" class="results"><p class="empty">Нажмите «Бросить гекс», чтобы получить один гекс.</p></div>
+            <div id="rollResult" class="results" aria-live="polite"><p class="empty">Нажмите «Бросить гекс», чтобы получить один гекс.</p></div>
         </div>
         <div class="panel roll-history-panel">
             <details><summary>История</summary><div class="section-heading"><button class="text-button danger" id="clearHistory" type="button">Очистить</button></div>
@@ -1877,7 +1902,9 @@ div.enc-cache {
             <span class="group-label">Рисование</span>
             <button class="tool-btn active" id="toolSelect" type="button">Выбор</button>
             <button class="tool-btn" id="toolTrail" type="button">Тропа</button>
-            <select id="riverSize" aria-label="Размер реки"><option value="river">Средняя</option><option value="riverSmall">Малая</option><option value="riverLarge">Крупная</option></select>
+            <label class="tool-field">Размер реки
+                <select id="riverSize"><option value="river">Средняя</option><option value="riverSmall">Малая</option><option value="riverLarge">Крупная</option></select>
+            </label>
             <button class="tool-btn" id="toolRiver" type="button">Река</button>
             <button class="tool-btn" id="toolRoadMain" type="button">Дорога осн.</button>
             <button class="tool-btn" id="toolRoadMinor" type="button">Дорога втор.</button>
@@ -1930,7 +1957,7 @@ div.enc-cache {
     </div>
 
     <div class="map-layout">
-        <div class="canvas-container" role="region" tabindex="0" aria-label="Карта гексов">
+        <div class="canvas-container" role="region" tabindex="0" aria-label="Карта гексов. Стрелки — перемещение по гексам">
             <canvas id="hexCanvas"></canvas>
         </div>
         <div class="map-side">
@@ -1942,7 +1969,8 @@ div.enc-cache {
             <div class="panel map-objects">
                 <div class="section-heading"><h2>Объекты</h2></div>
                 <div class="object-add">
-                    <select id="objectType" aria-label="Тип объекта">
+                    <label class="object-type-field">Тип объекта
+                    <select id="objectType">
                         <option value="bridge">Мост</option>
                         <option value="ford">Брод</option>
                         <option value="limit">Предел судоходства</option>
@@ -1955,6 +1983,7 @@ div.enc-cache {
                         <option value="note">Заметка</option>
                         <option value="settlement">Поселение</option>
                     </select>
+                    </label>
                     <button class="tool-btn" id="addObjectButton" type="button">Добавить</button>
                     <label class="precise inside-toggle"><input type="checkbox" id="placeInsideHex"> Определить внутри гекса</label>
                 </div>
@@ -1971,6 +2000,7 @@ div.enc-cache {
                 <p>Твердыня — короткая башня или укрепление, где размещаются городская милиция, арсенал и тюрьма. Замок — крепость со свитой.</p>
                 <p>Дороги идут от поселений с населением от 500 человек и от торгово-промышленных мест. У рек есть исток и устье.</p>
                 <p>Масштаб: 1 гекс = 10 км от края до края, мелкий гекс ≈1,7 км; 1к6 — шестая доля гекса от края, 6 — противоположный край (10 км).</p>
+                <p>Клавиатура: стрелки выбирают гекс на карте, Tab переводит к панели «Объекты».</p>
             </details>
         </div>
     </div>
@@ -1978,7 +2008,7 @@ div.enc-cache {
 
 <section id="pathTab" class="tab" role="tabpanel" aria-labelledby="tabPathBtn" hidden>
     <div class="controls"><label>Задача <select id="pathTask"></select></label></div>
-    <div data-task="travel">
+    <form data-task="travel" novalidate>
         <div class="psiu-fields">
             <label class="field"><span>Способ</span><select id="trMethod"></select></label>
             <label class="field"><span>Местность</span><select id="trTerrain"></select></label>
@@ -2004,18 +2034,18 @@ div.enc-cache {
             <button type="button" id="useMapTerrain" hidden>Из выбранного гекса</button>
             <details class="details"><summary>Погода и препятствия</summary>
             <div class="psiu-fields">
-                <label class="field"><span>Распутица</span><select id="trMud"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+                <label class="field"><span>Распутица</span><select id="trMud"><option value="0">0 — нет</option><option value="1">1 — 1 неделя</option><option value="2">2 — 2 недели</option><option value="3">3 — 3 недели</option></select></label>
                 <label class="field"><span>Состояние пути</span><select id="trSnow"><option value="">Обычное</option><option value="snow">Сильный снегопад</option><option value="pass">Перевалы закрыты снегом</option><option value="thaw">Первый день оттепели</option><option value="stop">Метель или песчаная буря</option></select></label>
                 <label class="check"><input id="trMountainPass" type="checkbox"> Путь через горный перевал</label>
                 <p id="snowHint" class="hint" hidden>Предыдущие снежные дни неизвестны. Уточните состояние пути.</p>
                 <label class="check"><input id="trFlood" type="checkbox"> Участок затоплен</label>
                 <label class="check"><input id="trPassage" type="checkbox"> В лесу есть проезд</label>
             </div></details>
-            <button class="tool-btn" id="trButton" type="button">Рассчитать переход</button>
+            <button class="action" id="trButton" type="submit">Рассчитать переход</button>
             <button class="tool-btn" id="trHorsesButton" type="button">Бросок загнанных лошадей</button>
         </div>
         <div id="horseResult" aria-live="polite"></div>
-        <div id="trResult" class="travel-output"></div>
+        <div id="trResult" class="travel-output" aria-live="polite"></div>
         <details class="details">
             <summary>Смешанный маршрут</summary>
             <p class="hint">Второй участок необязателен. Дробные гексы сохраняются.</p>
@@ -2027,9 +2057,9 @@ div.enc-cache {
                 <label class="field"><span>Участок 2: активность</span><select id="trActivity2"></select></label>
             </div>
         </details>
-    </div>
+    </form>
 
-    <div data-task="nav">
+    <form data-task="nav" novalidate>
         <div class="psiu-fields">
             <label class="field"><span>Задуманное направление</span><select id="navDirection"></select></label>
             <label class="field"><span>Местность</span><select id="navTerrain"></select></label>
@@ -2044,13 +2074,13 @@ div.enc-cache {
         </div>
         <label class="field"><span>Фактическое направление</span><select id="navActual"></select></label>
         <div class="psiu-actions">
-            <button class="tool-btn" id="navButton" type="button">Проверить ориентирование</button>
+            <button class="action" id="navButton" type="submit">Проверить ориентирование</button>
             <button class="tool-btn" id="navDiscover" type="button" disabled>Обнаружить ошибку</button>
             <button class="tool-btn" id="navRandom" type="button">Случайное направление</button>
             <button class="tool-btn" id="navWithin" type="button">Разместить внутри гекса</button>
         </div>
-        <div id="navResult" class="travel-output"></div>
-    </div>
+        <div id="navResult" class="travel-output" aria-live="polite"></div>
+    </form>
 
 </section>
 <section id="encounterTab" class="tab" role="tabpanel" aria-labelledby="tabEncounterBtn" hidden>
@@ -2210,7 +2240,7 @@ div.enc-cache {
             <button class="action" id="encDragonButton" type="button">Создать вирма</button>
         </div>
         <p class="hint">Возрастная ступень не бросается: её выбирает Рефери в выпавшем диапазоне. Ежегодные события разыгрываются только по отдельному действию.</p>
-        <div id="encDragonResult" class="travel-output"></div>
+        <div id="encDragonResult" class="travel-output" aria-live="polite"></div>
     </details>
 
     <datalist id="encCreatureList"></datalist>
@@ -2264,7 +2294,7 @@ div.enc-cache {
         <div class="psiu-actions">
             <button class="tool-btn" id="lairPlaceButton" type="button">Разместить логово в гексе</button>
         </div>
-        <div id="lairPlaceResult" class="travel-output"></div>
+        <div id="lairPlaceResult" class="travel-output" aria-live="polite"></div>
     </details>
 </section>
 
@@ -2307,7 +2337,7 @@ div.enc-cache {
                     </optgroup>
                 </select>
             </label>
-            <span id="treasureFields" class="psiu-inline"></span>
+            <div id="treasureFields" class="psiu-inline"></div>
             <button class="action" id="treasureButton" type="submit">Открыть тайники</button>
         </div>
     </form>
@@ -4824,6 +4854,30 @@ function bindObjectPanelUi() {
     });
 }
 
+function moveMapSelection(direction) {
+    if (!hexes.length) return;
+    if (!selectedHex) {
+        selectHex(hexes[Math.floor(hexes.length / 2)]);
+        return;
+    }
+    const vectors = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
+    const v = vectors[direction];
+    if (!v) return;
+    const step = Math.sqrt(3) * HEX;
+    let best = null, bestScore = Infinity;
+    hexes.forEach(function (h) {
+        if (h === selectedHex) return;
+        const dx = h.x - selectedHex.x, dy = h.y - selectedHex.y;
+        if (Math.hypot(dx, dy) > step * 1.1) return;
+        const along = dx * v.x + dy * v.y;
+        if (along <= 0) return;
+        const perp = Math.abs(dx * v.y - dy * v.x);
+        const score = perp * 4 - along;
+        if (score < bestScore) { bestScore = score; best = h; }
+    });
+    if (best) selectHex(best);
+}
+
 function bindCanvasUi() {
     canvas.addEventListener('pointerdown', function (e) {
         if (e.button !== 0 && e.button !== 1) return;
@@ -5012,6 +5066,16 @@ function bindCanvasUi() {
     }, { passive: false });
 
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    const mapContainer = canvas.closest('.canvas-container');
+    if (mapContainer) {
+        mapContainer.addEventListener('keydown', function (e) {
+            if (e.altKey || e.ctrlKey || e.metaKey) return;
+            const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
+            if (!dir || !hexes.length) return;
+            e.preventDefault();
+            moveMapSelection(dir);
+        });
+    }
 }
 
 function bindExportUi() {
@@ -7126,7 +7190,10 @@ function prepareLairFromEncounter(open) {
 
 function switchTab(name) {
     var button = document.querySelector('.tab-btn[data-tab="' + name + '"]');
-    if (button) button.click();
+    if (button) {
+        button.click();
+        button.focus();
+    }
 }
 
 function renderLairCompact(lair) {
@@ -8084,11 +8151,13 @@ function syncTreasureFields() {
     } else if (kind === 'djinn' || kind === 'ifrit') {
         html = '<label class="check"><input type="checkbox" id="hoardSpecial">' + (kind === 'djinn' ? 'Повелитель' : 'Заточён') + '</label>';
     } else if (kind === 'hoard') {
-        html = '<label class="field"><span>Возрастная ступень</span><input type="number" id="tHoardAge" min="1" max="40" value="1" inputmode="numeric"></label>' +
-            '<label class="check"><input type="checkbox" id="tHoardMaximum"> Максимальное количество</label>' +
+        html = '<label class="field"><span>Возрастная ступень</span><input type="number" id="tHoardAge" min="1" max="40" value="1" inputmode="numeric"><small>1–40; выбирает Рефери</small></label>' +
+            '<label class="check"><input type="checkbox" id="tHoardMaximum"> Максимальный клад (по таблице)</label>' +
+            '<fieldset class="psiu-fieldset hoard-interests"><legend>Интересы владыки</legend>' +
+            '<p class="hint">Не отмечены — определить броском.</p>' +
             '<div class="psiu-checks">' + Object.keys(P.hoards.interestInfo).map(function (id) {
                 return '<label class="check"><input type="checkbox" data-hoard-interest="' + esc(id) + '"> ' + esc(P.hoards.interestInfo[id].name) + '</label>';
-            }).join('') + '</div>';
+            }).join('') + '</div></fieldset>';
     } else if (kind === 'artifact') {
         var artifacts = Object.keys(P.treasures.magic.artifacts).sort(function (a, b) {
             return P.treasures.magic.artifacts[a].name.localeCompare(P.treasures.magic.artifacts[b].name, 'ru');
@@ -8296,7 +8365,8 @@ function renderTravelResult(result) {
     target.innerHTML = html;
 }
 
-function onTravel() {
+function onTravel(event) {
+    if (event) event.preventDefault();
     if (state.busy) return;
     state.busy = true;
     try {
@@ -8373,7 +8443,8 @@ function renderNavigation(result) {
     $('navDiscover').disabled = !(result.status === 'lost' && result.referee && result.referee.wrong);
 }
 
-function onNavigation() {
+function onNavigation(event) {
+    if (event) event.preventDefault();
     if (state.busy) return;
     state.busy = true;
     try {
@@ -8965,9 +9036,20 @@ function initJourney() {
   function check(key, label) {
     return '<label class="check"><input type="checkbox" name="' + key + '"> ' + label + '</label>';
   }
-  const direction = ['1', '2', '3', '4', '5', '6'];
+  const directionNames = (P.navigation && P.navigation.directions ? P.navigation.directions : []).map(function (d) { return d.name; });
+  const directionChoices = directionNames.map(function (name, i) { return [String(i + 1), (i + 1) + ' — ' + name]; });
   const rivers = ['Малая река', 'Средняя река', 'Крупная река'];
-  const mud = ['0', '1', '2', '3'];
+  const mudChoices = [['0', '0 — нет'], ['1', '1 — 1 неделя'], ['2', '2 — 2 недели'], ['3', '3 — 3 недели']];
+  function directionName(value) {
+    const i = Number(value);
+    return i >= 1 && i <= directionNames.length ? directionNames[i - 1] : '';
+  }
+  function withDirectionNames(text) {
+    return String(text == null ? '' : text).replace(/к стороне (\d)\b/g, function (m, n) {
+      const name = directionName(n);
+      return name ? 'к стороне ' + n + ' (' + name + ')' : m;
+    });
+  }
   const shipNames = [
     'Небольшая лодка',
     'Большая лодка',
@@ -8992,9 +9074,9 @@ function initJourney() {
       ]) +
       check('low', 'Низина, долина или у воды') +
       check('dryStorm', 'Местные бури сухие') +
-      number('mud', 'Распутица в начале недели, если известна', 0, 3) +
+      number('mud', 'Распутица в начале недели (0 — нет, 1–3 — недели дождя)', 0, 3) +
       number('dryWeeks', 'Сухих недель до начала, если водоёмы не промерзают', 0, 1000) +
-      number('freeze', 'Начальное промерзание, если известно', 0, 3) +
+      number('freeze', 'Начальное промерзание (0 — нет, 1–3 — недели мороза)', 0, 3) +
       choice('snowStart','Перед началом прогноза',[
         ['','Состояние пути неизвестно'],['open','Путь открыт, вчера без снега'],
         ['snow','Вчера первый день снега'],['closed','Перевалы уже закрыты']
@@ -9012,7 +9094,7 @@ function initJourney() {
       check('ranger', 'Егерь в знакомой природной среде') +
       choice('drought', 'Засуха', ['Нет', 'Первая неделя', 'Вторая и далее']),
     wind:
-      choice('previous', 'Куда дул ветер', ['Определить впервые', ...direction]) +
+      choice('previous', 'Куда дул ветер', [['0', 'Определить впервые'], ...directionChoices]) +
       check('keep', 'Срок силы ветра ещё не истёк') +
       check('storm', 'Шторм, буря, гроза или метель'),
     storm:
@@ -9041,12 +9123,12 @@ function initJourney() {
       check('army', 'Войско') +
       check('mounted', 'Верхом') +
       check('carts', 'Есть обоз') +
-      choice('mud', 'Распутица', mud) +
+      choice('mud', 'Распутица', mudChoices) +
       check('flood', 'Броды закрыты разливом') +
       check('dry', 'Засуха') +
       check('gentle', 'Доступный пологий берег') +
       check('firm', 'Твёрдый грунт') +
-      choice('ice', 'Промерзание', mud) +
+      choice('ice', 'Промерзание', mudChoices) +
       check('thaw', 'Началась оттепель') +
       check('prepared', 'Путь по льду подготовлен') +
       check('impossible', 'Переправа здесь невозможна'),
@@ -9066,15 +9148,15 @@ function initJourney() {
         ['0', 'Штиль'],
         ['3', 'Шквал'],
       ]) +
-      choice('direction', 'Куда дует', direction, 1) +
-      choice('bearing', 'Курс', direction, 1) +
+      choice('direction', 'Куда дует', directionChoices) +
+      choice('bearing', 'Курс', directionChoices) +
       number('hours', 'Часов пути', 1, 12, 12, 0.5) +
       number('people', 'Всего людей с экипажем', 0, 150) +
       number('cargo', 'Снаряжение и груз, предметов', 0, 100000) +
       check('block', 'Преграда для этого судна') +
       check('dry', 'Обмеление') +
       check('deep', 'Глубины достаточно') +
-      choice('ice', 'Промерзание', mud) +
+      choice('ice', 'Промерзание', mudChoices) +
       check('harbour', 'Выход из гавани') +
       number('fog', 'Часов тумана в пути', 0, 6) +
       choice('damage', 'Повреждение', ['Нет или лёгкое', 'Среднее', 'Тяжёлое']) +
@@ -9154,11 +9236,12 @@ function initJourney() {
       return lead(
         'Ветер к стороне ' +
           x.direction +
+          (directionName(x.direction) ? ' (' + directionName(x.direction) + ')' : '') +
           (x.wind ? ' · ' + x.wind + ' · дней ' + x.days : ' · сила без нового броска'),
       );
     if (key === 'sail')
       return (
-        lead(x.note) +
+        lead(withDirectionNames(x.note)) +
         '<p>' +
         fmt(Math.abs(x.distance)) +
         ' гекс. · ' +
@@ -9190,6 +9273,7 @@ function initJourney() {
     if (!inputs[key]) continue;
     const form = document.createElement('form');
     form.dataset.task = key;
+    form.noValidate = true;
     form.innerHTML =
       '<div class="psiu-fields">' +
       inputs[key] +
@@ -9285,6 +9369,11 @@ function initJourney() {
                   : Number(f.value);
       const id = key + 'Result';
       try {
+        const invalid = Array.from(el).find(f => f.name && f.willValidate && !f.checkValidity());
+        if (invalid) {
+          const label = invalid.closest('label')?.querySelector('span')?.textContent.trim() || invalid.name;
+          throw new Error(label + ': ' + (invalid.validationMessage || 'проверьте значение'));
+        }
         if (key === 'supplies' && !o.hunt && !o.food && !o.water && !o.known)
           throw Error('Выберите, что добывать.');
         const rng = source();
@@ -9456,9 +9545,9 @@ function initUi() {
     $('treasureOutput').addEventListener('click', onTreasureClick);
     $('treasureOutput').addEventListener('change', onTreasureChange);
     ['encOutput','lairOutput','encDragonResult'].forEach(function (id) { $(id).addEventListener('click',onTreasureClick); $(id).addEventListener('change',onTreasureChange); });
-    $('trButton').addEventListener('click', onTravel);
+    document.querySelector('form[data-task="travel"]').addEventListener('submit', onTravel);
     $('trHorsesButton').addEventListener('click', onDrivenHorses);
-    $('navButton').addEventListener('click', onNavigation);
+    document.querySelector('form[data-task="nav"]').addEventListener('submit', onNavigation);
     $('navDiscover').addEventListener('click', onNavigationDiscover);
     $('navRandom').addEventListener('click', onNavigationRandom);
     $('navWithin').addEventListener('click', function () {

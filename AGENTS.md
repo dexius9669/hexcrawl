@@ -39,8 +39,8 @@ The generator shares the character sheet's design system
   Libre, Aladin, Noto Sans Runic, all embedded as base64 `woff2` with the OFL
   notices in the file header. Averia/Aladin have no Cyrillic: Russian
   headings fall back to Gentium by design.
-- **Shell.** `.app-shell[data-screen="…"]` sets the working width: `roll` =
-  1132 px, `path`/`encounter`/`lair`/`treasure` = 832 px, `map` = full width.
+- **Shell.** `.app-shell[data-screen="…"]` sets the working width: `roll` /
+  `encounter` / `lair` / `treasure` = 1132 px, `path` = 832 px, `map` = full width.
   Do not wrap everything in one card. `showTab()` owns tab state: it toggles
   `.tab-btn.active`, `aria-selected`, `tabindex`, the `hidden` attribute of
   `.tab` sections and `data-screen`; it also schedules the map resize.
