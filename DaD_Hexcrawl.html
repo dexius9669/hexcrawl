@@ -451,7 +451,6 @@ a:focus-visible {
     width: min(100%, var(--w-app));
     margin-inline: auto;
     padding: 0 var(--s4) var(--s6);
-    transition: width 120ms ease-out;
 }
 
 .app-shell[data-screen="roll"] { --w-app: var(--w-wide); }
@@ -848,6 +847,7 @@ textarea:disabled {
     margin: var(--s2) 0 0;
     padding: 0;
     border-top: var(--border-w) solid var(--border);
+    font-variant-numeric: tabular-nums;
 }
 
 .facts > div {
@@ -1090,8 +1090,25 @@ canvas { display: block; cursor: pointer; }
     align-items: flex-start;
     padding: var(--s2) 0;
     border-bottom: var(--border-w) solid var(--border);
+}
+
+.obj-row .obj-select {
+    display: flex;
+    gap: var(--s2);
+    align-items: flex-start;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
     cursor: pointer;
 }
+
+.obj-row .obj-select:hover .obj-name { color: var(--accent); }
+.obj-row .obj-select:focus-visible { outline: var(--focus); outline-offset: var(--focus-offset); }
 
 .obj-row:last-child { border-bottom: 0; }
 
@@ -1535,6 +1552,15 @@ div.enc-cache {
     margin: var(--s3) 0;
 }
 
+.copy-target {
+    flex: 1 1 14rem;
+    min-width: 0;
+    color: var(--text-2);
+    font-size: var(--text-sm);
+}
+
+.copy-target b { color: var(--text); font-weight: 700; }
+
 .psiu-fieldset {
     min-width: 0;
     margin: var(--s3) 0;
@@ -1619,6 +1645,39 @@ div.enc-cache {
 }
 
 .psiu-error { border-left-color: var(--negative-text); }
+
+.copy-pick-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2) var(--s3);
+}
+
+.copy-pick-banner[hidden] { display: none; }
+
+.tool-field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    color: var(--text-2);
+    font-size: var(--text-sm);
+}
+
+.tool-field select { min-width: 8rem; }
+
+.object-type-field {
+    flex: 1 1 14rem;
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    min-width: 0;
+    color: var(--text-2);
+    font-size: var(--text-sm);
+}
+
+.object-type-field select { flex: 1 1 auto; min-width: 0; }
+
+.hoard-interests { flex: 1 1 100%; }
 
 .psiu-decision {
     margin: var(--s3) 0;
@@ -1736,12 +1795,12 @@ div.enc-cache {
 <a class="skip-link" href="#workspace">К основному содержимому</a>
 <div class="app-shell" id="appShell" data-screen="roll">
 <header class="masthead">
-    <a class="brand" href="./DaD_Hexcrawl.html">
+    <a class="brand" href="#workspace">
         <span class="brand-mark" aria-hidden="true">ᚠ</span>
         <span>Поиски Славы и Удачи<small>Генератор гекскроула</small></span>
     </a>
     <div class="header-actions">
-        <a class="sheet-link" href="https://dexius9669.github.io/fame-fortune_charsheet/">Лист персонажа</a>
+        <a class="sheet-link" href="https://dexius9669.github.io/fame-fortune_charsheet/" target="_blank" rel="noopener noreferrer">Лист персонажа</a>
         <button type="button" class="theme-toggle" id="themeToggle" aria-label="Включить светлую тему" title="Сменить тему">☼</button>
     </div>
 </header>
@@ -1783,14 +1842,10 @@ div.enc-cache {
         <button id="rollBattle" type="button">Местность для схватки</button>
         <span id="rollCounter" class="muted"></span>
     </div>
-    <details class="details"><summary>Об источниках таблиц</summary>
-        <p>Биомы, рельеф и поселения определяются по Dragons at Dawn. Встречи, путь и участок для схватки используют «Поиски Славы и Удачи», редакция 3.3.22 XVIII.</p>
-        <p lang="en">Unofficial unlicensed product designed for use with Dragons at Dawn and provided at no charge to any user.</p>
-    </details>
     <div class="roll-layout">
         <div class="panel roll-result-panel">
             <div class="section-heading"><h2>Текущий гекс</h2></div>
-            <div id="rollResult" class="results"><p class="empty">Нажмите «Бросить гекс», чтобы получить один гекс.</p></div>
+            <div id="rollResult" class="results" aria-live="polite"><p class="empty">Нажмите «Бросить гекс», чтобы получить один гекс.</p></div>
         </div>
         <div class="panel roll-history-panel">
             <details><summary>История</summary><div class="section-heading"><button class="text-button danger" id="clearHistory" type="button">Очистить</button></div>
@@ -1833,13 +1888,19 @@ div.enc-cache {
         <span id="biomeDisplay"></span>
         <span class="map-scale-hint">1 гекс = 10 км · мелкий ≈ 1,7 км</span>
     </div>
+    <div id="copyPickBanner" class="psiu-warning copy-pick-banner" role="status" hidden>
+        <span>Выберите объект на карте или в списке «Объекты» — после выбора вернёмся к результату.</span>
+        <button class="text-button" type="button" id="copyPickCancel">Отмена</button>
+    </div>
 
     <div class="map-toolbar">
         <div class="tool-group" role="group" aria-label="Инструменты рисования">
             <span class="group-label">Рисование</span>
             <button class="tool-btn active" id="toolSelect" type="button">Выбор</button>
             <button class="tool-btn" id="toolTrail" type="button">Тропа</button>
-            <select id="riverSize" aria-label="Размер реки"><option value="river">Средняя</option><option value="riverSmall">Малая</option><option value="riverLarge">Крупная</option></select>
+            <label class="tool-field">Размер реки
+                <select id="riverSize"><option value="river">Средняя</option><option value="riverSmall">Малая</option><option value="riverLarge">Крупная</option></select>
+            </label>
             <button class="tool-btn" id="toolRiver" type="button">Река</button>
             <button class="tool-btn" id="toolRoadMain" type="button">Дорога осн.</button>
             <button class="tool-btn" id="toolRoadMinor" type="button">Дорога втор.</button>
@@ -1877,7 +1938,7 @@ div.enc-cache {
             <button class="tool-btn" id="exportJson" type="button">JSON</button>
             <button class="tool-btn" id="importJsonButton" type="button">Импорт</button>
             <details id="sources" hidden><summary>Прежние сохранения</summary>
-                <p>Скачайте исходный JSON для импорта в <a href="https://github.com/dexius9669/hexcrawl/blob/ff790f65d49a320fb94d7182ddb99c9bef3bd8a1/DaD_Hexcrawl.html">архивную версию</a>.</p>
+                <p>Скачайте исходный JSON для импорта в <a href="https://github.com/dexius9669/hexcrawl/blob/ff790f65d49a320fb94d7182ddb99c9bef3bd8a1/DaD_Hexcrawl.html" target="_blank" rel="noopener noreferrer">архивную версию</a>.</p>
             </details>
             <span id="mapStatus" role="status"></span>
             <input type="file" id="importJson" accept=".json,application/json" style="display:none">
@@ -1892,7 +1953,7 @@ div.enc-cache {
     </div>
 
     <div class="map-layout">
-        <div class="canvas-container" role="region" tabindex="0" aria-label="Карта гексов">
+        <div class="canvas-container" role="region" tabindex="0" aria-label="Карта гексов. Стрелки — перемещение по гексам">
             <canvas id="hexCanvas"></canvas>
         </div>
         <div class="map-side">
@@ -1904,7 +1965,8 @@ div.enc-cache {
             <div class="panel map-objects">
                 <div class="section-heading"><h2>Объекты</h2></div>
                 <div class="object-add">
-                    <select id="objectType" aria-label="Тип объекта">
+                    <label class="object-type-field">Тип объекта
+                    <select id="objectType">
                         <option value="bridge">Мост</option>
                         <option value="ford">Брод</option>
                         <option value="limit">Предел судоходства</option>
@@ -1917,6 +1979,7 @@ div.enc-cache {
                         <option value="note">Заметка</option>
                         <option value="settlement">Поселение</option>
                     </select>
+                    </label>
                     <button class="tool-btn" id="addObjectButton" type="button">Добавить</button>
                     <label class="precise inside-toggle"><input type="checkbox" id="placeInsideHex"> Определить внутри гекса</label>
                 </div>
@@ -1933,6 +1996,7 @@ div.enc-cache {
                 <p>Твердыня — короткая башня или укрепление, где размещаются городская милиция, арсенал и тюрьма. Замок — крепость со свитой.</p>
                 <p>Дороги идут от поселений с населением от 500 человек и от торгово-промышленных мест. У рек есть исток и устье.</p>
                 <p>Масштаб: 1 гекс = 10 км от края до края, мелкий гекс ≈1,7 км; 1к6 — шестая доля гекса от края, 6 — противоположный край (10 км).</p>
+                <p>Клавиатура: стрелки выбирают гекс на карте, Tab переводит к панели «Объекты».</p>
             </details>
         </div>
     </div>
@@ -1940,7 +2004,7 @@ div.enc-cache {
 
 <section id="pathTab" class="tab" role="tabpanel" aria-labelledby="tabPathBtn" hidden>
     <div class="controls"><label>Задача <select id="pathTask"></select></label></div>
-    <div data-task="travel">
+    <form data-task="travel" novalidate>
         <div class="psiu-fields">
             <label class="field"><span>Способ</span><select id="trMethod"></select></label>
             <label class="field"><span>Местность</span><select id="trTerrain"></select></label>
@@ -1966,18 +2030,18 @@ div.enc-cache {
             <button type="button" id="useMapTerrain" hidden>Из выбранного гекса</button>
             <details class="details"><summary>Погода и препятствия</summary>
             <div class="psiu-fields">
-                <label class="field"><span>Распутица</span><select id="trMud"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+                <label class="field"><span>Распутица</span><select id="trMud"><option value="0">0 — нет</option><option value="1">1 — 1 неделя</option><option value="2">2 — 2 недели</option><option value="3">3 — 3 недели</option></select></label>
                 <label class="field"><span>Состояние пути</span><select id="trSnow"><option value="">Обычное</option><option value="snow">Сильный снегопад</option><option value="pass">Перевалы закрыты снегом</option><option value="thaw">Первый день оттепели</option><option value="stop">Метель или песчаная буря</option></select></label>
                 <label class="check"><input id="trMountainPass" type="checkbox"> Путь через горный перевал</label>
                 <p id="snowHint" class="hint" hidden>Предыдущие снежные дни неизвестны. Уточните состояние пути.</p>
                 <label class="check"><input id="trFlood" type="checkbox"> Участок затоплен</label>
                 <label class="check"><input id="trPassage" type="checkbox"> В лесу есть проезд</label>
             </div></details>
-            <button class="tool-btn" id="trButton" type="button">Рассчитать переход</button>
+            <button class="action" id="trButton" type="submit">Рассчитать переход</button>
             <button class="tool-btn" id="trHorsesButton" type="button">Бросок загнанных лошадей</button>
         </div>
         <div id="horseResult" aria-live="polite"></div>
-        <div id="trResult" class="travel-output"></div>
+        <div id="trResult" class="travel-output" aria-live="polite"></div>
         <details class="details">
             <summary>Смешанный маршрут</summary>
             <p class="hint">Второй участок необязателен. Дробные гексы сохраняются.</p>
@@ -1989,9 +2053,9 @@ div.enc-cache {
                 <label class="field"><span>Участок 2: активность</span><select id="trActivity2"></select></label>
             </div>
         </details>
-    </div>
+    </form>
 
-    <div data-task="nav">
+    <form data-task="nav" novalidate>
         <div class="psiu-fields">
             <label class="field"><span>Задуманное направление</span><select id="navDirection"></select></label>
             <label class="field"><span>Местность</span><select id="navTerrain"></select></label>
@@ -2006,13 +2070,13 @@ div.enc-cache {
         </div>
         <label class="field"><span>Фактическое направление</span><select id="navActual"></select></label>
         <div class="psiu-actions">
-            <button class="tool-btn" id="navButton" type="button">Проверить ориентирование</button>
+            <button class="action" id="navButton" type="submit">Проверить ориентирование</button>
             <button class="tool-btn" id="navDiscover" type="button" disabled>Обнаружить ошибку</button>
             <button class="tool-btn" id="navRandom" type="button">Случайное направление</button>
             <button class="tool-btn" id="navWithin" type="button">Разместить внутри гекса</button>
         </div>
-        <div id="navResult" class="travel-output"></div>
-    </div>
+        <div id="navResult" class="travel-output" aria-live="polite"></div>
+    </form>
 
 </section>
 <section id="encounterTab" class="tab" role="tabpanel" aria-labelledby="tabEncounterBtn" hidden>
@@ -2172,7 +2236,7 @@ div.enc-cache {
             <button class="action" id="encDragonButton" type="button">Создать вирма</button>
         </div>
         <p class="hint">Возрастная ступень не бросается: её выбирает Рефери в выпавшем диапазоне. Ежегодные события разыгрываются только по отдельному действию.</p>
-        <div id="encDragonResult" class="travel-output"></div>
+        <div id="encDragonResult" class="travel-output" aria-live="polite"></div>
     </details>
 
     <datalist id="encCreatureList"></datalist>
@@ -2226,7 +2290,7 @@ div.enc-cache {
         <div class="psiu-actions">
             <button class="tool-btn" id="lairPlaceButton" type="button">Разместить логово в гексе</button>
         </div>
-        <div id="lairPlaceResult" class="travel-output"></div>
+        <div id="lairPlaceResult" class="travel-output" aria-live="polite"></div>
     </details>
 </section>
 
@@ -2269,7 +2333,7 @@ div.enc-cache {
                     </optgroup>
                 </select>
             </label>
-            <span id="treasureFields" class="psiu-inline"></span>
+            <div id="treasureFields" class="psiu-inline"></div>
             <button class="action" id="treasureButton" type="submit">Открыть тайники</button>
         </div>
     </form>
@@ -2302,7 +2366,8 @@ div.enc-cache {
 </main>
 
 <footer>
-    Поиски Славы и Удачи (FKR) · <a href="https://t.me/pcspeoplestoo">t.me/pcspeoplestoo</a>
+    <p class="hint footer-hint">Результаты и история бросков хранятся до перезагрузки страницы; карта и тема сохраняются автоматически.</p>
+    Поиски Славы и Удачи (FKR) · <a href="https://t.me/pcspeoplestoo" target="_blank" rel="noopener noreferrer">t.me/pcspeoplestoo</a>
 </footer>
 </div>
 <script src="js/psiu316-rules.js"></script>
@@ -2545,6 +2610,7 @@ let selectedFine = null;
 let selectedObject = null;
 let dragState = null;
 let panState = null;
+let objectPointerSelect = false;
 let objectSeq = 1;
 let saveTimer = null;
 let placementNote = '';
@@ -4023,6 +4089,7 @@ function initMap(opts) {
     placementNote = 'Карта сгенерирована. 1 гекс = ' + fmtKm(MAP_KM) + '; мелкий гекс ≈' + fmtKm(FINE_KM) + '.';
     document.getElementById('placementNote').textContent = placementNote;
     updateToolButtons();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
     if (!opts || !opts.silent) saveMapState();
 }
 
@@ -4054,6 +4121,21 @@ function onMapShown() {
 function hasManualWork() {
     return mapFeatures.length > 0 || Object.keys(subhexOverrides).length > 0 || hexes.some(function (h) {
         return h.manual || h.objects.some(function (o) { return o.manual; });
+    });
+}
+
+function hasSessionResults() {
+    if (typeof hexHistory !== 'undefined' && hexHistory.hist.length) return true;
+    if (window.hasCachedSessionResults && window.hasCachedSessionResults()) return true;
+    var ids = ['rollResult','encOutput','lairOutput','treasureOutput','encDragonResult','trResult','horseResult','navResult','weatherResult','suppliesResult','windResult','sailResult','stormResult','crossingResult','lairPlaceResult','searchResult'];
+    return ids.some(function (id) {
+        var out = document.getElementById(id);
+        if (!out || !out.textContent.trim()) return false;
+        return Array.from(out.children).some(function (node) {
+            if (node.classList.contains('empty') || node.classList.contains('hint')) return false;
+            if (node.classList.contains('psiu-error') && node.hasAttribute('data-runtime-error')) return false;
+            return true;
+        });
     });
 }
 
@@ -4103,7 +4185,8 @@ function saveMapState() {
         mapStatus.textContent = 'Карта сохранена';
     } catch (error) {
         mapLocked = true;
-        mapStatus.textContent = error.message + ' Сохранение остановлено. Выгрузите JSON.';
+        ensureStartNewMapAction();
+        mapStatus.textContent = error.message + ' Сохранение остановлено. Выгрузите JSON или начните новую карту.';
     }
 }
 
@@ -4204,6 +4287,7 @@ function applyMapState(data, source) {
         fitMapView();
         renderScreen();
     }
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
     updateToolButtons();
     updateHexPanel();
     updateObjectPanel();
@@ -4217,6 +4301,25 @@ function applyMapState(data, source) {
     return true;
 }
 
+function mapReadErrorText(error) {
+    if (error && error.name === 'SyntaxError') return 'Файл не является корректным JSON.';
+    return error && error.message ? error.message : 'Не удалось прочитать запись.';
+}
+
+function ensureStartNewMapAction() {
+    const archive = document.getElementById('sources');
+    if (!archive) return;
+    archive.hidden = false;
+    archive.open = true;
+    if (document.getElementById('startNewMapButton')) return;
+    const startNew = document.createElement('button');
+    startNew.type = 'button';
+    startNew.id = 'startNewMapButton';
+    startNew.textContent = 'Начать новую карту (перезаписать сохранение)';
+    startNew.onclick = startNewMapFromLock;
+    archive.append(startNew);
+}
+
 function extractMap(doc) {
     if (doc && doc.schemaVersion != null) {
         if (doc.schemaVersion !== 1 || typeof doc.id !== 'string' || !doc.id ||
@@ -4225,6 +4328,16 @@ function extractMap(doc) {
         return validateMap(doc.map.data);
     }
     return validateMap(doc);
+}
+
+function startNewMapFromLock() {
+    if (!confirm('Начать новую карту? Повреждённое или конфликтующее сохранение будет перезаписано.')) return;
+    mapLocked = false;
+    try { mapToken = localStorage.getItem(standaloneKey); } catch (e) { mapToken = null; }
+    initMap({ silent: true });
+    saveMapState();
+    const archive = document.getElementById('sources');
+    if (archive) archive.open = false;
 }
 
 function restoreMapState() {
@@ -4242,12 +4355,12 @@ function restoreMapState() {
             if (raw === null) continue;
             const doc = JSON.parse(raw);
             const data = extractMap(doc);
-            if (key.startsWith(campaignKey) !== (doc.schemaVersion === 1)) throw new Error();
+            if (key.startsWith(campaignKey) !== (doc.schemaVersion === 1)) throw new Error('Ключ сохранения не соответствует формату записи.');
             records.push({ key, doc, data, raw });
-        } catch {
+        } catch (error) {
             if (raw == null || key === standaloneKey) mapLocked = true;
             damaged = true;
-            if (raw != null) records.push({key, raw});
+            if (raw != null) records.push({key, raw, error: mapReadErrorText(error)});
         }
     }
     const current = records.find(r => r.key === standaloneKey);
@@ -4273,18 +4386,22 @@ function restoreMapState() {
             const button = document.createElement('button');
             button.textContent = 'Открыть карту';
             button.onclick = () => {
-                if (!confirm('Заменить текущую карту выбранной?')) return;
+                const warning = 'Заменить текущую карту выбранной?' + (mapLocked ? ' Автосохранение будет возобновлено, сохранённая карта перезаписана.' : '');
+                if (!confirm(warning)) return;
                 applyMapState(extractMap(JSON.parse(row.raw)), 'import');
-                if (needsChoice && mapToken === null) mapLocked = false;
+                if (mapLocked) {
+                    mapLocked = false;
+                    try { mapToken = localStorage.getItem(standaloneKey); } catch (e) { mapToken = null; }
+                }
                 saveMapState();
             };
             line.append(' ', button);
-        } else line.append(' · ошибка чтения');
+        } else line.append(' · ошибка чтения' + (row.error ? ': ' + row.error : ''));
         archive.append(line);
     }
     if (mapLocked) {
-        archive.open = true;
-        mapStatus.textContent = 'Автосохранение остановлено. Проверьте прежние сохранения или выгрузите JSON.';
+        ensureStartNewMapAction();
+        mapStatus.textContent = 'Автосохранение остановлено. Проверьте прежние сохранения, начните новую карту или выгрузите JSON.';
     }
     if (current?.data) return applyMapState(current.data, 'local');
     if (!mapLocked && latest.length) {
@@ -4359,13 +4476,16 @@ function updateObjectPanel() {
     } else {
         list.innerHTML = objects.map(function (o) {
             const selected = o === selectedObject ? ' selected' : '';
+            const rawLabel = objectTypeLabel(o) + (o.name ? ' — ' + o.name : '');
             const name = o.name ? ' — ' + escHtml(o.name) : '';
             const color = o.kind === 'settlement' ? MAP_PALETTE.accentGold : (MAP_OBJECT_TYPES[o.kind] ? MAP_OBJECT_TYPES[o.kind].color : MAP_PALETTE.inkSoft);
-            return '<div class="obj-row' + selected + '" data-obj-id="' + escHtml(o.id) + '">' +
+            return '<div class="obj-row' + selected + '">' +
+                '<button type="button" class="obj-select" data-obj-id="' + escHtml(o.id) + '" aria-pressed="' + (selected ? 'true' : 'false') + '">' +
                 '<span class="obj-dot" style="background:' + color + '"></span>' +
-                '<div class="obj-main"><span class="obj-name">' + escHtml(objectTypeLabel(o)) + name + '</span>' +
-                '<span class="obj-pos">' + escHtml(objectPositionText(h, o)) + '</span></div>' +
-                '<button class="obj-del" data-del-id="' + escHtml(o.id) + '" title="Удалить">×</button>' +
+                '<span class="obj-main"><span class="obj-name">' + escHtml(objectTypeLabel(o)) + name + '</span>' +
+                '<span class="obj-pos">' + escHtml(objectPositionText(h, o)) + '</span></span>' +
+                '</button>' +
+                '<button class="obj-del" data-del-id="' + escHtml(o.id) + '" title="Удалить" aria-label="Удалить объект: ' + escHtml(rawLabel) + '">×</button>' +
                 '</div>';
         }).join('');
     }
@@ -4400,6 +4520,7 @@ function selectHex(h) {
     renderScreen();
     updateHexPanel();
     updateObjectPanel();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
 }
 
 function selectFine(cell) {
@@ -4409,6 +4530,7 @@ function selectFine(cell) {
     renderScreen();
     updateHexPanel();
     updateObjectPanel();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
 }
 
 function selectObject(h, o) {
@@ -4418,11 +4540,14 @@ function selectObject(h, o) {
     renderScreen();
     updateHexPanel();
     updateObjectPanel();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
 }
 
 function deleteObject(o) {
     const found = findObjectById(o.id);
     if (!found) return;
+    var label = objectTypeLabel(o) + (o.name ? ' — ' + o.name : '');
+    if (!confirm('Удалить объект «' + label + '»? Заметка и положение будут потеряны.')) return;
     const h = found.h;
     const idx = h.objects.indexOf(o);
     if (idx >= 0) h.objects.splice(idx, 1);
@@ -4435,6 +4560,7 @@ function deleteObject(o) {
     renderScreen();
     updateHexPanel();
     updateObjectPanel();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
 }
 
 function makeMapObject(type, edge, km) {
@@ -4493,6 +4619,8 @@ function addObject() {
     renderScreen();
     updateHexPanel();
     updateObjectPanel();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
+    if (window.finishCopyPickIfSelected) window.finishCopyPickIfSelected();
 }
 
 function hitTestObject(x, y) {
@@ -4630,6 +4758,7 @@ function paintFineCell(cell) {
     renderScreen();
     updateHexPanel();
     updateObjectPanel();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
 }
 
 function zoomAt(factor) {
@@ -4654,6 +4783,8 @@ function bindToolbarUi() {
         if (b) b.addEventListener('click', function () { setDrawTool(p[1]); });
     });
     document.getElementById('toolClear').addEventListener('click', function () {
+        if (!mapFeatures.length) return;
+        if (!confirm('Очистить все линии, дороги и реки?')) return;
         mapFeatures = [];
         scheduleSave();
         renderScreen();
@@ -4706,7 +4837,10 @@ function bindObjectPanelUi() {
         const row = e.target.closest('[data-obj-id]');
         if (row) {
             const found = findObjectById(row.getAttribute('data-obj-id'));
-            if (found) selectObject(found.h, found.o);
+            if (found) {
+                selectObject(found.h, found.o);
+                if (window.finishCopyPickIfSelected) window.finishCopyPickIfSelected();
+            }
         }
     });
     document.getElementById('objectEditor').addEventListener('change', function (e) {
@@ -4718,6 +4852,7 @@ function bindObjectPanelUi() {
             scheduleSave();
             renderScreen();
             updateObjectPanel();
+            if (window.refreshCopyTargets) window.refreshCopyTargets();
         } else if (e.target.id === 'objNumber') {
             if (!e.target.reportValidity()) return;
             selectedObject.poi = e.target.value ? e.target.valueAsNumber : undefined;
@@ -4736,9 +4871,34 @@ function bindObjectPanelUi() {
     });
 }
 
+function moveMapSelection(direction) {
+    if (!hexes.length) return;
+    if (!selectedHex) {
+        selectHex(hexes[Math.floor(hexes.length / 2)]);
+        return;
+    }
+    const vectors = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
+    const v = vectors[direction];
+    if (!v) return;
+    const step = Math.sqrt(3) * HEX;
+    let best = null, bestScore = Infinity;
+    hexes.forEach(function (h) {
+        if (h === selectedHex) return;
+        const dx = h.x - selectedHex.x, dy = h.y - selectedHex.y;
+        if (Math.hypot(dx, dy) > step * 1.1) return;
+        const along = dx * v.x + dy * v.y;
+        if (along <= 0) return;
+        const perp = Math.abs(dx * v.y - dy * v.x);
+        const score = perp * 4 - along;
+        if (score < bestScore) { bestScore = score; best = h; }
+    });
+    if (best) selectHex(best);
+}
+
 function bindCanvasUi() {
     canvas.addEventListener('pointerdown', function (e) {
         if (e.button !== 0 && e.button !== 1) return;
+        objectPointerSelect = false;
         const p = mapPointFromEvent(e);
         if (e.button === 1) {
             e.preventDefault();
@@ -4770,6 +4930,7 @@ function bindCanvasUi() {
         const hit = hitTestObject(p.x, p.y);
         if (hit) {
             selectObject(hit.h, hit.o);
+            objectPointerSelect = true;
             const op = objectPoint(hit.h, hit.o);
             dragState = {
                 pointerId: e.pointerId, h: hit.h, o: hit.o,
@@ -4781,16 +4942,15 @@ function bindCanvasUi() {
             return;
         }
         const h = hitTestHex(p.x, p.y);
+        let pendingHex = null, pendingCell = null;
         if (h) {
             if (fineViewActive()) {
                 const cell = fineCellAtPoint(h, p.x, p.y);
-                if (cell) selectFine(cell);
-                else selectHex(h);
-            } else {
-                selectHex(h);
-            }
+                if (cell) pendingCell = cell;
+                else pendingHex = h;
+            } else pendingHex = h;
         }
-        panState = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, panX: view.panX, panY: view.panY, moved: false };
+        panState = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, panX: view.panX, panY: view.panY, moved: false, pendingHex: pendingHex, pendingCell: pendingCell };
         try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
     });
 
@@ -4881,9 +5041,19 @@ function bindCanvasUi() {
             renderScreen();
         }
         if (panState) {
+            const pending = panState;
             panState = null;
             canvas.classList.remove('is-dragging');
+            if (!pending.moved) {
+                if (pending.pendingCell) selectFine(pending.pendingCell);
+                else if (pending.pendingHex) selectHex(pending.pendingHex);
+            }
             renderScreen();
+        }
+        if (window.refreshCopyTargets) window.refreshCopyTargets();
+        if (objectPointerSelect) {
+            objectPointerSelect = false;
+            if (window.finishCopyPickIfSelected) window.finishCopyPickIfSelected();
         }
     });
 
@@ -4892,6 +5062,7 @@ function bindCanvasUi() {
         drawing = null;
         dragState = null;
         panState = null;
+        objectPointerSelect = false;
         canvas.classList.remove('is-dragging');
         renderScreen();
     });
@@ -4912,6 +5083,16 @@ function bindCanvasUi() {
     }, { passive: false });
 
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    const mapContainer = canvas.closest('.canvas-container');
+    if (mapContainer) {
+        mapContainer.addEventListener('keydown', function (e) {
+            if (e.altKey || e.ctrlKey || e.metaKey) return;
+            const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
+            if (!dir || !hexes.length) return;
+            e.preventDefault();
+            moveMapSelection(dir);
+        });
+    }
 }
 
 function bindExportUi() {
@@ -4939,8 +5120,12 @@ function bindWindowUi() {
             }
         }, 120);
     });
-    window.addEventListener('beforeunload', function () {
+    window.addEventListener('beforeunload', function (e) {
         if (saveTimer) saveMapState();
+        if (hasSessionResults()) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
     });
 }
 
@@ -5133,8 +5318,9 @@ function importJsonFile(file) {
             if (!applyMapState(data, 'import')) throw new Error('bad map');
             saveMapState();
         } catch (e) {
-            placementNote = 'Не удалось прочитать JSON карты.';
+            placementNote = 'Не удалось прочитать JSON карты: ' + mapReadErrorText(e);
             document.getElementById('placementNote').textContent = placementNote;
+            mapStatus.textContent = placementNote;
         }
     };
     reader.readAsText(file);
@@ -5233,6 +5419,8 @@ function rollOneHex() {
 }
 
 function clearHistory() {
+    if (!hexHistory.hist.length) return;
+    if (!confirm('Очистить историю бросков?')) return;
     hexHistory.hist = []; hexHistory.counter = 0; hexHistory.terrain = null;
     document.getElementById('rollCounter').innerText = 'Гексов: 0';
     document.getElementById('rollResult').innerHTML = '<p class="empty">Нажмите «Бросить гекс», чтобы получить один гекс.</p>';
@@ -5285,6 +5473,8 @@ function showTab(name) {
     if (shell) shell.dataset.screen = name;
     if (name === 'path') document.getElementById('useMapTerrain').hidden = !selectedHex;
     if (name === 'map') onMapShown();
+    if (window.refreshCopyTargets) window.refreshCopyTargets();
+    if (window.cancelCopyPickOnTab) window.cancelCopyPickOnTab(name);
 }
 
 document.querySelectorAll('.tab-btn').forEach(function (b) {
@@ -5345,6 +5535,7 @@ var state = {
     lair: null,
     lairView: null,
     lairOrigin: null,
+    lairFromEncounter: false,
     dragon: null,
     travel: null,
     navigation: null,
@@ -6560,6 +6751,51 @@ function localAction(event) {
 
 // Последние результаты живут только до закрытия страницы.
 const encounterResults = new Map(), treasureResults = new Map();
+var treasureFormStates = new Map();
+let displayedTreasureKind = '';
+function treasureFieldKey(el) {
+    if (el.id) return '#' + el.id;
+    if (el.dataset && el.dataset.hoardInterest) return 'interest:' + el.dataset.hoardInterest;
+    return null;
+}
+function snapshotTreasureFields(kind) {
+    if (!kind) return;
+    const values = {};
+    $('treasureFields').querySelectorAll('input,select,textarea').forEach(function (el) {
+        const key = treasureFieldKey(el);
+        if (key) values[key] = el.type === 'checkbox' ? el.checked : el.value;
+    });
+    treasureFormStates.set(kind, values);
+}
+function restoreTreasureFields(kind) {
+    const values = treasureFormStates.get(kind);
+    if (!values) return;
+    $('treasureFields').querySelectorAll('input,select,textarea').forEach(function (el) {
+        const key = treasureFieldKey(el);
+        if (!key || !(key in values)) return;
+        if (el.type === 'checkbox') el.checked = !!values[key];
+        else el.value = values[key];
+    });
+    if (kind === 'human') {
+        const circumstance = $('tHumanCircumstance');
+        if (circumstance && circumstance.onchange) circumstance.onchange();
+    }
+}
+function invalidateTreasureResult() {
+    snapshotTreasureFields(displayedTreasureKind);
+    if (!state.treasure && !treasureResults.has(displayedTreasureKind)) return;
+    treasureResults.delete(displayedTreasureKind);
+    state.treasure = null;
+    renderTreasureTab();
+}
+window.hasCachedSessionResults = function () {
+    if (state.encounter || state.town || state.treasure) return true;
+    if (treasureResults.size) return true;
+    return Array.from(encounterResults.values()).some(function (saved) {
+        return saved && (saved.encounter || saved.town);
+    });
+};
+
 let displayedMode = $('encMode').value;
 function switchEncounterMode() {
     encounterResults.set(displayedMode, {encounter:state.encounter,town:state.town});
@@ -6924,6 +7160,20 @@ function acceptEncounterUpdate(st) {
     state.encounter = st;
 }
 
+function syncLairFormToResult(articleId, typeId) {
+    var people = $('lairPeople');
+    if (!people || !articleId) return;
+    if (!Array.from(people.options).some(function (o) { return o.value === articleId; })) return;
+    people.value = articleId;
+    syncLairForm();
+    var type = $('lairType');
+    if (type && typeId && Array.from(type.options).some(function (o) { return o.value === typeId; })) type.value = typeId;
+    if (articleId === 'djinn') {
+        var kind = $('lairKind');
+        if (kind && typeId && Array.from(kind.options).some(function (o) { return o.value === typeId; })) kind.value = typeId;
+    }
+}
+
 function prepareLairFromEncounter(open) {
     var st = state.encounter;
     if (!st || !st.generation) throw new Error('Логово готовится после генерации отряда.');
@@ -6935,6 +7185,8 @@ function prepareLairFromEncounter(open) {
         state.lair = st.lair.state || st.lair;
         state.lairView = st.lair;
         state.lairOrigin = 'encounter';
+        state.lairFromEncounter = true;
+        syncLairFormToResult(st.articleId, (state.lairView && state.lairView.type && state.lairView.type.id) || (state.lair && state.lair.type && state.lair.type.id));
         renderLair();
         if (open) switchTab('lair');
         return;
@@ -6951,7 +7203,9 @@ function prepareLairFromEncounter(open) {
     state.lairView = view;
     if (st.context?.lair && st.treasure?.entries) full.treasure = view.treasure = st.treasure;
     state.lairOrigin = 'encounter';
+    state.lairFromEncounter = true;
     st.lair = full;
+    syncLairFormToResult(articleId, full.type && full.type.id);
     renderEncounter();
     renderLair();
     if (open) switchTab('lair');
@@ -6959,7 +7213,10 @@ function prepareLairFromEncounter(open) {
 
 function switchTab(name) {
     var button = document.querySelector('.tab-btn[data-tab="' + name + '"]');
-    if (button) button.click();
+    if (button) {
+        button.click();
+        button.focus();
+    }
 }
 
 function renderLairCompact(lair) {
@@ -7052,6 +7309,9 @@ function syncLairForm() {
 function onLairGenerate(event) {
     event.preventDefault();
     if (state.busy) return;
+    if (state.lair && state.lairFromEncounter) {
+        if (!confirm('Логово уже подготовлено из встречи. Создать новое логово и заменить его?')) return;
+    }
     clearError('lairOutput');
     state.busy = true;
     try {
@@ -7094,6 +7354,7 @@ function onLairGenerate(event) {
         state.lair = full;
         state.lairView = view;
         state.lairOrigin = 'independent';
+        state.lairFromEncounter = false;
         renderLair();
     } catch (error) {
         showError('lairOutput', error);
@@ -7913,11 +8174,13 @@ function syncTreasureFields() {
     } else if (kind === 'djinn' || kind === 'ifrit') {
         html = '<label class="check"><input type="checkbox" id="hoardSpecial">' + (kind === 'djinn' ? 'Повелитель' : 'Заточён') + '</label>';
     } else if (kind === 'hoard') {
-        html = '<label class="field"><span>Возрастная ступень</span><input type="number" id="tHoardAge" min="1" max="40" value="1" inputmode="numeric"></label>' +
-            '<label class="check"><input type="checkbox" id="tHoardMaximum"> Максимальное количество</label>' +
+        html = '<label class="field"><span>Возрастная ступень</span><input type="number" id="tHoardAge" min="1" max="40" value="1" inputmode="numeric"><small>1–40; выбирает Рефери</small></label>' +
+            '<label class="check"><input type="checkbox" id="tHoardMaximum"> Максимальный клад (по таблице)</label>' +
+            '<fieldset class="psiu-fieldset hoard-interests"><legend>Интересы владыки</legend>' +
+            '<p class="hint">Не отмечены — определить броском.</p>' +
             '<div class="psiu-checks">' + Object.keys(P.hoards.interestInfo).map(function (id) {
                 return '<label class="check"><input type="checkbox" data-hoard-interest="' + esc(id) + '"> ' + esc(P.hoards.interestInfo[id].name) + '</label>';
-            }).join('') + '</div>';
+            }).join('') + '</div></fieldset>';
     } else if (kind === 'artifact') {
         var artifacts = Object.keys(P.treasures.magic.artifacts).sort(function (a, b) {
             return P.treasures.magic.artifacts[a].name.localeCompare(P.treasures.magic.artifacts[b].name, 'ru');
@@ -8041,11 +8304,13 @@ function onTreasureGenerate(event) {
 function onTreasureClick(event) {
     var button = event.target.closest('button[data-act]');
     if (!button) return;
+    var act = button.getAttribute('data-act');
+    if (['verify','profile-expand','profile-complete','sword-claim','hoard-expand','hoard-expand-all'].indexOf(act) < 0) return;
     if (state.busy) return;
+    var outId = event.currentTarget && event.currentTarget.id ? event.currentTarget.id : 'treasureOutput';
     state.busy = true;
-    clearError('treasureOutput');
+    clearError(outId);
     try {
-        var act = button.getAttribute('data-act');
         var owner = button.getAttribute('data-owner') || 'tab';
         if (act === 'verify') {
             P.treasures.finds.verify(findItem(state,button.dataset.itemRef),source());
@@ -8082,7 +8347,7 @@ function onTreasureClick(event) {
             refreshTreasureOwners(owner);
         }
     } catch (error) {
-        showError('treasureOutput', error);
+        showError(outId, error);
     } finally {
         state.busy = false;
     }
@@ -8123,7 +8388,8 @@ function renderTravelResult(result) {
     target.innerHTML = html;
 }
 
-function onTravel() {
+function onTravel(event) {
+    if (event) event.preventDefault();
     if (state.busy) return;
     state.busy = true;
     try {
@@ -8200,7 +8466,8 @@ function renderNavigation(result) {
     $('navDiscover').disabled = !(result.status === 'lost' && result.referee && result.referee.wrong);
 }
 
-function onNavigation() {
+function onNavigation(event) {
+    if (event) event.preventDefault();
     if (state.busy) return;
     state.busy = true;
     try {
@@ -8242,6 +8509,8 @@ function onNavigationRandom() {
     try {
         var result = P.navigation.randomDirection(source());
         state.randomDirection = result;
+        state.navigation = null;
+        $('navDiscover').disabled = true;
         $('navResult').innerHTML = '<div class="psiu-role"><span>Направление</span><b>' + esc(result.name) + '</b></div>';
     } catch (error) {
         showError('navResult', error);
@@ -8301,11 +8570,12 @@ function onCreateDragon() {
 function onDragonClick(event) {
     var button = event.target.closest('button[data-act]');
     if (!button || !state.dragon) return;
+    var act = button.getAttribute('data-act');
+    if (!act || act.indexOf('dragon-') !== 0) return;
     if (state.busy) return;
     state.busy = true;
     clearError('encDragonResult');
     try {
-        var act = button.getAttribute('data-act');
         var dragon = state.dragon.dragon;
         if (act === 'dragon-age') {
             var age = readNumber($('dragonAgeStep'), 'Возрастная ступень', dragon.ageStepRange[0], dragon.ageStepRange[1], false);
@@ -8361,13 +8631,87 @@ function briefText(output) {
     return copy.textContent.split('\n').map(s=>s.trim().replace(/\s+/g,' ')).filter(Boolean).join('\n');
 }
 
+var copyPick = null;
+
+function copyTargetHtml() {
+    if (!selectedObject || !selectedHex) return 'Цель записи: <b>не выбрана</b>';
+    const name = selectedObject.name ? ' — ' + selectedObject.name : '';
+    return 'Цель записи: <b>Гекс ' + escHtml(selectedHex.num) + ' · ' + escHtml(objectTypeLabel(selectedObject) + name) + '</b>';
+}
+
+function setCopyPickBanner(visible) {
+    const el = document.getElementById('copyPickBanner');
+    if (el) el.hidden = !visible;
+}
+
+function refreshCopyTools(tools) {
+    const out = $(tools.dataset.copyFor);
+    if (!out) return;
+    tools.hidden = !briefText(out) || !!out.querySelector('.empty') || !!out.querySelector(':scope > .hint:only-child');
+    const target = tools.querySelector('[data-copy-target]');
+    if (target) target.innerHTML = copyTargetHtml();
+    const pick = tools.querySelector('[data-copy-pick]');
+    const append = tools.querySelector('[data-copy-append]');
+    if (pick) pick.textContent = selectedObject ? 'Сменить объект…' : 'Выбрать объект…';
+    if (append) append.disabled = !selectedObject;
+}
+
+function refreshCopyTargets() {
+    document.querySelectorAll('.psiu-actions[data-copy-for]').forEach(refreshCopyTools);
+}
+
+function startCopyPick(id) {
+    const tools = document.querySelector('.psiu-actions[data-copy-for="' + id + '"]');
+    if (!tools) return;
+    copyPick = { id: id, tab: document.querySelector('.tab-btn.active')?.dataset.tab || 'roll' };
+    setCopyPickBanner(true);
+    showTab('map');
+    const mapCanvasContainer = document.querySelector('.canvas-container');
+    if (mapCanvasContainer) mapCanvasContainer.focus();
+    const status = tools.querySelector('[data-copy-status]');
+    if (status) status.textContent = '';
+}
+
+function finishCopyPickIfSelected() {
+    if (!copyPick || !selectedObject) return;
+    const pick = copyPick;
+    copyPick = null;
+    setCopyPickBanner(false);
+    showTab(pick.tab);
+    refreshCopyTargets();
+    const tools = document.querySelector('.psiu-actions[data-copy-for="' + pick.id + '"]');
+    const append = tools && tools.querySelector('[data-copy-append]');
+    if (append) append.focus();
+}
+
+function cancelCopyPick() {
+    if (!copyPick) return;
+    const pick = copyPick;
+    copyPick = null;
+    setCopyPickBanner(false);
+    const tools = document.querySelector('.psiu-actions[data-copy-for="' + pick.id + '"]');
+    const pickButton = tools && tools.querySelector('[data-copy-pick]');
+    if ((document.querySelector('.tab-btn.active')?.dataset.tab || '') !== pick.tab) showTab(pick.tab);
+    refreshCopyTargets();
+    if (pickButton) pickButton.focus();
+}
+
 function initCopy() {
     for (const id of ['rollResult','encOutput','lairOutput','treasureOutput','encDragonResult','trResult','horseResult','navResult','weatherResult','suppliesResult','windResult','sailResult','stormResult','crossingResult']) {
         const out = $(id);
+        if (!out) continue;
         const tools = document.createElement('div');
         tools.className = 'psiu-actions';
-        tools.innerHTML = '<button type="button">Копировать</button><button type="button">Вставить в заметку</button><span role="status"></span>';
-        const [copy, append, status] = tools.children;
+        tools.dataset.copyFor = id;
+        tools.innerHTML = '<span class="copy-target" data-copy-target></span>' +
+            '<button type="button" data-copy-copy>Копировать</button>' +
+            '<button type="button" data-copy-append>Вставить в заметку</button>' +
+            '<button type="button" class="text-button" data-copy-pick>Выбрать объект…</button>' +
+            '<span role="status" data-copy-status></span>';
+        const copy = tools.querySelector('[data-copy-copy]');
+        const append = tools.querySelector('[data-copy-append]');
+        const pick = tools.querySelector('[data-copy-pick]');
+        const status = tools.querySelector('[data-copy-status]');
         copy.onclick = async () => {
             const text = briefText(out);
             try { await navigator.clipboard.writeText(text); status.textContent = 'Скопировано'; }
@@ -8380,14 +8724,33 @@ function initCopy() {
             scheduleSave();
             status.textContent = 'Добавлено в заметку · ' + (selectedObject.name || objectTypeLabel(selectedObject));
         };
+        pick.onclick = () => startCopyPick(id);
         function refresh() {
             status.textContent = '';
-            tools.hidden = !briefText(out) || !!out.querySelector('.empty') || !!out.querySelector(':scope > .hint:only-child');
+            refreshCopyTools(tools);
         }
         out.after(tools);
         new MutationObserver(refresh).observe(out, {childList:true, subtree:true});
         refresh();
     }
+    window.refreshCopyTargets = refreshCopyTargets;
+    window.finishCopyPickIfSelected = finishCopyPickIfSelected;
+    window.cancelCopyPickOnTab = function (name) {
+        if (copyPick && name !== 'map') {
+            copyPick = null;
+            setCopyPickBanner(false);
+        }
+    };
+    document.getElementById('copyPickCancel').addEventListener('click', cancelCopyPick);
+    document.querySelectorAll('.tab-btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+            if (copyPick && b.dataset.tab !== 'map') {
+                copyPick = null;
+                setCopyPickBanner(false);
+            }
+        });
+    });
+    refreshCopyTargets();
 }
 
 // Сетка и знаки dexius9669/battle_terrain_gen @ 92c7a30. Условия клеток по Части III.
@@ -8697,9 +9060,20 @@ function initJourney() {
   function check(key, label) {
     return '<label class="check"><input type="checkbox" name="' + key + '"> ' + label + '</label>';
   }
-  const direction = ['1', '2', '3', '4', '5', '6'];
+  const directionNames = (P.navigation && P.navigation.directions ? P.navigation.directions : []).map(function (d) { return d.name; });
+  const directionChoices = directionNames.map(function (name, i) { return [String(i + 1), (i + 1) + ' — ' + name]; });
   const rivers = ['Малая река', 'Средняя река', 'Крупная река'];
-  const mud = ['0', '1', '2', '3'];
+  const mudChoices = [['0', '0 — нет'], ['1', '1 — 1 неделя'], ['2', '2 — 2 недели'], ['3', '3 — 3 недели']];
+  function directionName(value) {
+    const i = Number(value);
+    return i >= 1 && i <= directionNames.length ? directionNames[i - 1] : '';
+  }
+  function withDirectionNames(text) {
+    return String(text == null ? '' : text).replace(/к стороне (\d)\b/g, function (m, n) {
+      const name = directionName(n);
+      return name ? 'к стороне ' + n + ' (' + name + ')' : m;
+    });
+  }
   const shipNames = [
     'Небольшая лодка',
     'Большая лодка',
@@ -8724,9 +9098,9 @@ function initJourney() {
       ]) +
       check('low', 'Низина, долина или у воды') +
       check('dryStorm', 'Местные бури сухие') +
-      number('mud', 'Распутица в начале недели, если известна', 0, 3) +
+      number('mud', 'Распутица в начале недели (0 — нет, 1–3 — недели дождя)', 0, 3) +
       number('dryWeeks', 'Сухих недель до начала, если водоёмы не промерзают', 0, 1000) +
-      number('freeze', 'Начальное промерзание, если известно', 0, 3) +
+      number('freeze', 'Начальное промерзание (0 — нет, 1–3 — недели мороза)', 0, 3) +
       choice('snowStart','Перед началом прогноза',[
         ['','Состояние пути неизвестно'],['open','Путь открыт, вчера без снега'],
         ['snow','Вчера первый день снега'],['closed','Перевалы уже закрыты']
@@ -8744,7 +9118,7 @@ function initJourney() {
       check('ranger', 'Егерь в знакомой природной среде') +
       choice('drought', 'Засуха', ['Нет', 'Первая неделя', 'Вторая и далее']),
     wind:
-      choice('previous', 'Куда дул ветер', ['Определить впервые', ...direction]) +
+      choice('previous', 'Куда дул ветер', [['0', 'Определить впервые'], ...directionChoices]) +
       check('keep', 'Срок силы ветра ещё не истёк') +
       check('storm', 'Шторм, буря, гроза или метель'),
     storm:
@@ -8773,12 +9147,12 @@ function initJourney() {
       check('army', 'Войско') +
       check('mounted', 'Верхом') +
       check('carts', 'Есть обоз') +
-      choice('mud', 'Распутица', mud) +
+      choice('mud', 'Распутица', mudChoices) +
       check('flood', 'Броды закрыты разливом') +
       check('dry', 'Засуха') +
       check('gentle', 'Доступный пологий берег') +
       check('firm', 'Твёрдый грунт') +
-      choice('ice', 'Промерзание', mud) +
+      choice('ice', 'Промерзание', mudChoices) +
       check('thaw', 'Началась оттепель') +
       check('prepared', 'Путь по льду подготовлен') +
       check('impossible', 'Переправа здесь невозможна'),
@@ -8798,15 +9172,15 @@ function initJourney() {
         ['0', 'Штиль'],
         ['3', 'Шквал'],
       ]) +
-      choice('direction', 'Куда дует', direction, 1) +
-      choice('bearing', 'Курс', direction, 1) +
+      choice('direction', 'Куда дует', directionChoices) +
+      choice('bearing', 'Курс', directionChoices) +
       number('hours', 'Часов пути', 1, 12, 12, 0.5) +
       number('people', 'Всего людей с экипажем', 0, 150) +
       number('cargo', 'Снаряжение и груз, предметов', 0, 100000) +
       check('block', 'Преграда для этого судна') +
       check('dry', 'Обмеление') +
       check('deep', 'Глубины достаточно') +
-      choice('ice', 'Промерзание', mud) +
+      choice('ice', 'Промерзание', mudChoices) +
       check('harbour', 'Выход из гавани') +
       number('fog', 'Часов тумана в пути', 0, 6) +
       choice('damage', 'Повреждение', ['Нет или лёгкое', 'Среднее', 'Тяжёлое']) +
@@ -8886,11 +9260,12 @@ function initJourney() {
       return lead(
         'Ветер к стороне ' +
           x.direction +
+          (directionName(x.direction) ? ' (' + directionName(x.direction) + ')' : '') +
           (x.wind ? ' · ' + x.wind + ' · дней ' + x.days : ' · сила без нового броска'),
       );
     if (key === 'sail')
       return (
-        lead(x.note) +
+        lead(withDirectionNames(x.note)) +
         '<p>' +
         fmt(Math.abs(x.distance)) +
         ' гекс. · ' +
@@ -8922,6 +9297,7 @@ function initJourney() {
     if (!inputs[key]) continue;
     const form = document.createElement('form');
     form.dataset.task = key;
+    form.noValidate = true;
     form.innerHTML =
       '<div class="psiu-fields">' +
       inputs[key] +
@@ -8952,6 +9328,7 @@ function initJourney() {
             el.direction.value = currentWind.direction;
             if (currentWind.wind) el.wind.value = ['Штиль','Обычный','Сильный','Шквал'].indexOf(currentWind.wind);
             sync();
+            clearTaskResult('sail');
         };
         form.querySelector('button').before(button);
     }
@@ -9016,6 +9393,11 @@ function initJourney() {
                   : Number(f.value);
       const id = key + 'Result';
       try {
+        const invalid = Array.from(el).find(f => f.name && f.willValidate && !f.checkValidity());
+        if (invalid) {
+          const label = invalid.closest('label')?.querySelector('span')?.textContent.trim() || invalid.name;
+          throw new Error(label + ': ' + (invalid.validationMessage || 'проверьте значение'));
+        }
         if (key === 'supplies' && !o.hunt && !o.food && !o.water && !o.known)
           throw Error('Выберите, что добывать.');
         const rng = source();
@@ -9058,6 +9440,7 @@ function initJourney() {
       $('trTerrain').value = t.isSwamp ? 'swamp' : t.elevTier>1 ? 'mountains' :
           t.isElevated ? (t.isWooded ? 'woodedHills' : 'hills') :
           t.isWooded ? 'forest' : t.ocean ? 'coast' : t.biome===1 ? 'desert' : 'open';
+      clearTaskResult('travel');
   };
   function march() {
     const horse = $('trMethod').value === 'horse';
@@ -9071,6 +9454,75 @@ function initJourney() {
     for (const id of ['navDiscovered', 'navActual']) $(id).closest('label').hidden = !$('navKnown').checked;
   };
   $('navKnown').onchange();
+  function clearTaskResult(key) {
+    const ids = {travel: 'trResult'};
+    const out = $(ids[key] || (key + 'Result'));
+    const stale = '<p class="hint">Параметры изменены — выполните расчёт заново.</p>';
+    if (out && out.innerHTML.trim()) out.innerHTML = stale;
+    if (key === 'weather') {
+      forecast = null;
+      $('forecastDay').hidden = true;
+    } else if (key === 'wind') {
+      currentWind = null;
+      $('useWind').hidden = true;
+    } else if (key === 'travel') {
+      state.travel = null;
+      state.drivenHorses = null;
+      const horse = $('horseResult');
+      if (horse && horse.innerHTML.trim()) horse.innerHTML = stale;
+    } else if (key === 'nav') {
+      state.navigation = null;
+      state.randomDirection = null;
+      state.withinHex = null;
+      $('navDiscover').disabled = true;
+    }
+  }
+  function onPathFieldChange(event) {
+    if (event.target.id === 'pathTask') return;
+    const section = event.target.closest('[data-task]');
+    if (section) clearTaskResult(section.dataset.task);
+  }
+  $('pathTab').addEventListener('input', onPathFieldChange);
+  $('pathTab').addEventListener('change', onPathFieldChange);
+}
+
+const ENCOUNTER_LOCAL_FIELDS = new Set(['district','vicinity','townTime','townKnown','townReplace','rich','foreign','threat','townRandom','village']);
+const ENCOUNTER_DAILY_FIELDS = new Set(['preparedMode','preparedText']);
+function encounterFieldAffectsMode(mode, fieldId) {
+    if (fieldId === 'encMode') return false;
+    const local = mode === 'town' || mode === 'outskirts';
+    if (ENCOUNTER_LOCAL_FIELDS.has(fieldId)) return local;
+    if (ENCOUNTER_DAILY_FIELDS.has(fieldId)) return mode === 'daily';
+    if (local) return fieldId === 'encTerrain';
+    if (fieldId === 'encTerrain') return mode !== 'manual';
+    return true;
+}
+function invalidateEncounterResult(event) {
+    const fieldId = event && event.target ? event.target.id : '';
+    if (!fieldId || fieldId === 'encMode') return;
+    let currentCleared = false;
+    if ((state.encounter || state.town) && encounterFieldAffectsMode(displayedMode, fieldId)) {
+        state.encounter = null;
+        state.town = null;
+        encounterResults.delete(displayedMode);
+        currentCleared = true;
+    }
+    Array.from(encounterResults.keys()).forEach(function (mode) {
+        if (encounterFieldAffectsMode(mode, fieldId)) encounterResults.delete(mode);
+    });
+    if (!currentCleared) return;
+    clearError('encOutput');
+    $('encOutput').innerHTML = '<p class="hint">Параметры изменены — выполните расчёт заново.</p>';
+}
+
+function invalidateLairResult() {
+    if (!state.lair && !state.lairView) return;
+    state.lair = null;
+    state.lairView = null;
+    state.lairOrigin = null;
+    state.lairFromEncounter = false;
+    clearError('lairOutput');
+    $('lairOutput').innerHTML = '<p class="hint">Параметры изменены — выполните расчёт заново.</p>';
 }
 
 function initUi() {
@@ -9095,10 +9547,17 @@ function initUi() {
     town.districts.forEach(([name],i)=>$('district').add(new Option(name,String(i))));
     for (const id of ['district','townTime','townKnown']) $(id).onchange = syncDistrict;
     $('encOutput').addEventListener('click',localAction);
-    $('encMode').addEventListener('change',()=>{ if ($('encMode').value==='outskirts') $('townTime').value='auto'; });
+    $('encMode').addEventListener('change',()=>{
+        if ($('encMode').value === 'outskirts' && $('townTime').value !== 'auto') {
+            $('townTime').value = 'auto';
+            encounterResults.delete('town');
+            if (displayedMode === 'town') state.town = null;
+        }
+    });
     initLairForm();
     syncEncMode();
     syncTreasureFields();
+    displayedTreasureKind = $('treasureKind').value;
     initAvailability();
     renderEncounter();
     renderLair();
@@ -9119,21 +9578,32 @@ function initUi() {
     $('lairOutput').addEventListener('change', onLairChange);
     $('treasureForm').addEventListener('submit', onTreasureGenerate);
     $('treasureKind').addEventListener('change', () => {
+        snapshotTreasureFields(displayedTreasureKind);
+        displayedTreasureKind = $('treasureKind').value;
         syncTreasureFields();
-        state.treasure = treasureResults.get($('treasureKind').value) || null;
+        restoreTreasureFields(displayedTreasureKind);
+        state.treasure = treasureResults.get(displayedTreasureKind) || null;
         renderTreasureTab();
     });
+    $('treasureFields').addEventListener('input', invalidateTreasureResult);
+    $('treasureFields').addEventListener('change', invalidateTreasureResult);
+    $('encForm').addEventListener('input', invalidateEncounterResult);
+    $('encForm').addEventListener('change', invalidateEncounterResult);
+    $('lairForm').addEventListener('input', invalidateLairResult);
+    $('lairForm').addEventListener('change', invalidateLairResult);
     $('treasureOutput').addEventListener('click', onTreasureClick);
     $('treasureOutput').addEventListener('change', onTreasureChange);
     ['encOutput','lairOutput','encDragonResult'].forEach(function (id) { $(id).addEventListener('click',onTreasureClick); $(id).addEventListener('change',onTreasureChange); });
-    $('trButton').addEventListener('click', onTravel);
+    document.querySelector('form[data-task="travel"]').addEventListener('submit', onTravel);
     $('trHorsesButton').addEventListener('click', onDrivenHorses);
-    $('navButton').addEventListener('click', onNavigation);
+    document.querySelector('form[data-task="nav"]').addEventListener('submit', onNavigation);
     $('navDiscover').addEventListener('click', onNavigationDiscover);
     $('navRandom').addEventListener('click', onNavigationRandom);
     $('navWithin').addEventListener('click', function () {
         var result = P.navigation.withinHex(source());
         state.withinHex = result;
+        state.navigation = null;
+        $('navDiscover').disabled = true;
         $('navResult').innerHTML = '<div class="psiu-role"><span>Край гекса</span><b>' + esc(result.direction.name) + '</b></div>' +
             '<div class="psiu-role"><span>Шестых</span><b>' + fmt(result.sixths) + '</b></div>' +
             '<div class="psiu-result-note">' + fmt(result.km) + ' км от края' + (result.oppositeEdge ? '; противоположный край (10 км)' : '') + '.</div>';

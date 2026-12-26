@@ -34,6 +34,7 @@ async function testLairConflict(page) {
     await page.click('[data-act=treasure-prepare]');
     assert.match(await output.innerText(),/Общий клад троллей/);
     await page.click('[data-act=lair-prepare]');
+    assert.equal(await page.inputValue('#lairPeople'),'troll');
     await page.click('[data-tab=encounter]');
     assert.match(await output.innerText(),/Тролль × 10[\s\S]*10 обитателей/);
 }
@@ -478,8 +479,67 @@ async function test(page) {
     const [emergency]=await Promise.all([readonly.waitForEvent('download'),readonly.click('#exportJson')]);
     assert.equal(JSON.parse(fs.readFileSync(await emergency.path())).hexes.length,25);
     await readonly.close();
+    await testUxOptimization(page);
     assert.deepEqual(errors,[]);
 }
+async function testUxOptimization(page) {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    // Ширина канваса карты после перехода на вкладку.
+    await page.click('[data-tab=map]');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const widths = await page.evaluate(() => {
+        const c = document.getElementById('hexCanvas').getBoundingClientRect();
+        const b = document.querySelector('.canvas-container').getBoundingClientRect();
+        return { canvas: c.width, box: b.width };
+    });
+    assert.ok(Math.abs(widths.canvas - widths.box) < 2, JSON.stringify(widths));
+    // Цель записи в результате и выбор объекта с карты.
+    await page.click('[data-tab=path]');
+    await page.selectOption('#pathTask', 'nav');
+    await page.click('#navWithin');
+    const tools = page.locator('#navResult + .psiu-actions');
+    assert.match(await tools.innerText(), /не выбрана/);
+    await tools.locator('[data-copy-pick]').click();
+    assert.equal(await page.evaluate(() => document.querySelector('.tab-btn.active').dataset.tab), 'map');
+    assert.ok(await page.locator('#copyPickBanner').isVisible());
+    assert.match(await page.evaluate(() => document.activeElement.className), /canvas-container/);
+    await page.evaluate(() => selectHex(hexes[Math.floor(hexes.length / 2)]));
+    await page.click('#addObjectButton');
+    assert.equal(await page.evaluate(() => document.querySelector('.tab-btn.active').dataset.tab), 'path');
+    assert.match(await tools.innerText(), /Гекс \d{4}/);
+    assert.match(await tools.innerText(), /Мост/);
+    assert.equal(await tools.locator('[data-copy-append]').isDisabled(), false);
+    // Клавиатурный выбор гекса.
+    await page.click('[data-tab=map]');
+    await page.evaluate(() => selectHex(hexes[Math.floor(hexes.length / 2)]));
+    const beforeKey = await page.evaluate(() => selectedHex.num);
+    await page.focus('.canvas-container');
+    await page.keyboard.press('ArrowDown');
+    const afterKey = await page.evaluate(() => selectedHex.num);
+    assert.ok(afterKey && afterKey !== beforeKey, `${beforeKey} -> ${afterKey}`);
+    // «Сокровища»: значения формы переживают смену процедуры, а смена поля
+    // сбрасывает устаревший результат.
+    await page.click('[data-tab=treasure]');
+    await page.selectOption('#treasureKind', 'hoard');
+    await page.fill('#tHoardAge', '5');
+    await page.locator('[data-hoard-interest=magic]').check();
+    await page.click('#treasureButton');
+    await page.selectOption('#treasureKind', 'djinn');
+    assert.equal(await page.evaluate(() => hasSessionResults()), true);
+    await page.selectOption('#treasureKind', 'hoard');
+    assert.equal(await page.inputValue('#tHoardAge'), '5');
+    assert.equal(await page.locator('[data-hoard-interest=magic]').isChecked(), true);
+    await page.fill('#tHoardAge', '6');
+    assert.ok(!/Клад · вирма/.test(await page.innerText('#treasureOutput')));
+    // «Путь»: Enter в поле формы запускает расчёт.
+    await page.click('[data-tab=path]');
+    await page.selectOption('#pathTask', 'travel');
+    await page.focus('#trDistance');
+    await page.keyboard.press('Enter');
+    assert.match(await page.innerText('#trResult'), /Переход рассчитан/);
+}
+
 (async()=>{
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium', args:['--no-sandbox']});
     try { const context = await browser.newContext(); await test(await context.newPage()); console.log('UI OK'); }
