@@ -3906,18 +3906,30 @@ function drawHexNumber(c, h, opts) {
     c.restore();
 }
 
+function visibleFineCells(rect) {
+    // Пограничная клетка может выступать за пределы родительского гекса.
+    const bounds = {
+        x0: rect.x0 - FINE_HEX, x1: rect.x1 + FINE_HEX,
+        y0: rect.y0 - FINE_IN_RADIUS, y1: rect.y1 + FINE_IN_RADIUS
+    };
+    const cells = [];
+    for (const h of hexes) {
+        if (!hexInRect(h, bounds)) continue;
+        for (const cell of h.fineCells) {
+            if (fineInRect(cell, rect)) cells.push(cell);
+        }
+    }
+    return cells;
+}
+
 function drawMapContent(c, opts) {
     const lw = opts.lineScale || 1;
-    let list = hexes;
-    if (!opts.export) {
-        const r = visibleMapRect();
-        list = hexes.filter(function (h) { return hexInRect(h, r); });
-    }
+    const rect = opts.export ? null : visibleMapRect();
+    const list = rect ? hexes.filter(h => hexInRect(h, rect)) : hexes;
     const fine = !!opts.fine;
     let fineList = null;
     if (fine) {
-        const r = opts.export ? null : visibleMapRect();
-        fineList = opts.export ? fineCells : fineCells.filter(function (cell) { return fineInRect(cell, r); });
+        fineList = rect ? visibleFineCells(rect) : fineCells;
         drawFineCells(c, fineList, opts);
     } else {
         drawParentCells(c, list, opts);
