@@ -93,22 +93,6 @@ const TRACKS = {
   ]
 };
 
-const PERMANENT_RUNES = [
-  { id: 'rune-paralysis', carrier: 'item-or-structure', mode: 'renewable', duration: '10 раундов' },
-  { id: 'rune-might', carrier: 'item-or-structure', mode: 'renewable', duration: '10 минут' },
-  { id: 'rune-tomorrow', carrier: 'structure', mode: 'renewable', duration: 'туман 2 раунда; сон 24 местных часа цели' },
-  { id: 'rune-invulnerability', carrier: 'item-or-structure', mode: 'renewable', duration: '20 раундов' },
-  { id: 'rune-glamour', carrier: 'structure', mode: 'renewable', duration: '6 раундов' },
-  { id: 'rune-mirage', carrier: 'structure', mode: 'renewable', duration: 'одни местные сутки' },
-  { id: 'rune-foresight', carrier: 'item', mode: 'renewable', duration: '5 раундов' },
-  { id: 'rune-bloodsight', carrier: 'item', mode: 'renewable', duration: '6 раундов; повтор только после полного восстановления' },
-  { id: 'rune-quick-return', carrier: 'item', mode: 'renewable', duration: 'мгновенно' },
-  { id: 'rune-traps', carrier: 'item-or-structure', mode: 'renewable', duration: 'скрытие до первого срабатывания; раскрытие и запуск однократны' },
-  { id: 'rune-traps', carrier: 'item-or-structure', mode: 'permanent-property', duration: 'по описанию' },
-  { id: 'rune-smith', carrier: 'weapon', mode: 'permanent-base', duration: 'по описанию' },
-  { id: 'rune-blade', carrier: 'weapon', mode: 'permanent-base', duration: 'по описанию' }
-];
-
 const GUARD_RUNES = {
   dwarf: [
     { sum: '2-6', rune: 'rune-traps' },
@@ -216,7 +200,6 @@ module.exports = {
   SEQUENCES,
   CASTES,
   TRACKS,
-  PERMANENT_RUNES,
   GUARD_RUNES,
   LIGHT_IRON,
   RELATIONS,

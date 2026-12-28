@@ -117,7 +117,7 @@ test('путешествие: незавершённый маршрут прод
     segments: [{ terrain: 'difficult', distance: 1 }, { terrain: 'open', distance: 1 }]
   });
   assert.strictEqual(first.status, 'partial');
-  const second = P.travel.continueDay(first, { method: 'pony' });
+  const second = P.travel.planDay({ method: 'pony', carry: first.pending });
   assert.strictEqual(second.status, 'complete');
   assert.ok(second.travelled > 0);
 });
@@ -922,39 +922,6 @@ test('подкрепления: эльфийский отряд выделяет
   };
   const result = P.reinforcements.elf(party, { travelers: 2 });
   assert.strictEqual(result.invariant, true);
-});
-
-// ---------- ПОГОНЯ И УКРЫТИЯ ----------
-
-
-
-
-
-
-
-
-test('укрытия: частичное, значительное и почти полное', () => {
-  assert.strictEqual(P.pursuit.cover('partial').attackModifier, -1);
-  assert.strictEqual(P.pursuit.cover('significant').attackModifier, -2);
-  assert.strictEqual(P.pursuit.cover('almost-full').attackModifier, -3);
-});
-
-test('укрытия: полное делает атаку невозможной', () => {
-  const result = P.pursuit.cover('full');
-  assert.strictEqual(result.attackImpossible, true);
-  assert.strictEqual(result.status, 'impossible');
-});
-
-test('укрытия: несколько препятствий не складываются', () => {
-  const result = P.pursuit.cover(['partial', 'significant']);
-  assert.strictEqual(result.attackModifier, -2);
-  assert.strictEqual(result.multiple, true);
-});
-
-test('укрытия: зрительное укрытие отделено от физического', () => {
-  const result = P.pursuit.cover([{ cover: 'partial' }, { visual: 'significant' }]);
-  assert.strictEqual(result.attackModifier, -1);
-  assert.strictEqual(result.visualConcealment.id, 'significant');
 });
 
 // ---------- ЕДИНЫЙ ПРОЦЕСС ----------

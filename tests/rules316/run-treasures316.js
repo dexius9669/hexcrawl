@@ -548,23 +548,14 @@ test('II.2 → II.3a: категория магического предмета
   const found = P.humans.rollMagicItem('x', 9, rng([4, 5, 3]), true);
   assert.strictEqual(found.status, 'present');
   assert.strictEqual(found.category, 'talisman');
-  const item = T.magic.fromHuman(found, {}, rng([3, 1]));
+  const item = T.magic.generate(found.category, {}, rng([3, 1]));
   assert.strictEqual(item.kind, 'talisman');
   assert.strictEqual(item.name, 'Луна');
 
   const pending = P.humans.humanProperty({ status: 'poor', circumstance: 'home', magicPlausible: true }, rng([3, 6, 6]));
   assert.strictEqual(pending.magicItem.category, 'pending');
-  const decision = T.magic.fromHuman(pending.magicItem, {}, rng([]));
+  const decision = T.magic.generate(pending.magicItem.category, {}, rng([]));
   assert.strictEqual(decision.status, 'needs-decision');
-});
-
-test('известный магический предмет добавляется к имуществу без переброса', () => {
-  const property = P.humans.humanProperty({ known: { valueBronze: 1234, magicItems: [] }, circumstance: 'home' }, rng([]));
-  const item = { kind: 'amulet', name: 'Распятие' };
-  const out = P.humans.attachMagicItem(property, item);
-  assert.strictEqual(out.propertyValueBronze, 1234);
-  assert.strictEqual(out.magicItems.length, 1);
-  assert.strictEqual(out.magicItems[0].name, 'Распятие');
 });
 
 test('предметы различают известные и неизвестные свойства', () => {

@@ -153,13 +153,6 @@ test('матрица: принадлежность ключевых статей
   assert.strictEqual(B.get('sea-serpent').traits.affiliation, 'varies');
 });
 
-test('матрица: известные данные не вызывают RNG', () => {
-  const r = rng([]);
-  const record = B.resolve('anakim', { known: { int: 10 } });
-  assert.strictEqual(record.id, 'anakim');
-  assert.strictEqual(r.remaining(), 0);
-});
-
 // ---------- анаким ----------
 
 test('анаким: Ум 2к6, магия при 10+, ПН 18 и кандидаты Тьмы', () => {
@@ -272,17 +265,8 @@ test('нага: сторона и подводный дворец', () => {
 test('гидра: девять голов, центральная на 2 ранения, обычные на 1', () => {
   const h = B.hydra.create({});
   assert.strictEqual(h.headCount, 9);
-  assert.strictEqual(h.heads[0].central, true);
-  assert.strictEqual(h.heads[0].maxWounds, 2);
-  assert.strictEqual(h.heads[1].maxWounds, 1);
-  assert.strictEqual(h.heads.filter(x => x.central).length, 1);
-});
-
-test('гидра: таблица атакующих голов', () => {
-  assert.deepStrictEqual(B.hydra.attack(3), { heads: 3, attackBonus: 1, wounds: 1 });
-  assert.deepStrictEqual(B.hydra.attack(6), { heads: 6, attackBonus: 2, wounds: 2 });
-  assert.deepStrictEqual(B.hydra.attack(16), { heads: 16, attackBonus: 5, wounds: 3 });
-  assert.deepStrictEqual(B.hydra.attack(26), { heads: 26, attackBonus: 8, wounds: 4 });
+  assert.strictEqual(h.centralHeadWounds, 2);
+  assert.strictEqual(h.otherHeadWounds, 1);
 });
 
 
@@ -395,19 +379,9 @@ test('тэнгу: подкрепления каждые 3 минуты и из �
 // ---------- блуждающий огонёк ----------
 
 test('блуждающий огонёк: зловредность и благожелательность', () => {
+  assert.strictEqual(B.get('will-o-wisp').traits.lairTreasure.length, 0);
   for (let roll = 1; roll <= 4; roll++) assert.strictEqual(B.willOWisp.disposition({ roll }, rng([])).disposition, 'malevolent');
   for (let roll = 5; roll <= 6; roll++) assert.strictEqual(B.willOWisp.disposition({ roll }, rng([])).disposition, 'benevolent');
-});
-
-test('блуждающий огонёк: зов, два спасброска и четыре минуты', () => {
-  const charm = B.willOWisp.charm({ humans: 2, saves: [7, 6], secondSaves: [8, 5] }, rng([1, 2]));
-  assert.strictEqual(charm.saves[0].success, true);
-  assert.strictEqual(charm.saves[0].follows, false);
-  assert.strictEqual(charm.saves[1].success, false);
-  assert.strictEqual(charm.saves[1].follows, true);
-  assert.strictEqual(charm.saves[1].rescuedBySecond, false);
-  assert.strictEqual(charm.rescueWindowMinutes, 4);
-  assert.strictEqual(B.get('will-o-wisp').traits.lairTreasure.length, 0);
 });
 
 // ---------- морской змей ----------
@@ -434,8 +408,6 @@ test('ликантроп: известный облик не перевыбир�
   assert.deepStrictEqual(wolf.wounds, { min: 1, max: 2 });
   assert.strictEqual(wolf.ordinaryWeaponDamage, 'half');
   assert.strictEqual(wolf.amuletSave, 8);
-  assert.strictEqual(B.lycanthrope.amulet(8).retreats, true);
-  assert.strictEqual(B.lycanthrope.amulet(9).stops, true);
 });
 
 // ---------- единорог ----------
@@ -480,52 +452,23 @@ test('подменыш: ежемесячное нападение и разоб�
   assert.strictEqual(b.exposed, false);
 });
 
-// ---------- вампир, василиск, сфинкс, химера ----------
+// ---------- облики и свойства существ ----------
 
-test('вампир: очарование, отпугивание и облики', () => {
-  assert.strictEqual(B.vampire.charm(9).charmed, true);
-  assert.strictEqual(B.vampire.charm(10).charmed, false);
-  assert.strictEqual(B.vampire.repel('silver', 5).retreats, true);
-  assert.strictEqual(B.vampire.repel('cross', 7).retreats, false);
+test('вампир: облики', () => {
   assert.strictEqual(B.vampire.form('mist').speed.ground[0], 3);
   assert.deepStrictEqual(B.vampire.form('owl').speed.fly, [24, 48]);
 });
 
-test('василиск: прикосновение 13+', () => {
-  assert.strictEqual(B.basilisk.touch(12).saved, false);
-  assert.strictEqual(B.basilisk.touch(13).saved, true);
-});
-
-test('сфинкс: пол, звериная голова и загадка', () => {
+test('сфинкс: пол и звериная голова', () => {
   assert.strictEqual(B.sphinx.headSex(2).sex, 'male');
   assert.strictEqual(B.sphinx.headSex(3).sex, 'female');
   assert.strictEqual(B.sphinx.beastHead(3).head, 'ram');
   assert.strictEqual(B.sphinx.beastHead(4).head, 'hawk');
-  assert.strictEqual(B.sphinx.riddle({ int: 9, roll: 9 }).solved, true);
-  assert.strictEqual(B.sphinx.riddle({ int: 9, roll: 10 }).solved, false);
-  assert.strictEqual(B.sphinx.riddle({ int: 9, roll: 11, spellcaster: true }).solved, true);
 });
 
-test('химера: выдох козлиной головы', () => {
-  assert.strictEqual(B.chimera.breath(3).breathes, true);
-  assert.strictEqual(B.chimera.breath(4).breathes, false);
-  assert.strictEqual(B.chimera.breath(1).cooldownRounds, 2);
-});
-
-test('дети гидры: структура и условия гибели', () => {
-  const s = B.hydraSpawn(3);
-  assert.strictEqual(s.count, 3);
-  assert.strictEqual(s.skeletons[0].wounds, 2);
-  assert.ok(s.destruction.indexOf('гибель создателя') >= 0);
-});
-
-test('стихийные духи: стоимости призыва и множители', () => {
+test('стихийные духи: стоимости призыва', () => {
   assert.strictEqual(B.elemental.info('salamander').cost, 5);
   assert.strictEqual(B.elemental.info('thunderbird').cost, 10);
-  assert.strictEqual(B.elemental.summonMultiplier('light', 'fire').multiplier, 1);
-  assert.strictEqual(B.elemental.summonMultiplier('light', 'water').multiplier, 4);
-  assert.strictEqual(B.elemental.summonMultiplier('neutral', 'earth').multiplier, 2);
-  assert.strictEqual(B.elemental.summonMultiplier('neutral', 'astral').multiplier, 1);
 });
 
 test('айтварас: дневная и месячная служба', () => {

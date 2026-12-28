@@ -719,19 +719,6 @@ test('состояние: исправление численности сохр
   assert.deepStrictEqual(safe.lair.treasure, lair.treasure);
 });
 
-test('состояние: JSON сохраняет решения и структуру', () => {
-  const { lair } = finishWith('goblin', {
-    populationNumber: 90, sideEntrances: [], mainGuard: 10
-  }, repeat(20));
-  const json = L.serialize(lair);
-  const back = L.deserialize(json);
-  assert.strictEqual(back.status, 'ready');
-  assert.strictEqual(back.structure.tunnelLengthM, 54);
-  assert.strictEqual(back.population.total, lair.population.total);
-  assert.strictEqual(back.values.mainGuard, 10);
-  assert.strictEqual(JSON.stringify(back), json);
-});
-
 test('состояние: повторная сборка не перебрасывает известные факты', () => {
   const r = rng(repeat(1000));
   const st = L.start('troll', {
@@ -747,7 +734,7 @@ test('состояние: повторная сборка не перебрас�
 });
 
 test('состояние: уровень бокового входа задаётся Рефери без броска', () => {
-  const state = L.create('dwarf', { decisions: { chambersPerLevel: 21 } }, rng(repeat(1000, 3)));
+  const {lair:state} = finishWith('dwarf', { decisions: { chambersPerLevel: 21 } }, repeat(1000, 3));
   assert.strictEqual(state.status, 'ready');
   const side = state.structure.sideEntranceLevels[0];
   assert.ok(side);

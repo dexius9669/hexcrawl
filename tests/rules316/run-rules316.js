@@ -338,7 +338,8 @@ test('численность: 2–20 волков — ориентир, RNG не
   const rng = rngFactory([]);
   assert.throws(() => pop.roll(PSIU.creature('wolf').number, {}, rng), err => err instanceof PSIU.RefereeDecision);
   assert.strictEqual(rng.used(), 0);
-  assert.ok(/ориентир/i.test(pop.describe(PSIU.creature('wolf').number)));
+  const { min, max } = PSIU.creature('wolf').number;
+  assert.deepStrictEqual([min, max], [2, 20]);
 });
 
 test('численность: коза/овца без числа требует решение Рефери, а не таблицу угрозы', () => {

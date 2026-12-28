@@ -6096,6 +6096,7 @@ function renderFaeDetails(gen) {
     var html = renderParts(party.parts);
     if (['troll','dwarf'].includes(gen.articleId))
         html = factList([['Рядовые',fmt(party.rankAndFile)],['Командиры и сопровождающие',fmt(party.total-party.rankAndFile)]]) + html;
+    if (party.magicNotice) html += '<p class="hint">' + esc(party.magicNotice) + '</p>';
     var magic = (party.parts || []).filter(function (part) { return part.magic && part.magic.repertoire; });
     if (magic.length) {
         html += '<details class="details"><summary>Песни и Руны</summary>';

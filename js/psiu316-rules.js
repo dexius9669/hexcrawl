@@ -110,20 +110,6 @@ var PSIU316 = (function () {
     function unknown(note) { return { kind: 'unknown', note: note || null }; }
     function complex(text, note) { return { kind: 'complex', text: text, note: note || null }; }
 
-    function describePopulation(model) {
-        if (!model) return 'не задана';
-        if (model.kind === 'fixed') return String(model.value);
-        if (model.kind === 'dice') {
-            var label = (model.count > 1 ? model.count : '') + 'к' + model.die;
-            if (model.mult > 1) label += '×' + model.mult;
-            return label;
-        }
-        if (model.kind === 'range') return model.min + '–' + model.max + ' (ориентир, решает Рефери)';
-        if (model.kind === 'unknown') return 'не задана (решает Рефери)';
-        if (model.kind === 'complex') return model.text;
-        return 'неизвестная модель';
-    }
-
     // Бросает только явно предписанные кости. Диапазон/неизвестность/сложный
     // состав — решение Рефери, а не повод для скрытого RNG.
     function rollPopulation(model, opts, rng) {
@@ -1828,19 +1814,6 @@ var PSIU316 = (function () {
         });
     }
 
-    function resolveCivilianGuards(civ, infantryCount, rng) {
-        if (!civ || !civ.guardGroup) throw new Error('В результате нет охраны');
-        var guard = civ.guardGroup;
-        if (guard.stage === 'equipped') return civ;
-        if (guard.status === 'needs-composition-choice') {
-            guard = setComposition(guard, infantryCount);
-            if (guard.status !== 'resolved') return Object.assign({}, civ, { status: guard.status, guardGroup: guard });
-        }
-        if (guard.status !== 'resolved') return Object.assign({}, civ, { status: guard.status, guardGroup: guard });
-        var equipped = equipGroup(guard, rng);
-        return Object.assign({}, civ, { status: 'resolved', guardGroup: equipped });
-    }
-
     function rollHumanStatus(rng) {
         var a = rng.d6('2к6 общественного положения');
         var b = rng.d6('2к6 общественного положения');
@@ -2131,70 +2104,6 @@ var PSIU316 = (function () {
             reaction: (!opts.intentions || opts.intentions === 'неизвестны' || opts.intentions === 'unknown')
                 ? 'только при неизвестных намерениях'
                 : null
-        };
-    }
-
-    function groupCard(group) {
-        if (!group) return null;
-        if (group.type === 'spellcaster') {
-            return {
-                type: 'spellcaster',
-                articleId: group.articleId,
-                int: group.int,
-                pn: group.pn,
-                path: group.path,
-                tradition: group.tradition,
-                companions: group.companions,
-                riding: group.riding,
-                magicItems: group.magicItems,
-                formulaSelection: {
-                    requiresReferee: true,
-                    initialCommonCandidates: group.initialCommon.candidates.length,
-                    own: group.allocation.own,
-                    common: group.allocation.common,
-                    foreign: group.allocation.foreign,
-                    issues: group.issues
-                },
-                source: group.source
-            };
-        }
-        if (group.type === 'civilians') {
-            return {
-                type: 'civilians',
-                articleId: group.articleId,
-                kind: group.kind,
-                merchants: group.merchants || 0,
-                guards: group.guards || 0,
-                wagons: group.wagons || 0,
-                peasants: group.peasants || 0,
-                cargo: group.cargo || null,
-                tradePropertyGoldTotal: group.tradePropertyGoldTotal || 0,
-                personalProperty: group.personalProperty,
-                money: group.money,
-                guardCard: group.guardGroup ? groupCard(group.guardGroup) : null,
-                source: group.source
-            };
-        }
-        return {
-            type: 'military',
-            articleId: group.articleId,
-            unitKind: group.unitKind,
-            total: group.total,
-            composition: {
-                kind: group.kind,
-                cavalry: group.cavalry,
-                infantry: group.infantry,
-                leadersIncluded: true,
-                choice: group.choice || null,
-                allowedInfantry: group.allowedInfantry || null
-            },
-            weapons: group.weapons || null,
-            armor: group.armor || null,
-            shields: group.shields || null,
-            transport: group.transport || null,
-            immediateParticipants: group.total,
-            decisions: group.issue ? [group.issue] : (group.allowedInfantry ? ['Выбор целочисленного состава'] : []),
-            source: group.source
         };
     }
 
@@ -3476,25 +3385,6 @@ var PSIU316 = (function () {
         return profileHoard(opts, rng, 'rakshasa');
     }
 
-    function attachHumanMagicItem(property, item) {
-        if (!property) throw new Error('Нет человеческого имущества');
-        if (!item) throw new Error('Нет магического предмета');
-        var out = Object.assign({}, property);
-        out.magicItems = (property.magicItems || []).slice();
-        out.magicItems.push(item);
-        out.coins = property.coins || { status: 'included-in-property' };
-        out.note = 'Известное имущество и предметы имеют преимущество перед случайной генерацией';
-        return out;
-    }
-
-    function generateMagicItemFromHuman(result, opts, rng) {
-        if (!result || result.status !== 'present') return { status: 'none', reason: 'Проверка не дала магического предмета' };
-        if (!result.category || result.category === 'pending') {
-            return generateMagicItem('pending', opts, rng);
-        }
-        return generateMagicItem(result.category, opts, rng);
-    }
-
     // <<< II.3A TREASURES <<<
 
     // >>> II.3B DRAGONS >>>
@@ -4286,22 +4176,6 @@ var PSIU316 = (function () {
         return BESTIARY_BY_ID[id];
     }
 
-    function bestiaryResolve(id, opts) {
-        opts = opts || {};
-        var record = bestiaryGet(id);
-        return {
-            id: record.id,
-            name: record.name,
-            group: record.group,
-            source: record.source,
-            stats: record.stats,
-            traits: record.traits,
-            population: opts.population || record.stats.number,
-            known: opts.known || null,
-            special: record.traits.special || null
-        };
-    }
-
     // ---------- private procedures (II.4a) ----------
 
     function bestiaryAnakim(opts, rng) {
@@ -4461,49 +4335,16 @@ var PSIU316 = (function () {
         opts = opts || {};
         var count = opts.heads === undefined ? 9 : opts.heads;
         if (!isWholeNumber(count) || count < 1) throw new Error('Число голов должно быть целым положительным');
-        var heads = [];
-        for (var i = 0; i < count; i++) {
-            var central = i === 0;
-            heads.push({
-                index: i,
-                central: central,
-                maxWounds: central ? 2 : 1,
-                wounds: central ? 2 : 1,
-                severed: false,
-                cauterized: false,
-                regrowsAt: null
-            });
-        }
         return {
             id: 'hydra',
-            heads: heads,
             headCount: count,
-            centralHeadIndex: 0,
+            centralHeadWounds: 2,
+            otherHeadWounds: 1,
             attacks: 'по числу голов, один БА на цель',
             morality: 'none',
             note: 'Одно существо; головы не являются отдельными бойцами',
             source: 'Приложение I. Гидра'
         };
-    }
-
-    function hydraAttack(headsOnTarget) {
-        if (!isWholeNumber(headsOnTarget) || headsOnTarget < 1) throw new Error('Число атакующих голов должно быть положительным');
-        var bonus = Math.floor(headsOnTarget / 3);
-        var wounds;
-        if (headsOnTarget <= 5) wounds = 1;
-        else if (headsOnTarget <= 15) wounds = 2;
-        else if (headsOnTarget <= 25) wounds = 3;
-        else wounds = 3 + Math.ceil((headsOnTarget - 25) / 10);
-        return { heads: headsOnTarget, attackBonus: bonus, wounds: wounds };
-    }
-
-    function hydraTeeth(state) {
-        return state.heads.filter(function (h) { return !h.central && h.severed; }).length * 10;
-    }
-
-    function hydraPoisonCheck(strength, roll) {
-        if (!isWholeNumber(strength)) throw new Error('Сила должна быть целым числом');
-        return { inhaled: roll > strength, strength: strength, roll: roll };
     }
 
     var ROC_WOUNDS = {
@@ -4743,35 +4584,6 @@ var PSIU316 = (function () {
         return { roll: roll, disposition: roll <= 4 ? 'malevolent' : 'benevolent', source: 'Приложение I. Блуждающий огонёк' };
     }
 
-    function willOWispCharm(opts, rng) {
-        opts = opts || {};
-        var humans = opts.humans === undefined ? 0 : opts.humans;
-        var saves = [];
-        for (var i = 0; i < humans; i++) {
-            var first = opts.saves && opts.saves[i] !== undefined ? opts.saves[i] : rng.d2d6('2к6 спасброска от зова');
-            var success = first >= 7;
-            var minutes = success ? rng.d6('к6 минут оцепенения') : null;
-            var second = success ? null : (opts.secondSaves && opts.secondSaves[i] !== undefined ? opts.secondSaves[i] : rng.d2d6('2к6 спасброска у трясины'));
-            saves.push({
-                human: i + 1,
-                first: first,
-                success: success,
-                minutes: minutes,
-                follows: !success,
-                second: second,
-                rescuedBySecond: second !== null && second !== undefined ? second >= 7 : null
-            });
-        }
-        return {
-            disposition: opts.disposition || null,
-            humans: humans,
-            saves: saves,
-            rescueWindowMinutes: 4,
-            note: 'Спасение: Рассеивание магии, догнать или удержать; после четырёх минут неспасённые погибают',
-            source: 'Приложение I. Блуждающий огонёк. Зов в топь'
-        };
-    }
-
     var SEA_SERPENT_SIZES = {
         small: { min: 5, max: 6, name: 'малый' },
         common: { min: 9, max: 11, name: 'обычный' },
@@ -4845,10 +4657,6 @@ var PSIU316 = (function () {
             note: 'Обычное оружие наносит половину ранений; серебро и особые наконечники — полные; магия по описанию',
             source: 'Приложение I. Ликантроп'
         };
-    }
-
-    function lycanthropeAmulet(roll) {
-        return { roll: roll, retreats: roll <= 8, stops: roll >= 9 };
     }
 
     var UNICORN_VARIANTS = {
@@ -4937,16 +4745,6 @@ var PSIU316 = (function () {
         };
     }
 
-    function vampireCharm(roll) {
-        return { roll: roll, charmed: roll < 10, note: 'Спасбросок жертвы против Чар стоимостью 10' };
-    }
-
-    function vampireRepel(means, roll) {
-        var threshold = means === 'cross' ? 7 : 6;
-        if (['silver', 'garlic', 'cross'].indexOf(means) < 0) throw new Error('Средство: silver, garlic или cross');
-        return { means: means, threshold: threshold, roll: roll, retreats: roll < threshold, note: 'При провале вампир не атакует предъявившего до конца раунда' };
-    }
-
     var VAMPIRE_FORMS = {
         human: { speed: { ground: [12, 24] }, abilities: [] },
         mist: { speed: { ground: [3, 6] }, abilities: ['проходит сквозь двери, не защищённые от вампиров'] },
@@ -4962,53 +4760,12 @@ var PSIU316 = (function () {
         return { form: form, speed: VAMPIRE_FORMS[form].speed, abilities: VAMPIRE_FORMS[form].abilities.slice() };
     }
 
-    function basiliskTouch(roll) {
-        return { roll: roll, saved: roll >= 13, note: 'Спасбросок против Чар стоимостью 13; при провале смерть' };
-    }
-
     function sphinxHeadSex(roll) {
         return { roll: roll, sex: roll <= 2 ? 'male' : 'female' };
     }
 
     function sphinxBeastHead(roll) {
         return { roll: roll, head: roll <= 3 ? 'ram' : 'hawk' };
-    }
-
-    function sphinxRiddle(opts) {
-        opts = opts || {};
-        if (opts.int === undefined || opts.roll === undefined) throw new Error('Для загадки нужны Ум и результат 2к6');
-        var penalty = opts.spellcaster ? 2 : 0;
-        return {
-            roll: opts.roll,
-            int: opts.int,
-            spellcasterPenalty: penalty,
-            effective: opts.roll - penalty,
-            solved: opts.roll - penalty <= opts.int,
-            note: 'Если результат не превышает Ума отгадчика, сфинкс погибает; иначе отгадчик гибнет'
-        };
-    }
-
-    function chimeraBreath(roll) {
-        return { roll: roll, breathes: roll <= 3, cooldownRounds: 2 };
-    }
-
-    function hydraSpawn(count) {
-        var out = [];
-        for (var i = 0; i < count; i++) {
-            out.push({
-                index: i,
-                wounds: 2,
-                immobilized: false,
-                attacks: '1 (меч)',
-                note: 'При двух ранениях обездвижен, но продолжает атаковать в пределах 1,5 м'
-            });
-        }
-        return {
-            count: count,
-            skeletons: out,
-            destruction: ['полное погружение в воду', 'Чары «Дождь»', 'гибель создателя', 'уничтожение цели', 'удаление цели далее 60 м без видимости'],
-            source: 'Приложение I. Дети гидры'
-        };
     }
 
     var ELEMENTAL_INFO = {
@@ -5028,18 +4785,6 @@ var PSIU316 = (function () {
         if (!ELEMENTAL_INFO[id]) throw new Error('Неизвестный стихийный дух: ' + id);
         var info = ELEMENTAL_INFO[id];
         return Object.assign({ id: id, source: 'Приложение I. Стихийные духи' }, info);
-    }
-
-    function elementalSummonMultiplier(casterSide, spiritElement) {
-        var light = ['fire', 'air'];
-        var dark = ['water', 'earth'];
-        var caster = casterSide;
-        var spirit = spiritElement;
-        if (caster === 'neutral' && spirit === 'astral') return { multiplier: 1, loss: '2–5 (2к6)' };
-        if (caster === 'light' && light.indexOf(spirit) >= 0) return { multiplier: 1, loss: '2–5 (2к6)' };
-        if (caster === 'dark' && dark.indexOf(spirit) >= 0) return { multiplier: 1, loss: '2–5 (2к6)' };
-        if ((caster === 'light' && dark.indexOf(spirit) >= 0) || (caster === 'dark' && light.indexOf(spirit) >= 0)) return { multiplier: 4, loss: '2–8 (2к6)' };
-        return { multiplier: 2, loss: '1–3 (к6)' };
     }
 
     function aitvarasService(rng) {
@@ -5183,12 +4928,6 @@ var PSIU316 = (function () {
         };
     }
 
-    function faeCatalog(kind) {
-        if (kind === 'song') return FAE_SONGS.slice();
-        if (kind === 'rune') return FAE_RUNES.slice();
-        return 0;
-    }
-
     function faeValidateRepertoire(people, songs, runes) {
         var seq = faeSequences(people);
         var issues = [];
@@ -5330,43 +5069,6 @@ var PSIU316 = (function () {
         );
     }
 
-    function faeElfHumanSpellCompletion(rng) {
-        var roll = rng.d6('к6 завершения человеческих Чар эльфа');
-        return {
-            roll: roll,
-            active: roll !== 1,
-            tensionRetained: true,
-            sharedTension: true,
-            note: roll === 1
-                ? 'На 1 человеческие Чары не действуют; накопленное Напряжение сохраняется'
-                : 'Человеческие Чары действуют; оба искусства используют общий Предел Напряжения'
-        };
-    }
-
-    var FAE_PERMANENT_RUNES = [
-        { id: 'rune-paralysis', carrier: 'item-or-structure', mode: 'renewable', duration: '10 раундов' },
-        { id: 'rune-might', carrier: 'item-or-structure', mode: 'renewable', duration: '10 минут' },
-        { id: 'rune-tomorrow', carrier: 'structure', mode: 'renewable', duration: 'туман 2 раунда; сон 24 местных часа цели' },
-        { id: 'rune-invulnerability', carrier: 'item-or-structure', mode: 'renewable', duration: '20 раундов' },
-        { id: 'rune-glamour', carrier: 'structure', mode: 'renewable', duration: '6 раундов' },
-        { id: 'rune-mirage', carrier: 'structure', mode: 'renewable', duration: 'одни местные сутки' },
-        { id: 'rune-foresight', carrier: 'item', mode: 'renewable', duration: '5 раундов' },
-        { id: 'rune-bloodsight', carrier: 'item', mode: 'renewable', duration: '6 раундов; повтор только после полного восстановления' },
-        { id: 'rune-quick-return', carrier: 'item', mode: 'renewable', duration: 'мгновенно' },
-        { id: 'rune-traps', carrier: 'item-or-structure', mode: 'renewable', duration: 'скрытие до первого срабатывания; раскрытие и запуск однократны' },
-        { id: 'rune-traps', carrier: 'item-or-structure', mode: 'permanent-property', duration: 'по описанию' },
-        { id: 'rune-smith', carrier: 'weapon', mode: 'permanent-base', duration: 'по описанию' },
-        { id: 'rune-blade', carrier: 'weapon', mode: 'permanent-base', duration: 'по описанию' }
-    ];
-
-    function faeCanBindPermanent(runeId, carrier, mode) {
-        return FAE_PERMANENT_RUNES.some(function (entry) {
-            if (entry.id !== runeId || entry.mode !== mode) return false;
-            if (entry.carrier === carrier) return true;
-            return entry.carrier === 'item-or-structure' && (carrier === 'item' || carrier === 'structure');
-        });
-    }
-
     function faeGuardRune(people, total, branch) {
         if (!isWholeNumber(total) || total < 2 || total > 12) throw new Error('Нужна сумма 2к6: ' + total);
         var id;
@@ -5390,20 +5092,6 @@ var PSIU316 = (function () {
         return { id: id, rune: id, name: FAE_BY_ID[id].name, source: 'Пещерные комплексы фэйри. Охранные Руны' };
     }
 
-    var FAE_CRAFT = {
-        permanentRitualDays: 7,
-        ritualApplicationsPerDay: 2,
-        completion: { spellcaster: 'extra-application-on-eighth-day', fae: 'second-application-on-seventh-day' },
-        pnCost: { ordinary: 2, foreign: 4 },
-        annualLimitDays: 365,
-        baseRuneCost: 4,
-        baseRuneDays: 7,
-        structureResidenceDays: 28,
-        structureCleansingDays: 14,
-        structureCleansingTensionPerDay: 13,
-        source: 'Начертательная магия и постоянное зачарование'
-    };
-
     var FAE_LIGHT_IRON = {
         goblin: { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'double-wounds', normalShadow: 'does-not-protect', darkRoom: 'no-restriction', underground: 'no-restriction' },
         dwarf: { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'immune', normalShadow: 'does-not-protect', darkRoom: 'no-restriction', underground: 'no-restriction' },
@@ -5421,15 +5109,6 @@ var PSIU316 = (function () {
         var entry = FAE_LIGHT_IRON[people];
         if (!entry) throw new Error('Нет правил света и железа для: ' + people);
         return Object.assign({ people: people }, entry);
-    }
-
-    function faeResolveLightAndFae() {
-        return {
-            lightSpell: 'active',
-            faeFormula: 'active',
-            bothTakeEffect: true,
-            note: 'При одновременном завершении Чар Света и Песни или Руны оба воздействия вступают в силу'
-        };
     }
 
     var FAE_RELATIONS = {
@@ -6225,7 +5904,7 @@ var PSIU316 = (function () {
             equipment: FAE_EQUIPMENT.troll['troll-king'],
             magic: state.options.kingMagic === true
                 ? { caste: 'troll-king', pn: 24, status: 'needs-decision', repertoire: faeRepertoire('troll', 'troll-king') }
-                : { caste: 'troll-king', pn: 24, status: 'procedure-required', countAsMage: false, procedure: 'trollLordMagic' }
+                : state.options.kingMagic === false ? null : { caste: 'troll-king', pn: 24, status: 'procedure-required', countAsMage: false, procedure: 'trollLordMagic' }
         }));
         var ogres = state.options.location === 'lair' ? rolled.lairOgres : (state.kind === 'small-raid' ? rolled.ogres : (values.ogres !== undefined ? values.ogres : rolled.ogres));
         var trau = state.options.location === 'lair' ? rolled.lairTrau : (state.kind === 'small-raid' ? 0 : (values.trau !== undefined ? values.trau : rolled.trau));
@@ -6256,8 +5935,8 @@ var PSIU316 = (function () {
                 alliedCheck: state.allied
             }
         });
-        if (view.status === 'ready') {
-            view.magicNotice = 'Магические способности владык и короля троллей проверяются отдельно процедурой trollLordMagic; король не получает весь репертуар автоматически';
+        if (view.status === 'ready' && parts.some(p => p.magic?.status === 'procedure-required')) {
+            view.magicNotice = 'Для каждого владыки и короля с неизвестными способностями бросьте 2к6. На 9+ он владеет искусством фэйри, его Ум не ниже 10.';
         }
         return view;
     }
@@ -6280,60 +5959,25 @@ var PSIU316 = (function () {
     }
 
     function faeTrollPartyMagic(party, rng) {
-        if (!party || party.people !== 'troll') throw new Error('Нужен отряд троллей');
-        var magicLords = [];
-        var knownMagic = party.parts.filter(function (p) { return p.key === 'troll-lord-magi'; })[0];
-        if (knownMagic) {
-            for (var k = 0; k < knownMagic.count; k++) {
-                magicLords.push({
-                    magic: true,
-                    source: 'known',
-                    pn: 18,
-                    caste: 'troll-lord',
-                    repertoire: faeRepertoire('troll', 'troll-lord')
-                });
+        if (party?.people !== 'troll') throw new Error('Нужен отряд троллей');
+        const magicLords = [];
+        let nonMagicLords = 0, king = null;
+        for (const part of party.parts) {
+            if (!['troll-lord-magi', 'troll-lords', 'troll-king'].includes(part.key)) continue;
+            const royal = part.key === 'troll-king';
+            const known = part.magic?.status === 'procedure-required' ? undefined : !!part.magic;
+            for (let i = 0; i < part.count; i++) {
+                const result = faeTrollLordMagic({magic:known}, rng);
+                if (royal) {
+                    king = {...result, pn:24, caste:'troll-king',
+                        repertoire:result.magic ? faeRepertoire('troll', 'troll-king') : null};
+                } else if (result.magic) {
+                    magicLords.push({...result, pn:18, caste:'troll-lord'});
+                } else nonMagicLords++;
             }
         }
-        var candidateLords = party.parts.filter(function (p) { return p.key === 'troll-lords'; })[0];
-        var lordCount = candidateLords ? candidateLords.count : 0;
-        var nonMagicLords = 0;
-        for (var i = 0; i < lordCount; i++) {
-            var result = faeTrollLordMagic({}, rng);
-            if (result.magic) {
-                result.pn = 18;
-                result.caste = 'troll-lord';
-                magicLords.push(result);
-            } else {
-                nonMagicLords++;
-            }
-        }
-        var kingPart = party.parts.filter(function (p) { return p.key === 'troll-king'; })[0];
-        var king = null;
-        if (kingPart) {
-            if (kingPart.magic && kingPart.magic.status === 'needs-decision') {
-                king = { magic: true, source: 'known', pn: 24, caste: 'troll-king', repertoire: kingPart.magic.repertoire };
-            } else {
-                var kingRoll = rng.d2d6('2к6 магических способностей короля троллей');
-                king = {
-                    roll: kingRoll,
-                    magic: kingRoll >= 9,
-                    source: 'roll',
-                    pn: 24,
-                    caste: 'troll-king',
-                    repertoire: kingRoll >= 9 ? faeRepertoire('troll', 'troll-king') : null,
-                    note: 'Король не получает весь репертуар автоматически'
-                };
-            }
-        }
-        return {
-            status: 'resolved',
-            people: 'troll',
-            magicLords: magicLords,
-            nonMagicLords: nonMagicLords,
-            magicLordCount: magicLords.length,
-            king: king,
-            source: 'Приложение I. Тролль. Магия'
-        };
+        return {status:'resolved', people:'troll', magicLords, nonMagicLords,
+            magicLordCount:magicLords.length, king, source:'Приложение I. Тролль. Магия'};
     }
 
     // ---------- elves ----------
@@ -6872,13 +6516,6 @@ var PSIU316 = (function () {
             return faeDarkElfBuild(state, {});
         }
     };
-
-    function faeReligion() {
-        return {
-            note: 'Народы фэйри считают заключение соглашений с богами тягчайшим преступлением',
-            source: 'Приложение II. Песни и руны фэйри'
-        };
-    }
 
     // <<< II.4B PARTY CORE <<<
 
@@ -7627,7 +7264,6 @@ var PSIU316 = (function () {
             defenders: (opts.defenders || []).slice(),
             trap: opts.trap || null,
             charge: 0,
-            history: [],
             source: 'Начертательная магия и постоянное зачарование. Одноразовые охранные узоры'
         };
         if (mode === 'permanent-focus') {
@@ -7669,7 +7305,6 @@ var PSIU316 = (function () {
         }
         pattern.status = 'charged';
         pattern.charge = 1;
-        pattern.history.push({ event: 'created', master: master ? master.id : null, mode: mode });
         return pattern;
     }
 
@@ -7694,7 +7329,6 @@ var PSIU316 = (function () {
         var copy = lairClone(pattern);
         copy.occupiedBy = master.id;
         copy.lastChargingMaster = master.id;
-        copy.history.push({ event: 'attached', master: master.id, cost: copy.cost });
         master.patterns = (master.patterns || []).concat([copy]);
         return { status: 'attached', pattern: copy, master: master, capacity: lairRuneCapacity(master) };
     }
@@ -9646,11 +9280,6 @@ var PSIU316 = (function () {
         return state;
     }
 
-    function lairCreate(articleId, opts, rng) {
-        var state = lairStart(articleId, opts, rng);
-        return lairFinish(state, (opts && opts.decisions) || {}, rng);
-    }
-
     function lairEncounterHasExplicitPopulation(generation) {
         if (!generation) return false;
         if (Array.isArray(generation) || Array.isArray(generation.roles)) return true;
@@ -9702,7 +9331,7 @@ var PSIU316 = (function () {
         if (!articleId) throw new Error('Встреча не указывает статью');
         var previous = encounter.lair && (encounter.lair.state || encounter.lair);
         if (previous && previous.kind === 'lair' && previous.articleId === articleId && opts.population === undefined) {
-            return lairDeserialize(lairSerialize(previous));
+            return lairClone(previous);
         }
         var copy = Object.assign({}, opts, { mode: opts.mode || 'visit' });
         delete copy.rng;
@@ -9847,17 +9476,6 @@ var PSIU316 = (function () {
         }
         entry.level = level;
         return lair;
-    }
-
-    function lairSerialize(lair) {
-        return JSON.stringify(lair);
-    }
-
-    function lairDeserialize(json) {
-        var out = JSON.parse(json);
-        if (out.version !== VERSION) throw new Error('Неподдерживаемая версия логова: ' + out.version);
-        if (out.population) lairRefreshPopulation(out.population);
-        return out;
     }
 
     // <<< II.4C LAIRS >>>
@@ -10143,9 +9761,10 @@ var PSIU316 = (function () {
         }
         var segments = [];
         if (opts.carry) segments.push(opts.carry);
-        if (opts.segments) {
-            if (!Array.isArray(opts.segments)) throw new Error('segments должен быть массивом');
-            opts.segments.forEach(function (s) { segments.push(s); });
+        const route = opts.segments ?? opts.carry?.remainingSegments;
+        if (route) {
+            if (!Array.isArray(route)) throw new Error('segments должен быть массивом');
+            route.forEach(function (s) { segments.push(s); });
         } else if (opts.terrain !== undefined || opts.distance !== undefined) {
             segments.push({
                 terrain: opts.terrain,
@@ -10247,16 +9866,6 @@ var PSIU316 = (function () {
         };
     }
 
-    function travelContinueDay(state, opts) {
-        if (!state || state.status !== 'partial' || !state.pending) throw new Error('Нужен незавершённый переход');
-        var next = Object.assign({}, opts || {});
-        next.carry = state.pending;
-        if (next.segments === undefined && state.pending.remainingSegments && state.pending.remainingSegments.length) {
-            next.segments = state.pending.remainingSegments;
-        }
-        return travelPlanDay(next);
-    }
-
     function travelDrivenHorses(opts, rng) {
         opts = opts || {};
         rng = rng || createRollSource([]);
@@ -10316,7 +9925,6 @@ var PSIU316 = (function () {
         vehicleCheck: travelVehicleCheck,
         planDay: travelPlanDay,
         plan: travelPlanDay,
-        continueDay: travelContinueDay,
         drivenHorses: travelDrivenHorses,
         hexKm: HEX_KM
     };
@@ -11545,53 +11153,6 @@ var PSIU316 = (function () {
         travelMinutes: reinforcementMinutes
     };
 
-    // ---------- pursuit ----------
-
-    var COVER_RULES = [
-        { id: 'partial', name: 'Частичное', modifier: -1, aliases: ['частичное', 'partial'] },
-        { id: 'significant', name: 'Значительное', modifier: -2, aliases: ['значительное', 'significant'] },
-        { id: 'almost-full', name: 'Почти полное', modifier: -3, aliases: ['почти полное', 'almost-full', 'almostFull'] },
-        { id: 'full', name: 'Полное', modifier: null, impossible: true, aliases: ['полное', 'full'] }
-    ];
-
-    function coverRule(value) {
-        if (value === undefined || value === null) return { status: 'none', attackModifier: 0, attackImpossible: false };
-        var list = Array.isArray(value) ? value : [value];
-        if (!list.length) return { status: 'none', attackModifier: 0, attackImpossible: false };
-        var worst = null;
-        var worstIndex = -1;
-        var visual = null;
-        list.forEach(function (entry) {
-            if (entry && entry.visual !== undefined) {
-                var visualRule = ii5Find(COVER_RULES, entry.visual, 'зрительного укрытия');
-                visual = visualRule;
-                return;
-            }
-            var id = entry && entry.cover !== undefined ? entry.cover : (entry && entry.type !== undefined ? entry.type : entry);
-            var rule = ii5Find(COVER_RULES, id, 'укрытия');
-            if (!rule) throw new Error('Неизвестное укрытие: ' + id);
-            var rank = rule.impossible ? 99 : Math.abs(rule.modifier);
-            if (!worst || rank > worstIndex) {
-                worst = rule;
-                worstIndex = rank;
-            }
-        });
-        if (!worst) return { status: 'visual-only', attackModifier: 0, attackImpossible: false, visualConcealment: visual, note: 'Зрительное укрытие не даёт поправки к БА', source: 'Укрытия' };
-        return {
-            status: worst.impossible ? 'impossible' : 'resolved',
-            cover: worst,
-            attackModifier: worst.modifier,
-            attackImpossible: Boolean(worst.impossible),
-            visualConcealment: visual,
-            multiple: list.length > 1,
-            note: worst.impossible
-                ? 'Полное укрытие делает атаку невозможной'
-                : 'Несколько препятствий оцениваются вместе; поправки не складываются. Укрытие не заменяет БЗ. Зрительное укрытие учитывается отдельно',
-            source: 'Укрытия'
-        };
-    }
-
-    var pursuit = {covers:COVER_RULES, cover:coverRule};
     // ---------- encounter selection and generation ----------
 
     var ENCOUNTER_MODES = ['daily', 'additional', 'prepared', 'manual'];
@@ -14033,7 +13594,6 @@ var PSIU316 = (function () {
             approximate: approximate,
             unknown: unknown,
             complex: complex,
-            describe: describePopulation,
             roll: rollPopulation
         },
         formulas: {
@@ -14066,15 +13626,11 @@ var PSIU316 = (function () {
             equipGroup: equipGroup,
             generateGroup: generateGroup,
             rollCivilians: rollCivilians,
-            resolveCivilianGuards: resolveCivilianGuards,
             rollHumanStatus: rollHumanStatus,
             humanProperty: humanProperty,
             rollMagicItem: rollMagicItem,
             rollSpellcaster: rollSpellcaster,
-            humanCard: humanCard,
-            groupCard: groupCard,
-            attachMagicItem: attachHumanMagicItem,
-            generateMagicItemFromHuman: generateMagicItemFromHuman
+            humanCard: humanCard
         },
         treasures: {
             cache: {
@@ -14103,7 +13659,6 @@ var PSIU316 = (function () {
                 artifactForm: rollArtifactForm,
                 artifactList: rollArtifactList,
                 statueEffect: rollStatueEffect,
-                fromHuman: generateMagicItemFromHuman,
                 rules: MAGIC_RULES,
                 gifts: SWORD_GIFTS,
                 amulets: AMULET_INFO,
@@ -14162,12 +13717,9 @@ var PSIU316 = (function () {
             start: lairStart,
             finish: lairFinish,
             partyNeedsDecision, canSearchParty, searchParty, loot: lairLoot,
-            create: lairCreate,
             fromEncounter: lairFromEncounter,
             correctPopulation: lairCorrectPopulation,
-            setSideEntranceLevel: lairSetSideEntranceLevel,
-            serialize: lairSerialize,
-            deserialize: lairDeserialize
+            setSideEntranceLevel: lairSetSideEntranceLevel
         },
         dragons: {
             ages: DRAGON_AGES,
@@ -14192,7 +13744,6 @@ var PSIU316 = (function () {
         bestiary: {
             all: BESTIARY,
             get: bestiaryGet,
-            resolve: bestiaryResolve,
             special: bestiarySpecial,
             handlers: BESTIARY_SPECIAL,
             traitKeys: BESTIARY_TRAIT_KEYS,
@@ -14201,10 +13752,7 @@ var PSIU316 = (function () {
             ifrit: bestiaryIfrit,
             naga: bestiaryNaga,
             hydra: {
-                create: bestiaryHydra,
-                attack: hydraAttack,
-                teeth: hydraTeeth,
-                poisonCheck: hydraPoisonCheck
+                create: bestiaryHydra
             },
             roc: {
                 encounter: rocEncounter,
@@ -14221,35 +13769,26 @@ var PSIU316 = (function () {
                 reinforcements: tenguReinforcements
             },
             willOWisp: {
-                disposition: willOWispDisposition,
-                charm: willOWispCharm
+                disposition: willOWispDisposition
             },
             seaSerpent: bestiarySeaSerpent,
             lycanthrope: {
-                resolve: bestiaryLycanthrope,
-                amulet: lycanthropeAmulet
+                resolve: bestiaryLycanthrope
             },
             unicorn: bestiaryUnicorn,
             ogre: bestiaryOgre,
             trau: bestiaryTrau,
             changeling: bestiaryChangeling,
             vampire: {
-                charm: vampireCharm,
-                repel: vampireRepel,
                 form: vampireForm,
                 forms: VAMPIRE_FORMS
             },
-            basilisk: { touch: basiliskTouch },
             sphinx: {
                 headSex: sphinxHeadSex,
-                beastHead: sphinxBeastHead,
-                riddle: sphinxRiddle
+                beastHead: sphinxBeastHead
             },
-            chimera: { breath: chimeraBreath },
-            hydraSpawn: hydraSpawn,
             elemental: {
                 info: elementalInfo,
-                summonMultiplier: elementalSummonMultiplier,
                 all: ELEMENTAL_INFO
             },
             aitvaras: aitvarasService,
@@ -14259,20 +13798,14 @@ var PSIU316 = (function () {
             songs: FAE_SONGS,
             runes: FAE_RUNES,
             byId: FAE_BY_ID,
-            catalog: faeCatalog,
             sequences: faeSequences,
             repertoire: faeRepertoire,
             validateRepertoire: faeValidateRepertoire,
             fairyRank: faeFairyRank,
             goblinKingMagic: faeGoblinKingMagic,
             humanCommonForCaste: faeHumanCommonForCaste,
-            elfHumanSpellCompletion: faeElfHumanSpellCompletion,
-            permanentRunes: FAE_PERMANENT_RUNES,
-            canBindPermanent: faeCanBindPermanent,
             guardRune: faeGuardRune,
-            craft: FAE_CRAFT,
             lightIron: faeLightIron,
-            resolveLightAndFae: faeResolveLightAndFae,
             relations: {
                 between: faeBetween,
                 all: FAE_RELATIONS,
@@ -14304,8 +13837,7 @@ var PSIU316 = (function () {
             detachElves: faeDetachElves,
             darkElfAmbush: faeDarkElfAmbush,
             darkElfFate: faeDarkElfFate,
-            bugbear: faeBugbearEncounter,
-            religion: faeReligion
+            bugbear: faeBugbearEncounter
         },
         travel: travel,
         navigation: navigation,
@@ -14313,7 +13845,6 @@ var PSIU316 = (function () {
         journey: journey,
         encounters: encounters,
         reinforcements: reinforcements,
-        pursuit: pursuit,
         placement: placement,
         resolveCell: resolveCell,
         RefereeDecision: RefereeDecision
