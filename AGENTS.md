@@ -78,10 +78,11 @@ and agree on substantial UI changes with the author first.
   supplies the edge + d6-sixths procedure; the continuous 1/6-grid (≈1.7 km
   fine hexes) is a presentation aid. It does not
   add terrain or population rules.
-- **Wilderness encounter tables** — «Поиски Славы и Удачи» 3.3.24 XIX,
-  Appendix I. Only the 11 terrain columns have migrated. Show the name alone
-  when a table result has no card.
-- **Travel, encounter cards and treasure** ("Генератор встреч"): the book
+- **Wilderness encounter tables and creature cards** — «Поиски Славы и Удачи» 3.3.24 XIX,
+  Appendix I. The 11 terrain columns and the 86 creature profiles have migrated.
+  A table hit without a card shows the name alone. A creature with no `num`
+  shows its card and stops there. Manual encounters still allow referee input.
+- **Travel, dragons, humans, numbers, parties, lairs and treasure** ("Генератор встреч"): the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
   Местности" (pp. 35–36), threat table (p. 27). The source ODT lives **outside**
@@ -103,8 +104,9 @@ Hardcoded JS data tables (Russian names):
   `triple` (d6 1–2/3–4/5–6), `d6` (stated ranges), `cond` (referee choice), `sub`
   (conditional replacement on d6 4–6). Time limits apply to the last option.
   Redistribute its probability equally over the available options.
-- `BESTIARY2` — per-article cards: wounds, attacks, morale, threat tier
-  (`wt`), number rules (`num`), lair text, treasure basis (`tr`). Rules prose
+- `BESTIARY2` — per-article cards: wounds, attacks, morale, speed per round.
+  Keep the legacy threat tier (`wt`), number rules (`num`), lair text and
+  treasure basis (`tr`) independent of XIX display values. Rules prose
   is not stored: the card shows generated facts only.
   `ENC2_ALIAS` maps cell names
   to articles/variants. `THREAT2` — general threat table (p. 27) fallback.
