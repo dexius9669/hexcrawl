@@ -80,18 +80,23 @@ and agree on substantial UI changes with the author first.
   add terrain or population rules.
 - **Wilderness encounter tables and creature cards** — «Поиски Славы и Удачи» 3.3.24 XIX,
   Appendix I. The 11 terrain columns and the 86 creature profiles have migrated.
-  A table hit without a card shows the name alone. A creature with no `num`
-  shows its card and stops there. Manual encounters still allow referee input.
+  A table hit without a card shows the name alone. Every card has a count
+  rule and allows referee input.
+- **Creature numbers and nonhuman parties** — 3.3.24 XIX, Appendix I,
+  «Таблицы случайных встреч в Дикой Местности» and the individual articles.
+  Verify the title page. Use only explicit counts, dice and ranges. Leave
+  missing numbers to the referee, even in singular prose. Never infer a
+  count from wounds. Only the initial encounter is covered here.
 - **Dragon profiles** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
   «Драконы» → «Дракон (Вирм)». Verify the edition on the title page.
   Lairs, pairing and hoards still use their previous procedures.
 - **Human encounters** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
   «Люди». Use the five articles, direct civilian names, wilderness occupations
   and the manual «Воинский отряд» (city). Settlement encounters remain manual.
-- **Travel, nonhuman numbers and parties, lairs and treasure** still use the book
+- **Travel, lairs and treasure** still use the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
-  Местности" (pp. 35–36), threat table (p. 27). The source ODT lives **outside**
+  Местности" (pp. 35–36). The source ODT lives **outside**
   this repo, in the book working folder
   `Документы/DnD_Materials/Рулбуки/seekingfamenfortune/Поиски Славы и Удачи_2.0.odt`;
   do not commit the book or its exports here. The migration plan
@@ -111,11 +116,9 @@ Hardcoded JS data tables (Russian names):
   (conditional replacement on d6 4–6). Time limits apply to the last option.
   Redistribute its probability equally over the available options.
 - `BESTIARY2` — per-article cards: wounds, attacks, morale, speed per round.
-  Keep the legacy threat tier (`wt`), number rules (`num`), lair text and
-  treasure basis (`tr`) independent of XIX display values. Rules prose
-  is not stored: the card shows generated facts only.
-  `ENC2_ALIAS` maps cell names
-  to articles/variants. `THREAT2` — general threat table (p. 27) fallback.
+  `num` sets a fixed count, a roll, a range, manual input or a special
+  procedure (`party` → `articleEncounter2`). Use `nv` for variant overrides
+  and `ENC2_ALIAS` for names. Keep lair text and treasure basis independent.
   `RANGE2_DICE` — author's clean-dice map for article ranges; `d3_2`,
   `rollDiceExpr2`, `fmtRoll2` — dice helpers (d3 = ceil(d6/2)).
 - `HUMAN2` and `HUMAN_JOBS2` match complete names ignoring case and outer
@@ -161,38 +164,38 @@ separate from rendering so they can be tested with forced dice.
 - The merged cell "Побережье / Реки и озёра, 7" must stay identical in both
   columns; an empty river result is a bug.
 - Single-face d6 ranges are written `[n, n]`, not `[n]`.
-- Encounter count is computed and shown **immediately** by "Определить
-  встречу" (a "Численность" step with its source); the step-2 field remains for
-  referee correction. Show the count once. For humans keep it in the card,
-  accept positive integers only and use `footCount2` without rolling. Count
-  guards alone for a convoy. Hide ambiguous breakdowns and dependent totals
-  until the original count returns. Keep independent results. Clear previous
-  output when a terrain condition changes the inhabitant.
-- For other encounters move the count to step 2 on continuation. Two
-  outcomes apply to legacy creature numbers. (1) The article states a
-  number explicitly (fixed, article dice, or an article range) → take it from
-  the article; (2) no explicit number → the threat table (p. 27), wilderness
-  column, by the article's wounds. Narrative-singular prose is NOT an explicit number:
-  crocodile, gorgon, leshy, cyclops, anakim, baku, etc. use the
-  threat table. Keep 1 only for explicit solitary clauses ("бродит один",
-  "встречаются поодиночке", …); hydra 1, ghoul 1 outside lair / 20–120 in lair,
-  nereid 1, spring nymphs d3, cargo mule threat. Conditional outcomes (trau
-  1/2/3, svartalf ambush 4 per traveller) stay referee
-  choice/input. The separate "2d6 sum → threat" table on p. 27 is a **dungeon**
-  template, not wilderness.
-- Author-mandated clean dice for ranges (`RANGE2_DICE`): 20–400 = 2d20×10,
-  10–200 = 1d20×10, 10–60 = d6×10, 3–30 = 3d10, 2–20 = 2d10, 2–12 = 2d6,
-  1–20 = d20, 1–10 = d10, 1–6 = d6, 1–4 = d4; d3 = ceil(d6/2) everywhere
-  (`d3_2()`), including the thing-table row and dragon-hoard gems. The dice are
-  the rolling mechanism, not the output: the encounter tab shows the result and
-  its source (article, range, table), never the faces.
-- Dwarves, trolls, faeries and elves use their own 2d6 party tables. An explicit
-  oryx or wingless lindwurm result fixes that form; swamp 6 is always goblins.
+- Show the count and composition once in `encounterSteps2`, both before
+  and after continuation. Use `encounterCount2` for everyone (1–9999).
+  A blank field allows reading the card. Keep independent facts in `hint`.
+  Store dependent results in `composition` as text or a function of the
+  corrected count. Recalculate only unambiguous splits, hide ambiguous
+  ones and restore the original on return. Never reroll on correction.
+  Clear previous output when a terrain condition changes the inhabitant.
+- Human counts use `footCount2`. Count only guards for a convoy.
+- Article ranges are suggestions. Keep the author's dice conventions
+  where the article gives a range. Use 2d20×10 for 20–400, d20×10 for
+  10–200, d6×10 for 10–60, 3d10 for 3–30, 2d10 for 2–20, 2d6 for 2–12,
+  dN for 1–N and 1+d12 for 2–13 troll lords. Use d3 = ceil(d6/2)
+  everywhere, including thing tables and dragon-hoard gems. Show the
+  result and source without individual dice. Cargo mules have no stated number.
+- Field goblins use 5d6. Save the 8+ replacement check even below ten.
+  Dwarves use watch on 7, guard on 8–9 and host on 10–11. For troll
+  raids and the royal army check one allied caster per group. Include the
+  king once when selected. Keep the lair branch of `rollTrollRaid2` separate.
+  Elf specialists are included. Tengu reinforcements are separate from
+  the patrol. The referee handles timing, pursuit and local forces.
+- Use «Группа призраков» and «Рух (высокое плато)» as manual variants.
+  Count live birds only. Use largest remainders in article order for boars
+  and monkeys. Roll companions per nymph or dryad, separately from the
+  main count. Ask about a castle only for nereids among nymphs.
+  The asrai castle depends on the original 12, never an edited number.
+- An explicit oryx or wingless lindwurm result fixes that form. Swamp 6
+  is always goblins.
 - Inline lairs take the population from the encounter and must not repeat the
   "Броски населения и спутников" block or roll their own treasure check (dryad,
   nymph, sphinx); the encounter's "Добыча" step is the single treasure source.
-  The "Логова" tab keeps the full roll log. Correcting nonhuman numbers does
-  not recompute dependent composition yet.
+  The "Логова" tab keeps the full roll log. Encounter corrections do not
+  guarantee recalculation of lair populations or treasure.
 - Imported AiF bestiary prices use the silver standard: AiF gold amounts are
   expressed in silver, AiF silver amounts in bronze. Creature hoards and their
   ledger entries use the same units. Keep the book’s Appendix IV cache as written.
