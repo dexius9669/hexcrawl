@@ -110,20 +110,6 @@ var PSIU316 = (function () {
     function unknown(note) { return { kind: 'unknown', note: note || null }; }
     function complex(text, note) { return { kind: 'complex', text: text, note: note || null }; }
 
-    function describePopulation(model) {
-        if (!model) return 'не задана';
-        if (model.kind === 'fixed') return String(model.value);
-        if (model.kind === 'dice') {
-            var label = (model.count > 1 ? model.count : '') + 'к' + model.die;
-            if (model.mult > 1) label += '×' + model.mult;
-            return label;
-        }
-        if (model.kind === 'range') return model.min + '–' + model.max + ' (ориентир, решает Рефери)';
-        if (model.kind === 'unknown') return 'не задана (решает Рефери)';
-        if (model.kind === 'complex') return model.text;
-        return 'неизвестная модель';
-    }
-
     // Бросает только явно предписанные кости. Диапазон/неизвестность/сложный
     // состав — решение Рефери, а не повод для скрытого RNG.
     function rollPopulation(model, opts, rng) {
@@ -1095,43 +1081,8 @@ var PSIU316 = (function () {
         return result;
     }
 
-    function rollEncounter(column, context, rng, known, resume) {
-        if ((context && context.known) || known) {
-            var knownId = known || context.known.id;
-            if (!REGISTRY[knownId]) throw new Error('Неизвестная известная встреча: ' + knownId);
-            return {
-                status: 'known',
-                version: VERSION,
-                column: column || null,
-                sum: null,
-                cellKind: null,
-                candidates: [knownId],
-                excluded: [],
-                needs: [],
-                selected: knownId,
-                replacement: null,
-                rolls: []
-            };
-        }
-        var first;
-        var second;
-        if (resume && resume.dice) {
-            first = resume.dice[0];
-            second = resume.dice[1];
-            assertFace(first, 6);
-            assertFace(second, 6);
-        } else {
-            first = rng.d6('2к6 таблицы');
-            second = rng.d6('2к6 таблицы');
-        }
-        var sum = first + second;
-        var result = resolveCell(column, sum, context, rng, null, resume);
-        result.dice = [first, second];
-        return result;
-    }
-
     // >>> II.2 HUMAN PROCEDURES >>>
-    // ---------- 85 human formulas (Appendix II) ----------
+    // ---------- Чары (Приложение II) ----------
     // id, exact name, group, modes [cost, preparation rounds, save].
     var FORMULA_DATA = [
         ["common-create-fruit", "Создание плодов", "common", [[1, 1, "6+"]]],
@@ -1863,19 +1814,6 @@ var PSIU316 = (function () {
         });
     }
 
-    function resolveCivilianGuards(civ, infantryCount, rng) {
-        if (!civ || !civ.guardGroup) throw new Error('В результате нет охраны');
-        var guard = civ.guardGroup;
-        if (guard.stage === 'equipped') return civ;
-        if (guard.status === 'needs-composition-choice') {
-            guard = setComposition(guard, infantryCount);
-            if (guard.status !== 'resolved') return Object.assign({}, civ, { status: guard.status, guardGroup: guard });
-        }
-        if (guard.status !== 'resolved') return Object.assign({}, civ, { status: guard.status, guardGroup: guard });
-        var equipped = equipGroup(guard, rng);
-        return Object.assign({}, civ, { status: 'resolved', guardGroup: equipped });
-    }
-
     function rollHumanStatus(rng) {
         var a = rng.d6('2к6 общественного положения');
         var b = rng.d6('2к6 общественного положения');
@@ -2166,70 +2104,6 @@ var PSIU316 = (function () {
             reaction: (!opts.intentions || opts.intentions === 'неизвестны' || opts.intentions === 'unknown')
                 ? 'только при неизвестных намерениях'
                 : null
-        };
-    }
-
-    function groupCard(group) {
-        if (!group) return null;
-        if (group.type === 'spellcaster') {
-            return {
-                type: 'spellcaster',
-                articleId: group.articleId,
-                int: group.int,
-                pn: group.pn,
-                path: group.path,
-                tradition: group.tradition,
-                companions: group.companions,
-                riding: group.riding,
-                magicItems: group.magicItems,
-                formulaSelection: {
-                    requiresReferee: true,
-                    initialCommonCandidates: group.initialCommon.candidates.length,
-                    own: group.allocation.own,
-                    common: group.allocation.common,
-                    foreign: group.allocation.foreign,
-                    issues: group.issues
-                },
-                source: group.source
-            };
-        }
-        if (group.type === 'civilians') {
-            return {
-                type: 'civilians',
-                articleId: group.articleId,
-                kind: group.kind,
-                merchants: group.merchants || 0,
-                guards: group.guards || 0,
-                wagons: group.wagons || 0,
-                peasants: group.peasants || 0,
-                cargo: group.cargo || null,
-                tradePropertyGoldTotal: group.tradePropertyGoldTotal || 0,
-                personalProperty: group.personalProperty,
-                money: group.money,
-                guardCard: group.guardGroup ? groupCard(group.guardGroup) : null,
-                source: group.source
-            };
-        }
-        return {
-            type: 'military',
-            articleId: group.articleId,
-            unitKind: group.unitKind,
-            total: group.total,
-            composition: {
-                kind: group.kind,
-                cavalry: group.cavalry,
-                infantry: group.infantry,
-                leadersIncluded: true,
-                choice: group.choice || null,
-                allowedInfantry: group.allowedInfantry || null
-            },
-            weapons: group.weapons || null,
-            armor: group.armor || null,
-            shields: group.shields || null,
-            transport: group.transport || null,
-            immediateParticipants: group.total,
-            decisions: group.issue ? [group.issue] : (group.allowedInfantry ? ['Выбор целочисленного состава'] : []),
-            source: group.source
         };
     }
 
@@ -3511,25 +3385,6 @@ var PSIU316 = (function () {
         return profileHoard(opts, rng, 'rakshasa');
     }
 
-    function attachHumanMagicItem(property, item) {
-        if (!property) throw new Error('Нет человеческого имущества');
-        if (!item) throw new Error('Нет магического предмета');
-        var out = Object.assign({}, property);
-        out.magicItems = (property.magicItems || []).slice();
-        out.magicItems.push(item);
-        out.coins = property.coins || { status: 'included-in-property' };
-        out.note = 'Известное имущество и предметы имеют преимущество перед случайной генерацией';
-        return out;
-    }
-
-    function generateMagicItemFromHuman(result, opts, rng) {
-        if (!result || result.status !== 'present') return { status: 'none', reason: 'Проверка не дала магического предмета' };
-        if (!result.category || result.category === 'pending') {
-            return generateMagicItem('pending', opts, rng);
-        }
-        return generateMagicItem(result.category, opts, rng);
-    }
-
     // <<< II.3A TREASURES <<<
 
     // >>> II.3B DRAGONS >>>
@@ -4321,22 +4176,6 @@ var PSIU316 = (function () {
         return BESTIARY_BY_ID[id];
     }
 
-    function bestiaryResolve(id, opts) {
-        opts = opts || {};
-        var record = bestiaryGet(id);
-        return {
-            id: record.id,
-            name: record.name,
-            group: record.group,
-            source: record.source,
-            stats: record.stats,
-            traits: record.traits,
-            population: opts.population || record.stats.number,
-            known: opts.known || null,
-            special: record.traits.special || null
-        };
-    }
-
     // ---------- private procedures (II.4a) ----------
 
     function bestiaryAnakim(opts, rng) {
@@ -4496,49 +4335,16 @@ var PSIU316 = (function () {
         opts = opts || {};
         var count = opts.heads === undefined ? 9 : opts.heads;
         if (!isWholeNumber(count) || count < 1) throw new Error('Число голов должно быть целым положительным');
-        var heads = [];
-        for (var i = 0; i < count; i++) {
-            var central = i === 0;
-            heads.push({
-                index: i,
-                central: central,
-                maxWounds: central ? 2 : 1,
-                wounds: central ? 2 : 1,
-                severed: false,
-                cauterized: false,
-                regrowsAt: null
-            });
-        }
         return {
             id: 'hydra',
-            heads: heads,
             headCount: count,
-            centralHeadIndex: 0,
+            centralHeadWounds: 2,
+            otherHeadWounds: 1,
             attacks: 'по числу голов, один БА на цель',
             morality: 'none',
             note: 'Одно существо; головы не являются отдельными бойцами',
             source: 'Приложение I. Гидра'
         };
-    }
-
-    function hydraAttack(headsOnTarget) {
-        if (!isWholeNumber(headsOnTarget) || headsOnTarget < 1) throw new Error('Число атакующих голов должно быть положительным');
-        var bonus = Math.floor(headsOnTarget / 3);
-        var wounds;
-        if (headsOnTarget <= 5) wounds = 1;
-        else if (headsOnTarget <= 15) wounds = 2;
-        else if (headsOnTarget <= 25) wounds = 3;
-        else wounds = 3 + Math.ceil((headsOnTarget - 25) / 10);
-        return { heads: headsOnTarget, attackBonus: bonus, wounds: wounds };
-    }
-
-    function hydraTeeth(state) {
-        return state.heads.filter(function (h) { return !h.central && h.severed; }).length * 10;
-    }
-
-    function hydraPoisonCheck(strength, roll) {
-        if (!isWholeNumber(strength)) throw new Error('Сила должна быть целым числом');
-        return { inhaled: roll > strength, strength: strength, roll: roll };
     }
 
     var ROC_WOUNDS = {
@@ -4778,35 +4584,6 @@ var PSIU316 = (function () {
         return { roll: roll, disposition: roll <= 4 ? 'malevolent' : 'benevolent', source: 'Приложение I. Блуждающий огонёк' };
     }
 
-    function willOWispCharm(opts, rng) {
-        opts = opts || {};
-        var humans = opts.humans === undefined ? 0 : opts.humans;
-        var saves = [];
-        for (var i = 0; i < humans; i++) {
-            var first = opts.saves && opts.saves[i] !== undefined ? opts.saves[i] : rng.d2d6('2к6 спасброска от зова');
-            var success = first >= 7;
-            var minutes = success ? rng.d6('к6 минут оцепенения') : null;
-            var second = success ? null : (opts.secondSaves && opts.secondSaves[i] !== undefined ? opts.secondSaves[i] : rng.d2d6('2к6 спасброска у трясины'));
-            saves.push({
-                human: i + 1,
-                first: first,
-                success: success,
-                minutes: minutes,
-                follows: !success,
-                second: second,
-                rescuedBySecond: second !== null && second !== undefined ? second >= 7 : null
-            });
-        }
-        return {
-            disposition: opts.disposition || null,
-            humans: humans,
-            saves: saves,
-            rescueWindowMinutes: 4,
-            note: 'Спасение: Рассеивание магии, догнать или удержать; после четырёх минут неспасённые погибают',
-            source: 'Приложение I. Блуждающий огонёк. Зов в топь'
-        };
-    }
-
     var SEA_SERPENT_SIZES = {
         small: { min: 5, max: 6, name: 'малый' },
         common: { min: 9, max: 11, name: 'обычный' },
@@ -4880,10 +4657,6 @@ var PSIU316 = (function () {
             note: 'Обычное оружие наносит половину ранений; серебро и особые наконечники — полные; магия по описанию',
             source: 'Приложение I. Ликантроп'
         };
-    }
-
-    function lycanthropeAmulet(roll) {
-        return { roll: roll, retreats: roll <= 8, stops: roll >= 9 };
     }
 
     var UNICORN_VARIANTS = {
@@ -4972,16 +4745,6 @@ var PSIU316 = (function () {
         };
     }
 
-    function vampireCharm(roll) {
-        return { roll: roll, charmed: roll < 10, note: 'Спасбросок жертвы против Чар стоимостью 10' };
-    }
-
-    function vampireRepel(means, roll) {
-        var threshold = means === 'cross' ? 7 : 6;
-        if (['silver', 'garlic', 'cross'].indexOf(means) < 0) throw new Error('Средство: silver, garlic или cross');
-        return { means: means, threshold: threshold, roll: roll, retreats: roll < threshold, note: 'При провале вампир не атакует предъявившего до конца раунда' };
-    }
-
     var VAMPIRE_FORMS = {
         human: { speed: { ground: [12, 24] }, abilities: [] },
         mist: { speed: { ground: [3, 6] }, abilities: ['проходит сквозь двери, не защищённые от вампиров'] },
@@ -4997,53 +4760,12 @@ var PSIU316 = (function () {
         return { form: form, speed: VAMPIRE_FORMS[form].speed, abilities: VAMPIRE_FORMS[form].abilities.slice() };
     }
 
-    function basiliskTouch(roll) {
-        return { roll: roll, saved: roll >= 13, note: 'Спасбросок против Чар стоимостью 13; при провале смерть' };
-    }
-
     function sphinxHeadSex(roll) {
         return { roll: roll, sex: roll <= 2 ? 'male' : 'female' };
     }
 
     function sphinxBeastHead(roll) {
         return { roll: roll, head: roll <= 3 ? 'ram' : 'hawk' };
-    }
-
-    function sphinxRiddle(opts) {
-        opts = opts || {};
-        if (opts.int === undefined || opts.roll === undefined) throw new Error('Для загадки нужны Ум и результат 2к6');
-        var penalty = opts.spellcaster ? 2 : 0;
-        return {
-            roll: opts.roll,
-            int: opts.int,
-            spellcasterPenalty: penalty,
-            effective: opts.roll - penalty,
-            solved: opts.roll - penalty <= opts.int,
-            note: 'Если результат не превышает Ума отгадчика, сфинкс погибает; иначе отгадчик гибнет'
-        };
-    }
-
-    function chimeraBreath(roll) {
-        return { roll: roll, breathes: roll <= 3, cooldownRounds: 2 };
-    }
-
-    function hydraSpawn(count) {
-        var out = [];
-        for (var i = 0; i < count; i++) {
-            out.push({
-                index: i,
-                wounds: 2,
-                immobilized: false,
-                attacks: '1 (меч)',
-                note: 'При двух ранениях обездвижен, но продолжает атаковать в пределах 1,5 м'
-            });
-        }
-        return {
-            count: count,
-            skeletons: out,
-            destruction: ['полное погружение в воду', 'Чары «Дождь»', 'гибель создателя', 'уничтожение цели', 'удаление цели далее 60 м без видимости'],
-            source: 'Приложение I. Дети гидры'
-        };
     }
 
     var ELEMENTAL_INFO = {
@@ -5063,18 +4785,6 @@ var PSIU316 = (function () {
         if (!ELEMENTAL_INFO[id]) throw new Error('Неизвестный стихийный дух: ' + id);
         var info = ELEMENTAL_INFO[id];
         return Object.assign({ id: id, source: 'Приложение I. Стихийные духи' }, info);
-    }
-
-    function elementalSummonMultiplier(casterSide, spiritElement) {
-        var light = ['fire', 'air'];
-        var dark = ['water', 'earth'];
-        var caster = casterSide;
-        var spirit = spiritElement;
-        if (caster === 'neutral' && spirit === 'astral') return { multiplier: 1, loss: '2–5 (2к6)' };
-        if (caster === 'light' && light.indexOf(spirit) >= 0) return { multiplier: 1, loss: '2–5 (2к6)' };
-        if (caster === 'dark' && dark.indexOf(spirit) >= 0) return { multiplier: 1, loss: '2–5 (2к6)' };
-        if ((caster === 'light' && dark.indexOf(spirit) >= 0) || (caster === 'dark' && light.indexOf(spirit) >= 0)) return { multiplier: 4, loss: '2–8 (2к6)' };
-        return { multiplier: 2, loss: '1–3 (к6)' };
     }
 
     function aitvarasService(rng) {
@@ -5218,12 +4928,6 @@ var PSIU316 = (function () {
         };
     }
 
-    function faeCatalog(kind) {
-        if (kind === 'song') return FAE_SONGS.slice();
-        if (kind === 'rune') return FAE_RUNES.slice();
-        return 0;
-    }
-
     function faeValidateRepertoire(people, songs, runes) {
         var seq = faeSequences(people);
         var issues = [];
@@ -5365,43 +5069,6 @@ var PSIU316 = (function () {
         );
     }
 
-    function faeElfHumanSpellCompletion(rng) {
-        var roll = rng.d6('к6 завершения человеческих Чар эльфа');
-        return {
-            roll: roll,
-            active: roll !== 1,
-            tensionRetained: true,
-            sharedTension: true,
-            note: roll === 1
-                ? 'На 1 человеческие Чары не действуют; накопленное Напряжение сохраняется'
-                : 'Человеческие Чары действуют; оба искусства используют общий Предел Напряжения'
-        };
-    }
-
-    var FAE_PERMANENT_RUNES = [
-        { id: 'rune-paralysis', carrier: 'item-or-structure', mode: 'renewable', duration: '10 раундов' },
-        { id: 'rune-might', carrier: 'item-or-structure', mode: 'renewable', duration: '10 минут' },
-        { id: 'rune-tomorrow', carrier: 'structure', mode: 'renewable', duration: 'туман 2 раунда; сон 24 местных часа цели' },
-        { id: 'rune-invulnerability', carrier: 'item-or-structure', mode: 'renewable', duration: '20 раундов' },
-        { id: 'rune-glamour', carrier: 'structure', mode: 'renewable', duration: '6 раундов' },
-        { id: 'rune-mirage', carrier: 'structure', mode: 'renewable', duration: 'одни местные сутки' },
-        { id: 'rune-foresight', carrier: 'item', mode: 'renewable', duration: '5 раундов' },
-        { id: 'rune-bloodsight', carrier: 'item', mode: 'renewable', duration: '6 раундов; повтор только после полного восстановления' },
-        { id: 'rune-quick-return', carrier: 'item', mode: 'renewable', duration: 'мгновенно' },
-        { id: 'rune-traps', carrier: 'item-or-structure', mode: 'renewable', duration: 'скрытие до первого срабатывания; раскрытие и запуск однократны' },
-        { id: 'rune-traps', carrier: 'item-or-structure', mode: 'permanent-property', duration: 'по описанию' },
-        { id: 'rune-smith', carrier: 'weapon', mode: 'permanent-base', duration: 'по описанию' },
-        { id: 'rune-blade', carrier: 'weapon', mode: 'permanent-base', duration: 'по описанию' }
-    ];
-
-    function faeCanBindPermanent(runeId, carrier, mode) {
-        return FAE_PERMANENT_RUNES.some(function (entry) {
-            if (entry.id !== runeId || entry.mode !== mode) return false;
-            if (entry.carrier === carrier) return true;
-            return entry.carrier === 'item-or-structure' && (carrier === 'item' || carrier === 'structure');
-        });
-    }
-
     function faeGuardRune(people, total, branch) {
         if (!isWholeNumber(total) || total < 2 || total > 12) throw new Error('Нужна сумма 2к6: ' + total);
         var id;
@@ -5425,20 +5092,6 @@ var PSIU316 = (function () {
         return { id: id, rune: id, name: FAE_BY_ID[id].name, source: 'Пещерные комплексы фэйри. Охранные Руны' };
     }
 
-    var FAE_CRAFT = {
-        permanentRitualDays: 7,
-        ritualApplicationsPerDay: 2,
-        completion: { spellcaster: 'extra-application-on-eighth-day', fae: 'second-application-on-seventh-day' },
-        pnCost: { ordinary: 2, foreign: 4 },
-        annualLimitDays: 365,
-        baseRuneCost: 4,
-        baseRuneDays: 7,
-        structureResidenceDays: 28,
-        structureCleansingDays: 14,
-        structureCleansingTensionPerDay: 13,
-        source: 'Начертательная магия и постоянное зачарование'
-    };
-
     var FAE_LIGHT_IRON = {
         goblin: { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'double-wounds', normalShadow: 'does-not-protect', darkRoom: 'no-restriction', underground: 'no-restriction' },
         dwarf: { daylightPenalty: true, canCastInDaylight: false, lightSpell: 'acts-as-daylight', artificialLight: 'does-not-trigger', iron: 'immune', normalShadow: 'does-not-protect', darkRoom: 'no-restriction', underground: 'no-restriction' },
@@ -5456,15 +5109,6 @@ var PSIU316 = (function () {
         var entry = FAE_LIGHT_IRON[people];
         if (!entry) throw new Error('Нет правил света и железа для: ' + people);
         return Object.assign({ people: people }, entry);
-    }
-
-    function faeResolveLightAndFae() {
-        return {
-            lightSpell: 'active',
-            faeFormula: 'active',
-            bothTakeEffect: true,
-            note: 'При одновременном завершении Чар Света и Песни или Руны оба воздействия вступают в силу'
-        };
     }
 
     var FAE_RELATIONS = {
@@ -6260,7 +5904,7 @@ var PSIU316 = (function () {
             equipment: FAE_EQUIPMENT.troll['troll-king'],
             magic: state.options.kingMagic === true
                 ? { caste: 'troll-king', pn: 24, status: 'needs-decision', repertoire: faeRepertoire('troll', 'troll-king') }
-                : { caste: 'troll-king', pn: 24, status: 'procedure-required', countAsMage: false, procedure: 'trollLordMagic' }
+                : state.options.kingMagic === false ? null : { caste: 'troll-king', pn: 24, status: 'procedure-required', countAsMage: false, procedure: 'trollLordMagic' }
         }));
         var ogres = state.options.location === 'lair' ? rolled.lairOgres : (state.kind === 'small-raid' ? rolled.ogres : (values.ogres !== undefined ? values.ogres : rolled.ogres));
         var trau = state.options.location === 'lair' ? rolled.lairTrau : (state.kind === 'small-raid' ? 0 : (values.trau !== undefined ? values.trau : rolled.trau));
@@ -6291,8 +5935,8 @@ var PSIU316 = (function () {
                 alliedCheck: state.allied
             }
         });
-        if (view.status === 'ready') {
-            view.magicNotice = 'Магические способности владык и короля троллей проверяются отдельно процедурой trollLordMagic; король не получает весь репертуар автоматически';
+        if (view.status === 'ready' && parts.some(p => p.magic?.status === 'procedure-required')) {
+            view.magicNotice = 'Для каждого владыки и короля с неизвестными способностями бросьте 2к6. На 9+ он владеет искусством фэйри, его Ум не ниже 10.';
         }
         return view;
     }
@@ -6315,60 +5959,25 @@ var PSIU316 = (function () {
     }
 
     function faeTrollPartyMagic(party, rng) {
-        if (!party || party.people !== 'troll') throw new Error('Нужен отряд троллей');
-        var magicLords = [];
-        var knownMagic = party.parts.filter(function (p) { return p.key === 'troll-lord-magi'; })[0];
-        if (knownMagic) {
-            for (var k = 0; k < knownMagic.count; k++) {
-                magicLords.push({
-                    magic: true,
-                    source: 'known',
-                    pn: 18,
-                    caste: 'troll-lord',
-                    repertoire: faeRepertoire('troll', 'troll-lord')
-                });
+        if (party?.people !== 'troll') throw new Error('Нужен отряд троллей');
+        const magicLords = [];
+        let nonMagicLords = 0, king = null;
+        for (const part of party.parts) {
+            if (!['troll-lord-magi', 'troll-lords', 'troll-king'].includes(part.key)) continue;
+            const royal = part.key === 'troll-king';
+            const known = part.magic?.status === 'procedure-required' ? undefined : !!part.magic;
+            for (let i = 0; i < part.count; i++) {
+                const result = faeTrollLordMagic({magic:known}, rng);
+                if (royal) {
+                    king = {...result, pn:24, caste:'troll-king',
+                        repertoire:result.magic ? faeRepertoire('troll', 'troll-king') : null};
+                } else if (result.magic) {
+                    magicLords.push({...result, pn:18, caste:'troll-lord'});
+                } else nonMagicLords++;
             }
         }
-        var candidateLords = party.parts.filter(function (p) { return p.key === 'troll-lords'; })[0];
-        var lordCount = candidateLords ? candidateLords.count : 0;
-        var nonMagicLords = 0;
-        for (var i = 0; i < lordCount; i++) {
-            var result = faeTrollLordMagic({}, rng);
-            if (result.magic) {
-                result.pn = 18;
-                result.caste = 'troll-lord';
-                magicLords.push(result);
-            } else {
-                nonMagicLords++;
-            }
-        }
-        var kingPart = party.parts.filter(function (p) { return p.key === 'troll-king'; })[0];
-        var king = null;
-        if (kingPart) {
-            if (kingPart.magic && kingPart.magic.status === 'needs-decision') {
-                king = { magic: true, source: 'known', pn: 24, caste: 'troll-king', repertoire: kingPart.magic.repertoire };
-            } else {
-                var kingRoll = rng.d2d6('2к6 магических способностей короля троллей');
-                king = {
-                    roll: kingRoll,
-                    magic: kingRoll >= 9,
-                    source: 'roll',
-                    pn: 24,
-                    caste: 'troll-king',
-                    repertoire: kingRoll >= 9 ? faeRepertoire('troll', 'troll-king') : null,
-                    note: 'Король не получает весь репертуар автоматически'
-                };
-            }
-        }
-        return {
-            status: 'resolved',
-            people: 'troll',
-            magicLords: magicLords,
-            nonMagicLords: nonMagicLords,
-            magicLordCount: magicLords.length,
-            king: king,
-            source: 'Приложение I. Тролль. Магия'
-        };
+        return {status:'resolved', people:'troll', magicLords, nonMagicLords,
+            magicLordCount:magicLords.length, king, source:'Приложение I. Тролль. Магия'};
     }
 
     // ---------- elves ----------
@@ -6908,13 +6517,6 @@ var PSIU316 = (function () {
         }
     };
 
-    function faeReligion() {
-        return {
-            note: 'Народы фэйри считают заключение соглашений с богами тягчайшим преступлением',
-            source: 'Приложение II. Песни и руны фэйри'
-        };
-    }
-
     // <<< II.4B PARTY CORE <<<
 
     function faePartyHandler(people) {
@@ -7433,7 +7035,7 @@ var PSIU316 = (function () {
         return { status: inLair ? 'in-lair' : 'outside', articleId: articleId, mode: mode, inLair: inLair, rng: opts.roll === undefined, roll: two, source: source };
     }
 
-    // ---------- population ledger ----------
+    // ---------- Население и караул ----------
 
     function lairClone(value) {
         return JSON.parse(JSON.stringify(value));
@@ -7454,179 +7056,53 @@ var PSIU316 = (function () {
         return role;
     }
 
-    function lairHasLedger(source) {
-        return source && typeof source === 'object' && !Array.isArray(source) && ['assigned', 'absent', 'casualties', 'conservation', 'unassigned'].some(function (key) { return key in source; });
-    }
-
     function lairPopulationSource(source) {
-        if (!source || typeof source !== 'object' || lairHasLedger(source)) return source;
-        var nested = source.population;
-        // Numerical/roll summaries cannot supersede parts. A purported ledger is
-        // selected even when malformed, so canonical validation must reject it.
-        if (Array.isArray(nested) || (nested && typeof nested === 'object' && (lairHasLedger(nested) || 'roles' in nested || 'parts' in nested))) return nested;
-        return source;
-    }
-
-    function lairPartyFacts(party) {
-        var facts = {};
-        // These are projections of the canonical roles, not independent inhabitants.
-        var projections = ['parts', 'roles', 'population', 'leaders', 'magi', 'allies', 'subordinates', 'mounts', 'separate', 'magicCandidates'];
-        Object.keys(party).forEach(function (key) {
-            if (projections.indexOf(key) < 0) facts[key] = party[key];
-        });
-        ['engaged', 'remainder'].forEach(function (key) {
-            if (facts[key] && typeof facts[key] === 'object') facts[key] = lairPartyFacts(facts[key]);
-        });
-        return lairClone(facts);
-    }
-
-    function lairMergePartyFacts(recorded, added) {
-        if (recorded === undefined) return added;
-        // Fill missing fields in nested objects. Recorded arrays and scalar values take precedence.
-        if (recorded === null || added === null ||
-            typeof recorded !== 'object' || typeof added !== 'object' ||
-            Array.isArray(recorded) || Array.isArray(added)) return recorded;
-        var merged = { ...recorded, ...added };
-        Object.keys(recorded).forEach(function (key) {
-            if (Object.prototype.hasOwnProperty.call(added, key)) {
-                merged[key] = lairMergePartyFacts(recorded[key], added[key]);
-            }
-        });
-        return merged;
-    }
-
-    function lairPopulationFacts(pop, source) {
-        if (!source || Array.isArray(source) || lairHasLedger(source) || !source.kind) return pop;
-        pop.meta = pop.meta || {};
-        if (source.people && !source.party) {
-            pop.meta.party = lairMergePartyFacts(pop.meta.party, lairPartyFacts(source));
-        } else {
-            if (!pop.meta.encounter) {
-                var facts = {};
-                Object.keys(source).forEach(function (key) {
-                    if (['parts', 'roles', 'population', 'party', 'treasure'].indexOf(key) < 0) facts[key] = source[key];
-                });
-                pop.meta.encounter = lairClone(facts);
-            }
-            if (source.party) pop.meta.party = lairMergePartyFacts(pop.meta.party, lairPartyFacts(source.party));
-        }
-        return pop;
+        if (source?.assigned) return source;
+        const nested = source?.population;
+        return Array.isArray(nested) || nested?.roles || nested?.parts ? nested : source;
     }
 
     function lairPopulation(source, meta) {
-        var original = source;
-        source = lairPopulationSource(source);
-        var defaults = { source: 'known', rng: false, note: 'Известное население имеет преимущество перед случайной генерацией' };
-        // A recorded ledger is canonical data, not a request to create new roles.
-        if (lairHasLedger(source)) {
-            var restored = lairClone(source);
-            restored.roles = restored.roles || restored.parts;
-            if (restored.meta === undefined) restored.meta = Object.assign(defaults, lairClone(meta || {}));
-            return lairPopulationFacts(lairRefreshPopulation(restored), original);
-        }
-        var parts = source && (source.roles || source.parts) ? (source.roles || source.parts) : source;
+        const data = lairPopulationSource(source);
+        const parts = data?.roles || data?.parts || data;
         if (!Array.isArray(parts)) throw new Error('Население логова должно быть списком ролей или отрядом с parts');
-        var roles = parts.map(lairRole);
-        var pop = {
-            roles: roles,
-            total: roles.reduce(function (s, r) { return s + r.count; }, 0),
-            assigned: [],
-            absent: [],
-            meta: Object.assign(defaults, lairClone(meta || {}))
-        };
-        return lairPopulationFacts(lairRefreshPopulation(pop), original);
+        return lairRefreshPopulation({
+            roles: parts.map(lairRole),
+            assigned: lairClone(data.assigned || []),
+            meta: lairClone(data.meta || meta || {})
+        });
     }
 
-    function lairRoleMap(pop) {
-        var map = Object.create(null);
-        pop.roles.forEach(function (r) { map[r.key] = r; });
-        return map;
-    }
-
-    function lairAssignedCount(pop, roleKey) {
-        return pop.assigned.filter(function (a) { return a.roleKey === roleKey; }).reduce(function (s, a) { return s + a.count; }, 0);
-    }
-
-    function lairAbsentCount(pop, roleKey) {
-        return pop.absent.filter(function (a) { return a.roleKey === roleKey; }).reduce(function (s, a) { return s + a.count; }, 0);
-    }
-
-    function lairRemaining(pop, roleKey) {
-        var role = lairRoleMap(pop)[roleKey];
-        if (!role) return 0;
-        return role.count - lairAssignedCount(pop, roleKey) - lairAbsentCount(pop, roleKey);
-    }
-
+    // Каждый пост занимает часть конкретной роли. Король и прочие отдельные
+    // обитатели сохраняются в составе, но не увеличивают основную численность.
     function lairRefreshPopulation(pop) {
-        // Validate canonical facts completely before changing any derived cache.
-        if (!pop || !Array.isArray(pop.roles) || !Array.isArray(pop.assigned) || !Array.isArray(pop.absent)) throw new Error('Повреждён журнал населения');
-        var keys = Object.create(null);
-        pop.roles.forEach(function (role) {
-            if (!role || typeof role.key !== 'string' || !role.key.length || keys[role.key]) throw new Error('Неверная или повторная роль населения');
-            if (!Number.isSafeInteger(role.count) || role.count < 0) throw new Error('Неверная численность роли ' + role.key);
-            keys[role.key] = role;
-        });
-        function validateEntries(entries) {
-            if (!Array.isArray(entries)) throw new Error('Повреждены записи журнала населения');
-            entries.forEach(function (entry) {
-                if (!entry || !Object.prototype.hasOwnProperty.call(keys, entry.roleKey) || !Number.isSafeInteger(entry.count) || entry.count < 0) throw new Error('Неверное распределение населения или ссылка на роль');
-            });
+        const byRole = Object.create(null);
+        let total = 0, separate = 0;
+        for (const role of pop.roles) {
+            if (!role || typeof role.key !== 'string' || !role.key || Object.hasOwn(byRole, role.key))
+                throw new Error('Неверная или повторная роль населения');
+            if (!Number.isSafeInteger(role.count) || role.count < 0)
+                throw new Error('Неверная численность роли ' + role.key);
+            byRole[role.key] = role.count;
+            if (role.includedInTotal === false) separate += role.count;
+            else total += role.count;
         }
-        validateEntries(pop.assigned);
-        validateEntries(pop.absent);
-        if (pop.casualties !== undefined) validateEntries(pop.casualties);
-        pop.roles.forEach(function (role) {
-            if (lairRemaining(pop, role.key) < 0) throw new Error('Распределение превышает население роли ' + role.key);
-        });
-        var allTotal = pop.roles.reduce(function (s, r) { return s + r.count; }, 0);
-        var total = pop.roles.filter(function (r) { return r.includedInTotal !== false; }).reduce(function (s, r) { return s + r.count; }, 0);
-        pop.allTotal = allTotal;
-        pop.total = total;
-        pop.separateTotal = allTotal - total;
-        pop.unassigned = pop.roles.map(function (role) {
-            var free = lairRemaining(pop, role.key);
-            if (free < 0) throw new Error('Распределение превышает население роли ' + role.key);
-            return { roleKey: role.key, label: role.label, count: free, includedInTotal: role.includedInTotal !== false };
-        }).filter(function (u) { return u.count > 0; });
-        function bucket(included) {
-            var assigned = 0;
-            var absent = 0;
-            var unassigned = 0;
-            pop.roles.forEach(function (role) {
-                var isIncluded = role.includedInTotal !== false;
-                if (isIncluded !== included) return;
-                var a = lairAssignedCount(pop, role.key);
-                var ab = lairAbsentCount(pop, role.key);
-                assigned += a;
-                absent += ab;
-                unassigned += role.count - a - ab;
-            });
-            return { assigned: assigned, absent: absent, unassigned: unassigned, total: assigned + absent + unassigned };
+        const free = Object.assign(Object.create(null), byRole);
+        for (const post of pop.assigned) {
+            if (!post || !Object.hasOwn(free, post.roleKey) || !Number.isSafeInteger(post.count) || post.count < 0)
+                throw new Error('Неверное назначение караула');
+            free[post.roleKey] -= post.count;
+            if (free[post.roleKey] < 0) throw new Error('Распределение превышает население роли ' + post.roleKey);
         }
-        var main = bucket(true);
-        var separate = bucket(false);
-        pop.conservation = {
-            total: total,
-            assigned: main.assigned,
-            unassigned: main.unassigned,
-            absent: main.absent,
-            ok: main.assigned + main.unassigned + main.absent === total && separate.assigned + separate.unassigned + separate.absent === pop.separateTotal,
-            separate: separate,
-            allTotal: allTotal,
-            byRole: pop.roles.map(function (role) {
-                var a = lairAssignedCount(pop, role.key);
-                var ab = lairAbsentCount(pop, role.key);
-                return { roleKey: role.key, total: role.count, assigned: a, unassigned: role.count - a - ab, absent: ab, includedInTotal: role.includedInTotal !== false };
-            })
-        };
-        pop.byRole = {};
-        pop.roles.forEach(function (role) { pop.byRole[role.key] = role.count; });
-        return pop;
+        const unassigned = pop.roles.filter(r => free[r.key] > 0).map(r => ({
+            roleKey:r.key, label:r.label, count:free[r.key], includedInTotal:r.includedInTotal !== false
+        }));
+        return Object.assign(pop, {total, separateTotal:separate, allTotal:total+separate, byRole, unassigned});
     }
 
     function lairAllocate(pop, posts) {
         var out = lairClone(pop);
-        lairRefreshPopulation(out);
+        const free = new Map(out.unassigned.map(r => [r.roleKey, r.count]));
         var allocations = [];
         var shortages = [];
         var requests = Object.create(null);
@@ -7650,8 +7126,10 @@ var PSIU316 = (function () {
             if (previous) return;
             requests[id] = { roleKey: post.roleKey, count: requested };
             if (requested === 0 && !existing) return;
-            var used = existing ? existing.count : Math.min(requested, lairRemaining(out, post.roleKey));
+            const available = free.get(post.roleKey) || 0;
+            const used = existing ? existing.count : Math.min(requested, available);
             if (!existing && used > 0) {
+                free.set(post.roleKey, available - used);
                 var assignmentId = id;
                 var suffix = 2;
                 while (out.assigned.some(function (a) { return a.id === assignmentId; })) assignmentId = id + '-assignment-' + suffix++;
@@ -7684,11 +7162,6 @@ var PSIU316 = (function () {
 
     function lairGuardAssignments(pop) {
         return pop.assigned.map(function (a) { return Object.assign({}, a, { postId: a.postId || a.id, label: a.postLabel || a.postId || a.id }); });
-    }
-
-    function lairConservation(pop) {
-        lairRefreshPopulation(pop);
-        return pop.conservation;
     }
 
     // ---------- guard Rune patterns ----------
@@ -7791,7 +7264,6 @@ var PSIU316 = (function () {
             defenders: (opts.defenders || []).slice(),
             trap: opts.trap || null,
             charge: 0,
-            history: [],
             source: 'Начертательная магия и постоянное зачарование. Одноразовые охранные узоры'
         };
         if (mode === 'permanent-focus') {
@@ -7833,7 +7305,6 @@ var PSIU316 = (function () {
         }
         pattern.status = 'charged';
         pattern.charge = 1;
-        pattern.history.push({ event: 'created', master: master ? master.id : null, mode: mode });
         return pattern;
     }
 
@@ -7858,7 +7329,6 @@ var PSIU316 = (function () {
         var copy = lairClone(pattern);
         copy.occupiedBy = master.id;
         copy.lastChargingMaster = master.id;
-        copy.history.push({ event: 'attached', master: master.id, cost: copy.cost });
         master.patterns = (master.patterns || []).concat([copy]);
         return { status: 'attached', pattern: copy, master: master, capacity: lairRuneCapacity(master) };
     }
@@ -7894,8 +7364,8 @@ var PSIU316 = (function () {
         if (!party) throw new Error('Нужен отряд');
         var source = lairPopulationSource(party);
         var metaInfo = Object.assign({ source: 'fae-party', rng: false, partyKind: party.kind, partyPeople: party.people }, meta || {});
-        var population = source !== party || lairHasLedger(source) ? lairPopulation(party, metaInfo) : null;
-        if (!population && !Array.isArray(source) && !source.parts && !source.roles) {
+        const prepared = Array.isArray(source.assigned);
+        if (!Array.isArray(source) && !source.parts && !source.roles) {
             return {
                 status: party.status || 'needs-decision',
                 party: party,
@@ -7905,14 +7375,14 @@ var PSIU316 = (function () {
                 source: party.source || null
             };
         }
-        if (party.status && party.status !== 'ready' && party.status !== 'resolved' && !lairHasLedger(source)) {
+        if (party.status && party.status !== 'ready' && party.status !== 'resolved' && !prepared) {
             return { status: party.status, party: party, decisions: party.decisions || [], issues: party.issues || [], source: party.source || null };
         }
         return {
             status: 'ready',
-            population: population || lairPopulation(party, metaInfo),
+            population: lairPopulation(party, metaInfo),
             party: lairClone(party),
-            generated: !lairHasLedger(source),
+            generated: !prepared,
             decisions: [],
             issues: lairClone(party.issues || [])
         };
@@ -8266,7 +7736,7 @@ var PSIU316 = (function () {
 
     function lairPopulationFor(articleId, opts, rng) {
         opts = opts || {};
-        if (opts.encounter && (opts.encounter.parts || opts.encounter.roles || opts.encounter.population || lairHasLedger(opts.encounter))) {
+        if (opts.encounter && (opts.encounter.parts || opts.encounter.roles || opts.encounter.population)) {
             return {
                 status: 'ready',
                 population: lairPopulation(opts.encounter, { source: 'encounter', rng: false, generated: false }),
@@ -8886,7 +8356,6 @@ var PSIU316 = (function () {
             }
         }
         if (opts.treasure !== undefined) state.knownTreasure = opts.treasure;
-        else if (opts.encounter) state.encounterLinked = true;
         if (opts.traps) state.traps = opts.traps;
         if (opts.defenders) state.defenders = opts.defenders;
         if (opts.maintainers) state.maintainers = opts.maintainers;
@@ -8895,7 +8364,6 @@ var PSIU316 = (function () {
         if (opts.treasuryRolls !== undefined) state.treasuryRolls = opts.treasuryRolls;
         if (opts.hoards !== undefined) state.hoardCount = opts.hoards;
         if (opts.communalTreasure) state.communalTreasure = opts.communalTreasure;
-        if (opts.removedTreasure) state.removedTreasure = opts.removedTreasure;
         if (opts.artifactState) state.artifactState = opts.artifactState;
         var check = lairValidateDecisions(state, initialValues);
         if (check.errors.length) {
@@ -9802,8 +9270,6 @@ var PSIU316 = (function () {
             state.generated.treasure = state.treasure.status !== 'needs-decision';
         }
         state.values = values;
-        if (state.removedTreasure && state.treasure) state.treasure.removed = state.removedTreasure;
-        state.reinforcements = (state.population.unassigned || []).filter(function (u) { return u.includedInTotal !== false; }).map(function (u) { return { roleKey: u.roleKey, label: u.label, count: u.count }; });
         state.status = 'ready';
         if (state.treasure && state.treasure.status === 'needs-decision') {
             state.generated.treasure = false;
@@ -9814,14 +9280,9 @@ var PSIU316 = (function () {
         return state;
     }
 
-    function lairCreate(articleId, opts, rng) {
-        var state = lairStart(articleId, opts, rng);
-        return lairFinish(state, (opts && opts.decisions) || {}, rng);
-    }
-
     function lairEncounterHasExplicitPopulation(generation) {
         if (!generation) return false;
-        if (Array.isArray(generation) || lairHasLedger(generation) || Array.isArray(generation.roles)) return true;
+        if (Array.isArray(generation) || Array.isArray(generation.roles)) return true;
         var source = lairPopulationSource(generation);
         return Boolean(source && source !== generation);
     }
@@ -9870,7 +9331,7 @@ var PSIU316 = (function () {
         if (!articleId) throw new Error('Встреча не указывает статью');
         var previous = encounter.lair && (encounter.lair.state || encounter.lair);
         if (previous && previous.kind === 'lair' && previous.articleId === articleId && opts.population === undefined) {
-            return lairDeserialize(lairSerialize(previous));
+            return lairClone(previous);
         }
         var copy = Object.assign({}, opts, { mode: opts.mode || 'visit' });
         delete copy.rng;
@@ -9908,15 +9369,9 @@ var PSIU316 = (function () {
         var state = lairStart(articleId, copy, rng);
         if (lairEncounterInLair(encounter, generation)) state.firstPresence = generation.result?.treasureRoll;
         if (state.status === 'not-applicable') return state;
-        state.encounterLinked = true;
         if (opts.treasure !== undefined) state.treasure = state.knownTreasure = lairClone(opts.treasure);
         if (copy.population !== undefined) state.generated.population = false;
         return state;
-    }
-
-    function lairFromPopulation(articleId, population, opts) {
-        var copy = Object.assign({}, opts || {}, { population: population, mode: (opts && opts.mode) || 'prepare' });
-        return lairStart(articleId, copy, createRollSource([]));
     }
 
     function lairCorrectPopulation(lair, corrections) {
@@ -9930,7 +9385,6 @@ var PSIU316 = (function () {
             if (!role) throw new Error('Неизвестная роль: ' + (c.roleKey || c.key));
             role.count = wholeCount(c.count, role.label);
         });
-        // Assignments and absences are accepted facts, not derived allocations.
         lairRefreshPopulation(out.population);
         var recalculated = [];
         var conflicts = [];
@@ -10002,7 +9456,6 @@ var PSIU316 = (function () {
             note: 'Конфликт исправления населения: требуется согласование Рефери. Существующие факты сохранены.',
             recalculated: [], invalidated: []
         };
-        out.reinforcements = out.population.unassigned.filter(function (u) { return u.includedInTotal !== false; }).map(function (u) { return { roleKey: u.roleKey, label: u.label, count: u.count }; });
         out.recalculated = (out.recalculated || []).concat(recalculated);
         return { status: 'updated', lair: out, recalculated: recalculated, invalidated: [] };
     }
@@ -10023,18 +9476,6 @@ var PSIU316 = (function () {
         }
         entry.level = level;
         return lair;
-    }
-
-    function lairSerialize(lair) {
-        return JSON.stringify(lair);
-    }
-
-    function lairDeserialize(json) {
-        var out = JSON.parse(json);
-        if (out.version !== VERSION) throw new Error('Неподдерживаемая версия логова: ' + out.version);
-        // Campaign references are resolved by PSIUCampaign; standalone saves own the ledger here.
-        if (out.population && !out.population.$entity) out.population = lairPopulation(out.population);
-        return out;
     }
 
     // <<< II.4C LAIRS >>>
@@ -10320,9 +9761,10 @@ var PSIU316 = (function () {
         }
         var segments = [];
         if (opts.carry) segments.push(opts.carry);
-        if (opts.segments) {
-            if (!Array.isArray(opts.segments)) throw new Error('segments должен быть массивом');
-            opts.segments.forEach(function (s) { segments.push(s); });
+        const route = opts.segments ?? opts.carry?.remainingSegments;
+        if (route) {
+            if (!Array.isArray(route)) throw new Error('segments должен быть массивом');
+            route.forEach(function (s) { segments.push(s); });
         } else if (opts.terrain !== undefined || opts.distance !== undefined) {
             segments.push({
                 terrain: opts.terrain,
@@ -10424,16 +9866,6 @@ var PSIU316 = (function () {
         };
     }
 
-    function travelContinueDay(state, opts) {
-        if (!state || state.status !== 'partial' || !state.pending) throw new Error('Нужен незавершённый переход');
-        var next = Object.assign({}, opts || {});
-        next.carry = state.pending;
-        if (next.segments === undefined && state.pending.remainingSegments && state.pending.remainingSegments.length) {
-            next.segments = state.pending.remainingSegments;
-        }
-        return travelPlanDay(next);
-    }
-
     function travelDrivenHorses(opts, rng) {
         opts = opts || {};
         rng = rng || createRollSource([]);
@@ -10493,7 +9925,6 @@ var PSIU316 = (function () {
         vehicleCheck: travelVehicleCheck,
         planDay: travelPlanDay,
         plan: travelPlanDay,
-        continueDay: travelContinueDay,
         drivenHorses: travelDrivenHorses,
         hexKm: HEX_KM
     };
@@ -11689,7 +11120,6 @@ var PSIU316 = (function () {
             groups: groups,
             total: total,
             assigned: lair.population.assigned ? ii5Clone(lair.population.assigned) : [],
-            absent: lair.population.absent ? ii5Clone(lair.population.absent) : [],
             rng: false,
             note: 'Доступны только незанятые силы; вся популяция логова автоматически не разворачивается',
             source: 'Логово. Распределение охраны'
@@ -11723,53 +11153,6 @@ var PSIU316 = (function () {
         travelMinutes: reinforcementMinutes
     };
 
-    // ---------- pursuit ----------
-
-    var COVER_RULES = [
-        { id: 'partial', name: 'Частичное', modifier: -1, aliases: ['частичное', 'partial'] },
-        { id: 'significant', name: 'Значительное', modifier: -2, aliases: ['значительное', 'significant'] },
-        { id: 'almost-full', name: 'Почти полное', modifier: -3, aliases: ['почти полное', 'almost-full', 'almostFull'] },
-        { id: 'full', name: 'Полное', modifier: null, impossible: true, aliases: ['полное', 'full'] }
-    ];
-
-    function coverRule(value) {
-        if (value === undefined || value === null) return { status: 'none', attackModifier: 0, attackImpossible: false };
-        var list = Array.isArray(value) ? value : [value];
-        if (!list.length) return { status: 'none', attackModifier: 0, attackImpossible: false };
-        var worst = null;
-        var worstIndex = -1;
-        var visual = null;
-        list.forEach(function (entry) {
-            if (entry && entry.visual !== undefined) {
-                var visualRule = ii5Find(COVER_RULES, entry.visual, 'зрительного укрытия');
-                visual = visualRule;
-                return;
-            }
-            var id = entry && entry.cover !== undefined ? entry.cover : (entry && entry.type !== undefined ? entry.type : entry);
-            var rule = ii5Find(COVER_RULES, id, 'укрытия');
-            if (!rule) throw new Error('Неизвестное укрытие: ' + id);
-            var rank = rule.impossible ? 99 : Math.abs(rule.modifier);
-            if (!worst || rank > worstIndex) {
-                worst = rule;
-                worstIndex = rank;
-            }
-        });
-        if (!worst) return { status: 'visual-only', attackModifier: 0, attackImpossible: false, visualConcealment: visual, note: 'Зрительное укрытие не даёт поправки к БА', source: 'Укрытия' };
-        return {
-            status: worst.impossible ? 'impossible' : 'resolved',
-            cover: worst,
-            attackModifier: worst.modifier,
-            attackImpossible: Boolean(worst.impossible),
-            visualConcealment: visual,
-            multiple: list.length > 1,
-            note: worst.impossible
-                ? 'Полное укрытие делает атаку невозможной'
-                : 'Несколько препятствий оцениваются вместе; поправки не складываются. Укрытие не заменяет БЗ. Зрительное укрытие учитывается отдельно',
-            source: 'Укрытия'
-        };
-    }
-
-    var pursuit = {covers:COVER_RULES, cover:coverRule};
     // ---------- encounter selection and generation ----------
 
     var ENCOUNTER_MODES = ['daily', 'additional', 'prepared', 'manual'];
@@ -11869,22 +11252,6 @@ var PSIU316 = (function () {
                 if (pt.night !== undefined) return { status: 'ok', terrain: travelTerrain(pt.night).id, assumed: 'night' };
             }
             return { status: 'needs-context', needs: ['terrain'], reason: 'period-terrain-missing' };
-        }
-        var route = input.route;
-        if (route) {
-            if (!Array.isArray(route) || !route.length) throw new Error('route должен быть непустым массивом');
-            if (route.length === 1) return { status: 'ok', terrain: travelTerrain(route[0].terrain).id };
-            var matches = route.filter(function (segment) {
-                if (!segment || segment.terrain === undefined) throw new Error('Сегмент маршрута должен указывать местность');
-                if (segment.period === period) return true;
-                if (segment.periods && segment.periods.indexOf(period) >= 0) return true;
-                if (period === 'eveningOrNight' && night === true && (segment.period === 'night' || segment.night === true)) return true;
-                if (period === 'eveningOrNight' && night === false && segment.period === 'evening') return true;
-                return false;
-            });
-            if (matches.length === 1) return { status: 'ok', terrain: travelTerrain(matches[0].terrain).id };
-            if (matches.length > 1) return { status: 'needs-context', needs: ['segment'], reason: 'multiple-route-segments' };
-            return { status: 'needs-context', needs: ['terrain'], reason: 'route-segment-not-marked' };
         }
         if (input.column !== undefined && TRAVEL_TERRAIN[input.column]) return { status: 'ok', terrain: TRAVEL_TERRAIN[input.column].id, assumed: 'column' };
         return { status: 'needs-context', needs: ['terrain'], reason: 'terrain-not-specified' };
@@ -12886,59 +12253,6 @@ var PSIU316 = (function () {
     }
     // ---------- daily encounter procedure ----------
 
-    function encounterDailyCheck(opts, rng) {
-        opts = opts || {};
-        rng = rng || createRollSource([]);
-        if (opts.terrain !== undefined) travelTerrain(opts.terrain);
-        if (opts.column !== undefined && !TABLES[opts.column]) throw new Error('Неизвестный столбец встречи: ' + opts.column);
-        if (opts.route !== undefined && (!Array.isArray(opts.route) || !opts.route.length)) throw new Error('route должен быть непустым массивом');
-        if (opts.route) opts.route.forEach(function (segment) { if (!segment || segment.terrain === undefined) throw new Error('Сегмент маршрута должен указывать местность'); travelTerrain(segment.terrain); });
-        if (opts.periodTerrain) Object.keys(opts.periodTerrain).forEach(function (key) { travelTerrain(opts.periodTerrain[key]); });
-        var period = opts.timePeriod !== undefined ? encounterValidatePeriod(opts.timePeriod) : null;
-        var timeRoll = null;
-        if (opts.timeRoll !== undefined) assertFace(opts.timeRoll, 6);
-        if (opts.encounterRoll !== undefined) assertFace(opts.encounterRoll, 6);
-        if (!period) {
-            if (opts.timeRoll !== undefined) {
-                timeRoll = opts.timeRoll;
-            } else {
-                timeRoll = rng.d6('время встречи');
-            }
-            period = encounterTimePeriod(timeRoll);
-        }
-        var night = opts.night;
-        var terrainResult = encounterResolveTerrain(opts, period, night);
-        if (terrainResult.status !== 'ok') {
-            return {
-                status: 'needs-context',
-                timePeriod: period,
-                time: encounterTimeLabel(period),
-                timeRoll: timeRoll,
-                night: night === undefined ? null : Boolean(night),
-                terrain: null,
-                needs: terrainResult.needs || ['terrain'],
-                reason: terrainResult.reason || null,
-                context: terrainResult,
-                rng: timeRoll !== null,
-                source: 'Ход'
-            };
-        }
-        var check = encounterCheckEncounter(terrainResult.terrain, opts, rng);
-        return {
-            status: check.status,
-            timePeriod: period,
-            time: encounterTimeLabel(period),
-            timeRoll: timeRoll,
-            night: night === undefined ? null : Boolean(night),
-            terrain: terrainResult.terrain,
-            encounter: check.encounter,
-            check: check,
-            context: opts.periodTerrain || opts.route ? { status: 'resolved', assumed: terrainResult.assumed || null } : null,
-            rng: timeRoll !== null || check.rng,
-            source: 'Ход'
-        };
-    }
-
     // ---------- unified encounter workflow ----------
 
     function encounterValidateContext(context) {
@@ -12984,17 +12298,6 @@ var PSIU316 = (function () {
             }
         }
         if (opts.terrain !== undefined) travelTerrain(opts.terrain);
-        if (opts.route !== undefined && (!Array.isArray(opts.route) || !opts.route.length)) throw new Error('route должен быть непустым массивом');
-        if (opts.route) opts.route.forEach(function (segment) {
-            if (!segment || segment.terrain === undefined) throw new Error('Сегмент маршрута должен указывать местность');
-            travelTerrain(segment.terrain);
-            if (segment.period !== undefined) {
-                var segmentPeriod = ii5Lower(segment.period);
-                if (segmentPeriod !== 'evening' && segmentPeriod !== 'night' && segmentPeriod !== 'вечер' && segmentPeriod !== 'ночь') {
-                    encounterValidatePeriod(segment.period);
-                }
-            }
-        });
         if (opts.periodTerrain) {
             if (typeof opts.periodTerrain !== 'object') throw new Error('periodTerrain должен быть объектом');
             Object.keys(opts.periodTerrain).forEach(function (key) { travelTerrain(opts.periodTerrain[key]); });
@@ -13019,8 +12322,6 @@ var PSIU316 = (function () {
         if (opts.surprise !== undefined && (typeof opts.surprise !== 'object' || Array.isArray(opts.surprise))) throw new Error('surprise должен быть объектом');
         if (opts.reaction !== undefined && opts.reaction !== true && (typeof opts.reaction !== 'object' || Array.isArray(opts.reaction))) throw new Error('reaction должен быть объектом или true');
         if (opts.reinforcements !== undefined && (typeof opts.reinforcements !== 'object' || Array.isArray(opts.reinforcements))) throw new Error('reinforcements должен быть объектом');
-        if (opts.lair !== undefined && opts.lair !== true && (typeof opts.lair !== 'object' || Array.isArray(opts.lair))) throw new Error('lair должен быть объектом или true');
-        if (opts.treasure !== undefined && opts.treasure !== true && (typeof opts.treasure !== 'object' || Array.isArray(opts.treasure))) throw new Error('treasure должен быть объектом или true');
         return true;
     }
 
@@ -13073,8 +12374,6 @@ var PSIU316 = (function () {
             pending: null,
             terminal: null,
             paused: false,
-            corrections: [],
-            history: [],
             rolls: []
         };
     }
@@ -13124,11 +12423,6 @@ var PSIU316 = (function () {
             out.column = patch.column;
             out.input.column = patch.column;
         }
-        if (patch.route !== undefined) {
-            if (!Array.isArray(patch.route) || !patch.route.length) throw new Error('route должен быть непустым массивом');
-            patch.route.forEach(function (s) { travelTerrain(s.terrain); });
-            out.input.route = ii5Clone(patch.route);
-        }
         if (patch.periodTerrain !== undefined) {
             Object.keys(patch.periodTerrain).forEach(function (k) { travelTerrain(patch.periodTerrain[k]); });
             out.input.periodTerrain = ii5Clone(patch.periodTerrain);
@@ -13144,7 +12438,7 @@ var PSIU316 = (function () {
             out.detection = null;
             out.surprise = null;
             out.reaction = null;
-            out.lair = null;
+            out.lair = out.lairView = null;
             out.treasure = null;
             if (out.stage !== 'time' && out.stage !== 'check' && out.stage !== 'table') out.stage = 'generation';
         }
@@ -13173,7 +12467,7 @@ var PSIU316 = (function () {
             out.detection = null;
             out.surprise = null;
             out.reaction = null;
-            if (['placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'done'].indexOf(out.stage) >= 0) out.stage = 'placement';
+            if (['placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'done'].indexOf(out.stage) >= 0) out.stage = 'placement';
         }
         if (patch.activitySum !== undefined) {
             if (!isWholeNumber(patch.activitySum) || patch.activitySum < 2 || patch.activitySum > 12) throw new Error('activitySum должен быть 2–12');
@@ -13207,16 +12501,14 @@ var PSIU316 = (function () {
         if (patch.surprise !== undefined) out.input.surprise = ii5Clone(patch.surprise);
         if (patch.reaction !== undefined) out.input.reaction = ii5Clone(patch.reaction);
         if (patch.reinforcements !== undefined) out.input.reinforcements = ii5Clone(patch.reinforcements);
-        if (patch.lair !== undefined) out.input.lair = ii5Clone(patch.lair);
-        if (patch.treasure !== undefined) out.input.treasure = ii5Clone(patch.treasure);
         if (patch.evasion !== undefined) out.input.evasion = Boolean(patch.evasion);
         if (patch.contactAfterSigns !== undefined) out.input.contactAfterSigns = Boolean(patch.contactAfterSigns);
         if (patch.confrontation !== undefined) out.input.confrontation = Boolean(patch.confrontation);
         if (out.pending) {
             var pendingKind = out.pending.kind;
-            if (pendingKind === 'terrain' && (patch.terrain !== undefined || patch.route !== undefined || patch.periodTerrain !== undefined || patch.night !== undefined || patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined)) out.pending = null;
+            if (pendingKind === 'terrain' && (patch.terrain !== undefined || patch.periodTerrain !== undefined || patch.night !== undefined || patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined)) out.pending = null;
             if (pendingKind === 'context' && patch.context !== undefined) out.pending = null;
-            if ((pendingKind === 'decisions' || pendingKind === 'lair' || pendingKind === 'treasure' || pendingKind === 'reinforcements') && patch.decisions !== undefined) out.pending = null;
+            if ((pendingKind === 'decisions' || pendingKind === 'reinforcements') && patch.decisions !== undefined) out.pending = null;
             if (pendingKind === 'article' && (patch.articleId !== undefined || patch.known !== undefined || patch.localEncounter !== undefined || patch.column !== undefined)) out.pending = null;
             if (pendingKind === 'placement' && (patch.placement !== undefined || patch.parts !== undefined || patch.total !== undefined)) out.pending = null;
         }
@@ -13243,10 +12535,15 @@ var PSIU316 = (function () {
         return out;
     }
 
+    // Продолжение встречи не меняет уже подготовленное логово и добычу.
+    function copyEncounter({lair, lairView, treasure, ...scene}) {
+        return {...ii5Clone(scene), lair, lairView, treasure};
+    }
+
     function encounterAdvance(state, patch, rng) {
         if (!state || state.kind !== 'encounter') throw new Error('Нужно состояние встречи');
         rng = rng || createRollSource([]);
-        var out = ii5Clone(state);
+        var out = copyEncounter(state);
         encounterApplyPatch(out, patch);
         var before = rng.log() ? rng.log().length : 0;
         var guard = 0;
@@ -13255,14 +12552,13 @@ var PSIU316 = (function () {
                 return encounterCapture(out, rng, before);
             }
             var stage = out.stage;
-            out.history.push({ stage: stage, at: out.history.length });
             if (stage === 'time') {
                 if (out.mode === 'manual') {
                     out.stage = out.articleId ? 'generation' : 'table';
                     continue;
                 }
                 if (out.mode === 'additional' && out.articleId && !out.terrain && !out.input.terrain
-                    && !out.input.route && !out.input.periodTerrain && !out.column) {
+                    && !out.input.periodTerrain && !out.column) {
                     if (!out.timePeriod) out.timePeriod = 'day';
                     out.time = out.time || encounterTimeLabel(out.timePeriod);
                     out.stage = 'check';
@@ -13568,65 +12864,12 @@ var PSIU316 = (function () {
                     else if (r.type === 'tengu') out.reinforcements = reinforcementsTengu(r, rng);
                     else if (r.type === 'goblin') out.reinforcements = reinforcementsGoblin(r, rng);
                     else if (r.type === 'elf') out.reinforcements = reinforcementsElf(r.party, r);
-                    else if (r.type === 'lair') out.reinforcements = reinforcementsLairReserves(r.lair, r);
+                    else if (r.type === 'lair') out.reinforcements = reinforcementsLairReserves(out.lair, r);
                     else out.reinforcements = reinforcementsResolve(r, rng);
                     if (out.reinforcements && (out.reinforcements.status === 'needs-context' || out.reinforcements.status === 'needs-decision')) {
                         encounterPause(out, 'referee', 'reinforcements', out.reinforcements.needs || [], { reinforcements: out.reinforcements });
                         return encounterCapture(out, rng, before);
                     }
-                }
-                out.stage = 'lair';
-                continue;
-            }
-            if (stage === 'lair') {
-                if (out.input.lair && !out.lair) {
-                    var lairResult = encounterPrepareLair(out, out.input.lair, rng);
-                    out.lair = lairResult;
-                    if (lairResult && (lairResult.status === 'needs-decision' || lairResult.status === 'invalid')) {
-                        encounterPause(out, 'referee', 'lair', lairResult.decisions || [], { lair: lairResult });
-                        return encounterCapture(out, rng, before);
-                    }
-                } else if (out.lair && (out.lair.status === 'needs-decision' || out.lair.status === 'invalid')) {
-                    if (!out.decisions || !Object.keys(out.decisions).length) {
-                        encounterPause(out, 'referee', 'lair', out.lair.decisions || [], { lair: out.lair });
-                        return encounterCapture(out, rng, before);
-                    }
-                    var resumed = lairFinish(out.lair.state || out.lair, out.decisions, rng);
-                    if (resumed.status === 'needs-decision' || resumed.status === 'invalid') resumed.state = out.lair.state || out.lair;
-                    out.lair = resumed;
-                    if (resumed.status === 'needs-decision' || resumed.status === 'invalid') {
-                        encounterPause(out, 'referee', 'lair', resumed.decisions || [], { lair: resumed });
-                        return encounterCapture(out, rng, before);
-                    }
-                }
-                out.stage = 'treasure';
-                continue;
-            }
-            if (stage === 'treasure') {
-                if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid')
-                    && out.treasure.state && out.decisions && Object.keys(out.decisions).length) {
-                    var resumedTreasure = lairFinish(out.treasure.state, out.decisions, rng);
-                    if (resumedTreasure.status === 'needs-decision' || resumedTreasure.status === 'invalid') {
-                        resumedTreasure.state = out.treasure.state;
-                        out.treasure = resumedTreasure;
-                    } else {
-                        out.treasure = { status: 'prepared', treasure: resumedTreasure.treasure, lair: resumedTreasure, rng: true, note: 'Добыча собрана через логово; население повторно не бросалось' };
-                    }
-                }
-                if (out.input.treasure && !out.treasure) {
-                    if (out.lair && out.lair.treasure && out.lair.treasure.status !== 'not-created' && out.lair.treasure.status !== 'none') {
-                        out.treasure = { status: 'from-lair', treasure: out.lair.treasure, rng: false, note: 'Добыча уже собрана логовом; второй сбор не создаётся' };
-                    } else {
-                        out.treasure = encounterPrepareTreasure(out, out.input.treasure, rng);
-                    }
-                    if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid' || out.treasure.status === 'locked')) {
-                        encounterPause(out, 'referee', 'treasure', out.treasure.decisions || [], { treasure: out.treasure });
-                        return encounterCapture(out, rng, before);
-                    }
-                }
-                if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid' || out.treasure.status === 'locked')) {
-                    encounterPause(out, 'referee', 'treasure', out.treasure.decisions || [], { treasure: out.treasure });
-                    return encounterCapture(out, rng, before);
                 }
                 var finalStatus = out.contact && out.contact.status === 'direct' ? 'direct' : 'completed';
                 if (out.input.confrontation && !out.contact) finalStatus = 'direct';
@@ -13641,26 +12884,20 @@ var PSIU316 = (function () {
     function encounterCorrect(state, patch) {
         if (!state || state.kind !== 'encounter') throw new Error('Нужно состояние встречи');
         if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Поправка должна быть объектом');
-        var out = ii5Clone(state);
-        var order = ['time', 'check', 'table', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'done'];
+        var out = copyEncounter(state);
         function invalidateFrom(stageName) {
-            var index = order.indexOf(stageName);
-            if (index < 0) throw new Error('Неизвестная стадия: ' + stageName);
-            var fields = {
-                time: ['time', 'timePeriod', 'timeRoll', 'terrain', 'check', 'table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                check: ['check', 'table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                table: ['table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                generation: ['generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                activity: ['activity', 'placement', 'terminal'],
-                placement: ['placement', 'detection', 'contact', 'terminal'],
-                detection: ['detection', 'contact', 'terminal'],
-                surprise: ['surprise', 'terminal'],
-                reaction: ['reaction', 'terminal'],
-                reinforcements: ['reinforcements', 'terminal'],
-                lair: ['lair', 'treasure', 'terminal'],
-                treasure: ['treasure', 'terminal']
-            };
-            (fields[stageName] || []).forEach(function (field) { out[field] = null; });
+            const beforeParty = ['time', 'check', 'table', 'generation'];
+            const index = beforeParty.indexOf(stageName);
+            if (index >= 0) {
+                for (const field of beforeParty.slice(index)) out[field] = null;
+                if (index === 0) out.timePeriod = out.timeRoll = out.terrain = null;
+                if (index <= 2) out.articleId = null;
+                out.activity = out.placement = out.detection = out.surprise = out.reaction = null;
+                out.reinforcements = out.lair = out.lairView = out.treasure = null;
+            } else {
+                out[stageName] = null;
+                if (stageName === 'placement') out.detection = null;
+            }
             out.stage = stageName;
             out.status = 'started';
             out.paused = false;
@@ -13722,7 +12959,7 @@ var PSIU316 = (function () {
                 out.input.total = patch.total;
                 out.input.knownPopulation = true;
                 out.decisions = {};
-                out.generation = out.lair = out.treasure = null;
+                out.generation = out.lair = out.lairView = out.treasure = null;
                 out.stage = 'generation';
             } else {
                 out.stage = out.generation.status === 'resolved' ? 'placement' : 'generation';
@@ -13733,12 +12970,11 @@ var PSIU316 = (function () {
         } else if (patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined || patch.night !== undefined) {
             invalidateFrom('time');
             encounterApplyTimePatch(out, patch);
-        } else if (patch.terrain !== undefined || patch.route !== undefined || patch.periodTerrain !== undefined) {
+        } else if (patch.terrain !== undefined || patch.periodTerrain !== undefined) {
             if (patch.terrain !== undefined) {
                 out.terrain = travelTerrain(patch.terrain).id;
                 out.input.terrain = out.terrain;
             }
-            if (patch.route !== undefined) out.input.route = ii5Clone(patch.route);
             if (patch.periodTerrain !== undefined) out.input.periodTerrain = ii5Clone(patch.periodTerrain);
             invalidateFrom('check');
         } else if (patch.context !== undefined) {
@@ -13750,7 +12986,6 @@ var PSIU316 = (function () {
             if (out.mode === 'manual' && out.articleId) {
                 invalidateFrom('generation');
                 out.stage = 'generation';
-                out.corrections.push({ patch: ii5Clone(patch), at: out.corrections.length });
                 return out;
             }
             invalidateFrom('table');
@@ -13815,16 +13050,9 @@ var PSIU316 = (function () {
         } else if (patch.reinforcements !== undefined) {
             out.input.reinforcements = ii5Clone(patch.reinforcements);
             invalidateFrom('reinforcements');
-        } else if (patch.lair !== undefined) {
-            out.input.lair = ii5Clone(patch.lair);
-            invalidateFrom('lair');
-        } else if (patch.treasure !== undefined) {
-            out.input.treasure = ii5Clone(patch.treasure);
-            invalidateFrom('treasure');
         } else {
             throw new Error('Поправка не меняет ни одного зависимого поля');
         }
-        out.corrections.push({ patch: ii5Clone(patch), at: out.corrections.length });
         return out;
     }
 
@@ -13856,43 +13084,6 @@ var PSIU316 = (function () {
         }
     }
 
-    function encounterSerialize(state) {
-        return JSON.stringify(state);
-    }
-
-    function encounterDeserialize(json) {
-        var out = JSON.parse(json);
-        if (out.version !== VERSION || out.kind !== 'encounter') throw new Error('Неподдерживаемое состояние встречи');
-        return out;
-    }
-
-    function encounterPrepareLair(state, options, rng) {
-        if (!state || !state.generation) throw new Error('Логово готовится после генерации отряда');
-        var opts = typeof options === 'object' && options ? ii5Clone(options) : {};
-        var articleId = state.articleId;
-        var lairOptions = Object.assign({}, opts, { articleId: articleId, mode: opts.mode || 'visit', rng: rng || createRollSource([]) });
-        var lairState = lairFromEncounter(state, lairOptions);
-        if (lairState.status === 'not-applicable') return lairState;
-        var decisions = opts.decisions || state.decisions || {};
-        var finished = lairFinish(lairState, decisions, lairOptions.rng);
-        if (finished.status === 'needs-decision' || finished.status === 'invalid') finished.state = lairState;
-        return finished;
-    }
-
-    function encounterGenerateLairTreasure(lair, decisions, rng) {
-        var clone = ii5Clone(lair);
-        clone.encounterLinked = false;
-        clone.knownTreasure = null;
-        clone.treasure = null;
-        clone.generated.treasure = false;
-        var finished = lairFinish(clone, decisions || {}, rng || createRollSource([]));
-        if (finished.status === 'needs-decision' || finished.status === 'invalid' || finished.status === 'locked') {
-            finished.state = clone;
-            return finished;
-        }
-        return { status: 'prepared', treasure: finished.treasure, lair: finished, rng: true, note: 'Добыча собрана через логово; население повторно не бросалось' };
-    }
-
     // Обыск участников не требует создания места, входов или караула.
     function canSearchParty(st) {
         if (!st.generation?.total || partyNeedsDecision(st.generation) || !st.articleId) return false;
@@ -13908,11 +13099,20 @@ var PSIU316 = (function () {
         return loot;
     }
 
+    function lairLoot(lair, rng) {
+        if (!lair.treasure) {
+            const loot = lairBuildTreasure(lair, lair.values, rng) || {status:'none', entries:[]};
+            lair.treasure = resolvePartyLoot(loot, rng);
+        }
+        return lair.treasure;
+    }
+
     function searchParty(st, rng) {
         if (st.treasure) return st.treasure;
         if (!canSearchParty(st)) throw Error('Нет описанной процедуры обыска.');
         const g = st.generation;
         const outside = !lairEncounterInLair(st, g);
+        if (!outside && st.lair?.status === 'ready') return lairLoot(st.lair, rng);
         if (!outside && st.lair?.treasure) return st.lair.treasure;
         const byRole = {};
         for (const part of g.parts || []) byRole[part.key] = (byRole[part.key] || 0) + part.count;
@@ -13927,22 +13127,6 @@ var PSIU316 = (function () {
         resolvePartyLoot(loot,rng);
         if (!outside && st.lair) st.lair.treasure = loot;
         return loot;
-    }
-
-    function encounterPrepareTreasure(state, options, rng) {
-        var opts = typeof options === 'object' && options ? options : {};
-        if (state.treasure && state.treasure.status === 'from-lair') return state.treasure;
-        if (state.lair && state.lair.treasure && state.lair.treasure.status !== 'not-created' && state.lair.treasure.status !== 'none') {
-            return { status: 'from-lair', treasure: state.lair.treasure, rng: false, note: 'Добыча уже собрана логовом; второй сбор не создаётся' };
-        }
-        if (state.lair && state.lair.status === 'needs-decision' && !state.lair.state) return state.lair;
-        var lair = state.lair ? (state.lair.state || state.lair) : encounterPrepareLair(state, Object.assign({}, opts, { mode: 'visit' }), rng);
-        if (lair.status === 'not-applicable') return { status: 'not-applicable', note: lair.note, rng: false };
-        if (lair.status === 'needs-decision' || lair.status === 'invalid' || lair.status === 'locked') return lair;
-        if (lair.treasure && lair.treasure.status !== 'not-created' && lair.treasure.status !== 'none') {
-            return { status: 'prepared', treasure: lair.treasure, lair: lair, rng: false, note: 'Добыча уже собрана логовом' };
-        }
-        return encounterGenerateLairTreasure(lair, opts.decisions || state.decisions || {}, rng);
     }
 
     function encounterRun(opts, rng) {
@@ -14374,7 +13558,6 @@ var PSIU316 = (function () {
         contextTime: encounterContextTime,
         probabilityFor: encounterProbability,
         check: encounterCheckEncounter,
-        dailyCheck: encounterDailyCheck,
         resolveTerrain: encounterResolveTerrain,
         selectArticle: encounterSelectArticle,
         generate: encounterGenerate,
@@ -14384,15 +13567,10 @@ var PSIU316 = (function () {
         surprise: encounterSurprise,
         reaction: encounterReaction,
         place: encounterPlace,
-        prepareLair: encounterPrepareLair,
-        prepareTreasure: encounterPrepareTreasure,
         start: encounterStart,
         advance: encounterAdvance,
-        resume: encounterAdvance,
         run: encounterRun,
-        correct: encounterCorrect,
-        serialize: encounterSerialize,
-        deserialize: encounterDeserialize
+        correct: encounterCorrect
     };
     // <<< II.5 TRAVEL & ENCOUNTER ORCHESTRATION <<<
 
@@ -14416,7 +13594,6 @@ var PSIU316 = (function () {
             approximate: approximate,
             unknown: unknown,
             complex: complex,
-            describe: describePopulation,
             roll: rollPopulation
         },
         formulas: {
@@ -14449,15 +13626,11 @@ var PSIU316 = (function () {
             equipGroup: equipGroup,
             generateGroup: generateGroup,
             rollCivilians: rollCivilians,
-            resolveCivilianGuards: resolveCivilianGuards,
             rollHumanStatus: rollHumanStatus,
             humanProperty: humanProperty,
             rollMagicItem: rollMagicItem,
             rollSpellcaster: rollSpellcaster,
-            humanCard: humanCard,
-            groupCard: groupCard,
-            attachMagicItem: attachHumanMagicItem,
-            generateMagicItemFromHuman: generateMagicItemFromHuman
+            humanCard: humanCard
         },
         treasures: {
             cache: {
@@ -14486,7 +13659,6 @@ var PSIU316 = (function () {
                 artifactForm: rollArtifactForm,
                 artifactList: rollArtifactList,
                 statueEffect: rollStatueEffect,
-                fromHuman: generateMagicItemFromHuman,
                 rules: MAGIC_RULES,
                 gifts: SWORD_GIFTS,
                 amulets: AMULET_INFO,
@@ -14522,12 +13694,8 @@ var PSIU316 = (function () {
             discovery: lairDiscovery,
             populationFor: lairPopulationFor,
             population: {
-                fromParty: function (party, meta) { return lairPopulation(party, meta); },
-                known: function (roles, meta) { return lairPopulation(roles, meta); },
-                refresh: lairRefreshPopulation,
-                allocate: lairAllocate,
-                conservation: lairConservation,
-                remaining: lairRemaining
+                known: lairPopulation,
+                allocate: lairAllocate
             },
             structure: {
                 validateWalls: lairValidateChamberWalls
@@ -14548,15 +13716,10 @@ var PSIU316 = (function () {
             },
             start: lairStart,
             finish: lairFinish,
-            partyNeedsDecision, canSearchParty, searchParty, resolvePartyLoot,
-            loot: (lair,rng) => lair.treasure || lairBuildTreasure(lair,lair.values,rng) || {status:'none',entries:[]},
-            create: lairCreate,
+            partyNeedsDecision, canSearchParty, searchParty, loot: lairLoot,
             fromEncounter: lairFromEncounter,
-            fromPopulation: lairFromPopulation,
             correctPopulation: lairCorrectPopulation,
-            setSideEntranceLevel: lairSetSideEntranceLevel,
-            serialize: lairSerialize,
-            deserialize: lairDeserialize
+            setSideEntranceLevel: lairSetSideEntranceLevel
         },
         dragons: {
             ages: DRAGON_AGES,
@@ -14581,7 +13744,6 @@ var PSIU316 = (function () {
         bestiary: {
             all: BESTIARY,
             get: bestiaryGet,
-            resolve: bestiaryResolve,
             special: bestiarySpecial,
             handlers: BESTIARY_SPECIAL,
             traitKeys: BESTIARY_TRAIT_KEYS,
@@ -14590,10 +13752,7 @@ var PSIU316 = (function () {
             ifrit: bestiaryIfrit,
             naga: bestiaryNaga,
             hydra: {
-                create: bestiaryHydra,
-                attack: hydraAttack,
-                teeth: hydraTeeth,
-                poisonCheck: hydraPoisonCheck
+                create: bestiaryHydra
             },
             roc: {
                 encounter: rocEncounter,
@@ -14610,35 +13769,26 @@ var PSIU316 = (function () {
                 reinforcements: tenguReinforcements
             },
             willOWisp: {
-                disposition: willOWispDisposition,
-                charm: willOWispCharm
+                disposition: willOWispDisposition
             },
             seaSerpent: bestiarySeaSerpent,
             lycanthrope: {
-                resolve: bestiaryLycanthrope,
-                amulet: lycanthropeAmulet
+                resolve: bestiaryLycanthrope
             },
             unicorn: bestiaryUnicorn,
             ogre: bestiaryOgre,
             trau: bestiaryTrau,
             changeling: bestiaryChangeling,
             vampire: {
-                charm: vampireCharm,
-                repel: vampireRepel,
                 form: vampireForm,
                 forms: VAMPIRE_FORMS
             },
-            basilisk: { touch: basiliskTouch },
             sphinx: {
                 headSex: sphinxHeadSex,
-                beastHead: sphinxBeastHead,
-                riddle: sphinxRiddle
+                beastHead: sphinxBeastHead
             },
-            chimera: { breath: chimeraBreath },
-            hydraSpawn: hydraSpawn,
             elemental: {
                 info: elementalInfo,
-                summonMultiplier: elementalSummonMultiplier,
                 all: ELEMENTAL_INFO
             },
             aitvaras: aitvarasService,
@@ -14648,20 +13798,14 @@ var PSIU316 = (function () {
             songs: FAE_SONGS,
             runes: FAE_RUNES,
             byId: FAE_BY_ID,
-            catalog: faeCatalog,
             sequences: faeSequences,
             repertoire: faeRepertoire,
             validateRepertoire: faeValidateRepertoire,
             fairyRank: faeFairyRank,
             goblinKingMagic: faeGoblinKingMagic,
             humanCommonForCaste: faeHumanCommonForCaste,
-            elfHumanSpellCompletion: faeElfHumanSpellCompletion,
-            permanentRunes: FAE_PERMANENT_RUNES,
-            canBindPermanent: faeCanBindPermanent,
             guardRune: faeGuardRune,
-            craft: FAE_CRAFT,
             lightIron: faeLightIron,
-            resolveLightAndFae: faeResolveLightAndFae,
             relations: {
                 between: faeBetween,
                 all: FAE_RELATIONS,
@@ -14693,8 +13837,7 @@ var PSIU316 = (function () {
             detachElves: faeDetachElves,
             darkElfAmbush: faeDarkElfAmbush,
             darkElfFate: faeDarkElfFate,
-            bugbear: faeBugbearEncounter,
-            religion: faeReligion
+            bugbear: faeBugbearEncounter
         },
         travel: travel,
         navigation: navigation,
@@ -14702,10 +13845,8 @@ var PSIU316 = (function () {
         journey: journey,
         encounters: encounters,
         reinforcements: reinforcements,
-        pursuit: pursuit,
         placement: placement,
         resolveCell: resolveCell,
-        rollEncounter: rollEncounter,
         RefereeDecision: RefereeDecision
     };
 })();

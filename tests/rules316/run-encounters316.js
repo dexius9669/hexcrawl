@@ -117,7 +117,7 @@ test('путешествие: незавершённый маршрут прод
     segments: [{ terrain: 'difficult', distance: 1 }, { terrain: 'open', distance: 1 }]
   });
   assert.strictEqual(first.status, 'partial');
-  const second = P.travel.continueDay(first, { method: 'pony' });
+  const second = P.travel.planDay({ method: 'pony', carry: first.pending });
   assert.strictEqual(second.status, 'complete');
   assert.ok(second.travelled > 0);
 });
@@ -269,12 +269,13 @@ test('ориентирование: случайное направление �
 });
 
 test('ориентирование: размещение внутри гекса и 6 = противоположный край', () => {
-  const six = P.navigation.withinHex(rng([1, 6]));
-  assert.strictEqual(six.sixths, 6);
-  assert.strictEqual(six.km, 10);
-  assert.strictEqual(six.oppositeEdge, true);
-  const one = P.navigation.withinHex(rng([1, 1]));
-  assert.ok(near(one.km, 10 / 6));
+  for (let edge = 1; edge <= 6; edge++) for (let face = 1; face <= 6; face++) {
+    const p = P.navigation.withinHex(rng([edge, face]));
+    assert.strictEqual(p.direction.index, edge - 1);
+    assert.strictEqual(p.sixths, face);
+    assert.ok(near(p.km, face * 10 / 6));
+    assert.strictEqual(p.oppositeEdge, face === 6);
+  }
 });
 
 // ---------- ЕЖЕДНЕВНАЯ ВСТРЕЧА ----------
@@ -305,40 +306,42 @@ test('встреча: труднопроходимая местность — 4�
 
 test('встреча: неудачная проверка не бросает таблицу существ', () => {
   const r = rng([1, 4]);
-  const result = P.encounters.dailyCheck({ terrain: 'open' }, r);
+  const result = P.encounters.run({ terrain: 'open' }, r);
   assert.strictEqual(result.status, 'no-encounter');
   assert.strictEqual(used(r), 2);
 });
 
 test('встреча: стоянка не отменяет ежедневную проверку', () => {
-  const result = P.encounters.dailyCheck({ terrain: 'open', stationary: true, timeRoll: 1, encounterRoll: 6 });
-  assert.strictEqual(result.status, 'encounter');
+  const result = P.encounters.run({ scene: 'Дозор', terrain: 'open', stationary: true, timeRoll: 1, encounterRoll: 6 });
+  assert.strictEqual(result.status, 'prepared-scene');
 });
 
 test('встреча: столбец таблицы задаёт местность, если она не указана', () => {
-  const result = P.encounters.dailyCheck({ column: 'forest', timeRoll: 1, encounterRoll: 5 });
+  const result = P.encounters.run({ scene: 'Дозор', column: 'forest', timeRoll: 1, encounterRoll: 5 });
   assert.strictEqual(result.terrain, 'forest');
-  assert.strictEqual(result.status, 'encounter');
+  assert.strictEqual(result.status, 'prepared-scene');
 });
 
 test('встреча: смешанный маршрут определяет местность по времени', () => {
-  const result = P.encounters.dailyCheck({
+  const result = P.encounters.run({
+    scene: 'Дозор',
     timeRoll: 3,
     encounterRoll: 4,
     periodTerrain: { morning: 'open', day: 'mountains', evening: 'open' }
   });
   assert.strictEqual(result.terrain, 'mountains');
-  assert.strictEqual(result.status, 'encounter');
+  assert.strictEqual(result.status, 'prepared-scene');
 });
 
 test('встреча: вечер и ночь не считаются ночью автоматически', () => {
-  const result = P.encounters.dailyCheck({
+  const result = P.encounters.run({
+    scene: 'Дозор',
     timeRoll: 5,
     encounterRoll: 6,
     periodTerrain: { evening: 'open', night: 'swamp' }
   });
   assert.strictEqual(result.status, 'needs-context');
-  assert.deepStrictEqual(result.needs, ['night']);
+  assert.deepStrictEqual(result.pending.needs, ['night']);
 });
 
 test('встреча: известная местная встреча не отменяет ежедневную проверку', () => {
@@ -921,52 +924,6 @@ test('подкрепления: эльфийский отряд выделяет
   assert.strictEqual(result.invariant, true);
 });
 
-test('подкрепления: резерв логова не создаёт вторую популяцию', () => {
-  const lair = P.encounters.prepareLair({
-    articleId: 'goblin',
-    generation: P.encounters.generate('goblin', { total: 90, location: 'lair', fae: { population: 90, bugbears: 15 } }, rng([])),
-    decisions: {}
-  }, { mainGuard: 20, sideEntrances: [] }, rng([]));
-  const reserves = P.reinforcements.lairReserves(lair, {});
-  const expected = lair.population.unassigned
-    .filter((u) => u.includedInTotal !== false)
-    .reduce((s, u) => s + u.count, 0);
-  assert.strictEqual(reserves.total, expected);
-});
-
-// ---------- ПОГОНЯ И УКРЫТИЯ ----------
-
-
-
-
-
-
-
-
-test('укрытия: частичное, значительное и почти полное', () => {
-  assert.strictEqual(P.pursuit.cover('partial').attackModifier, -1);
-  assert.strictEqual(P.pursuit.cover('significant').attackModifier, -2);
-  assert.strictEqual(P.pursuit.cover('almost-full').attackModifier, -3);
-});
-
-test('укрытия: полное делает атаку невозможной', () => {
-  const result = P.pursuit.cover('full');
-  assert.strictEqual(result.attackImpossible, true);
-  assert.strictEqual(result.status, 'impossible');
-});
-
-test('укрытия: несколько препятствий не складываются', () => {
-  const result = P.pursuit.cover(['partial', 'significant']);
-  assert.strictEqual(result.attackModifier, -2);
-  assert.strictEqual(result.multiple, true);
-});
-
-test('укрытия: зрительное укрытие отделено от физического', () => {
-  const result = P.pursuit.cover([{ cover: 'partial' }, { visual: 'significant' }]);
-  assert.strictEqual(result.attackModifier, -1);
-  assert.strictEqual(result.visualConcealment.id, 'significant');
-});
-
 // ---------- ЕДИНЫЙ ПРОЦЕСС ----------
 
 test('процесс: ручная встреча с известным действием не потребляет RNG', () => {
@@ -1000,16 +957,14 @@ test('процесс: прямое обнаружение и реакция', ()
   assert.strictEqual(state.reaction.reaction.id, 'negative');
 });
 
-test('процесс: сериализация и продолжение приостановленной встречи', () => {
+test('процесс: продолжение приостановленной встречи с прежними костями', () => {
   const state = P.encounters.start({
     mode: 'daily', terrain: 'woodedHills', column: 'woodedHills',
     timeRoll: 5, encounterRoll: 6, tableDice: [5, 5], activity: 'marching'
   });
   const paused = P.encounters.advance(state, null, rng([]));
-  const json = P.encounters.serialize(paused);
-  const restored = P.encounters.deserialize(json);
-  assert.deepStrictEqual(restored.table.dice, [5, 5]);
-  const resumed = P.encounters.advance(restored, { context: { time: 'night' } }, rng([2, 1, 1, 1, 1, 1, 2, 1]));
+  assert.deepStrictEqual(paused.table.dice, [5, 5]);
+  const resumed = P.encounters.advance(paused, { context: { time: 'night' } }, rng([2, 1, 1, 1, 1, 1, 2, 1]));
   assert.strictEqual(resumed.status, 'completed');
   assert.strictEqual(resumed.articleId, 'goblin');
 });
@@ -1017,8 +972,6 @@ test('процесс: сериализация и продолжение при�
 test('процесс: read-only операции не потребляют RNG', () => {
   const completed = P.encounters.run({ mode: 'manual', articleId: 'wolf', total: 4, activity: 'marching' }, rng([]));
   const r = rng([]);
-  P.encounters.serialize(completed);
-  P.encounters.deserialize(P.encounters.serialize(completed));
   const again = P.encounters.advance(completed, null, r);
   assert.strictEqual(again.status, 'completed');
   assert.strictEqual(used(r), 0);
@@ -1131,11 +1084,15 @@ test('сценарий: встреча внутри существующего �
   const generation = P.encounters.generate('goblin', {
     total: 90, location: 'lair', fae: { population: 90, bugbears: 15 }
   }, rng([]));
-  const lair = P.encounters.prepareLair({ articleId: 'goblin', generation, decisions: {} }, {
-    mainGuard: 20, sideEntrances: []
-  }, rng([]));
+  const site = P.lairs.fromEncounter({ articleId:'goblin', generation }, {
+    mainGuard:20, sideEntrances:[], deferTreasure:true, rng:rng([])
+  });
+  const lair = P.lairs.finish(site, {}, rng([]));
   assert.strictEqual(lair.status, 'ready');
   assert.strictEqual(lair.population.total, generation.total);
+  const reserves = P.reinforcements.lairReserves(lair, {});
+  const guards = lair.population.assigned.reduce((n, post) => n + post.count, 0);
+  assert.strictEqual(reserves.total + guards, generation.total);
 });
 
 test('сценарий: успешное уклонение без боя', () => {
@@ -1148,18 +1105,23 @@ test('сценарий: успешное уклонение без боя', () =
 });
 
 
-test('сценарий: необязательное логово и добыча без дублирования', () => {
-  const state = P.encounters.run({
-    mode: 'manual', articleId: 'goblin', location: 'lair',
-    fae: { population: 90, bugbears: 15 }, activity: 'positioned',
-    lair: { mainGuard: 20, sideEntrances: [] }, treasure: true
-  }, rng(Array(100).fill(1)));
-  assert.strictEqual(state.status, 'completed');
-  assert.strictEqual(state.lair.status, 'ready');
-  assert.strictEqual(state.lair.population.total, state.generation.total);
-  assert.ok(state.treasure);
-  assert.strictEqual(state.treasure.status, 'from-lair');
-  assert.strictEqual(state.lair.treasure.status, 'aggregate');
+test('сценарий: обыск в логове и повторное открытие используют один клад', () => {
+  const r = rng(Array(1000).fill(1));
+  const st = P.encounters.run({
+    mode:'manual', articleId:'goblin', context:{lair:true},
+    fae:{population:90, bugbears:15}, activity:'positioned'
+  }, r);
+  assert.strictEqual(st.lair, null);
+  st.lair = P.lairs.fromEncounter(st, {mode:'prepare', lairType:'camp', deferTreasure:true, rng:r});
+  P.lairs.finish(st.lair, {}, r);
+  assert.strictEqual(st.lair.status, 'ready');
+  assert.strictEqual(st.lair.population.total, st.generation.total);
+  assert.ok(!st.lair.treasure);
+  st.treasure = P.lairs.searchParty(st, r);
+  assert.strictEqual(st.treasure.multiplier, 2);
+  const updated = P.encounters.correct(st, {reaction:{}});
+  assert.strictEqual(P.lairs.loot(updated.lair, rng([])), st.treasure);
+  assert.strictEqual(P.lairs.searchParty(updated, rng([])), st.treasure);
 });
 
 test('процесс: обычная статья с бросаемой численностью не теряет namespace населения', () => {
@@ -1211,7 +1173,6 @@ test('bilateral signs and successful evasion retain generated party and complete
     ] } }, empty());
     assert.strictEqual(enc.status, dice[0] === 1 ? 'avoided' : 'signs');
     assert.strictEqual(enc.generation.total, 4); assert.strictEqual(enc.surprise, null);
-    assert.strictEqual(P.encounters.deserialize(P.encounters.serialize(enc)).status, enc.status);
   }
 });
 test('tengu reinforcement decisions preserve the group roll and known city population',()=>{

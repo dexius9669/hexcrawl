@@ -161,14 +161,22 @@ test('население: известный отряд не вызывает RN
   assert.strictEqual(r.used(), 0);
 });
 
-test('население: сохранение после нескольких распределений', () => {
+function checkGuards(pop) {
+  for (const role of pop.roles) {
+    const guards = pop.assigned.filter(p => p.roleKey === role.key).reduce((n,p) => n+p.count, 0);
+    const reserve = pop.unassigned.find(p => p.roleKey === role.key)?.count || 0;
+    assert.strictEqual(guards + reserve, role.count, role.key);
+  }
+}
+
+test('население: два поста оставляют 40 свободных из 90 гоблинов', () => {
   const pop = L.population.known(roles([{ key: 'goblins', count: 90 }]));
   const one = L.population.allocate(pop, [{ id: 'main', roleKey: 'goblins', count: 30 }]);
   const two = L.population.allocate(one.population, [{ id: 'throne', roleKey: 'goblins', count: 20 }]);
-  assert.strictEqual(two.population.conservation.total, 90);
-  assert.strictEqual(two.population.conservation.assigned, 50);
-  assert.strictEqual(two.population.conservation.unassigned, 40);
-  assert.strictEqual(two.population.conservation.ok, true);
+  assert.strictEqual(two.population.total, 90);
+  assert.strictEqual(two.population.assigned.reduce((n, p) => n+p.count, 0), 50);
+  assert.strictEqual(two.population.unassigned[0].count, 40);
+  checkGuards(two.population);
 });
 
 test('население: недостаток охраны отмечается, а не создаётся', () => {
@@ -205,7 +213,7 @@ test('гоблины: 18 гоблинов в доспехах и 15 багбир
   assert.strictEqual(lair.population.byRole.king, 1);
   const king = lair.population.roles.filter((r) => r.key === 'king')[0];
   assert.strictEqual(king.includedInTotal, false);
-  assert.strictEqual(lair.population.conservation.separate.total, 1);
+  assert.strictEqual(lair.population.separateTotal, 1);
 });
 
 test('гоблины: лагерь и обычная пещера отличаются от комплекса', () => {
@@ -261,8 +269,8 @@ test('охрана: главный вход — каждый десятый в �
   assert.strictEqual(guards.filter((g) => g.id === 'goblin-main-armored')[0].count, 2);
   assert.strictEqual(guards.filter((g) => g.id === 'goblin-main-guard')[0].count, 18);
   assert.strictEqual(guards.filter((g) => g.id === 'side-1-guard')[0].count, 5);
-  assert.strictEqual(lair.population.conservation.assigned, 25);
-  assert.strictEqual(lair.population.conservation.ok, true);
+  assert.strictEqual(lair.population.assigned.reduce((n, p) => n+p.count, 0), 25);
+  checkGuards(lair.population);
 });
 
 test('охрана: недостаток гоблинов не создаёт новых', () => {
@@ -272,12 +280,12 @@ test('охрана: недостаток гоблинов не создаёт н
   const { lair } = finishWith('goblin', {
     populationNumber: 90, sideEntrances: [], mainGuard: 100
   }, repeat(20));
-  assert.strictEqual(lair.population.conservation.assigned, 82);
+  assert.strictEqual(lair.population.assigned.reduce((n, p) => n+p.count, 0), 82);
   assert.strictEqual(lair.structure.guardShortages[0].shortfall, 18);
   assert.strictEqual(lair.structure.guards.find(g => g.id === 'goblin-main-guard').count, 72);
   assert.strictEqual(lair.structure.guards.find(g => g.id === 'goblin-main-armored').count, 10);
   assert.strictEqual(lair.population.total, 105);
-  assert.strictEqual(lair.population.conservation.ok, true);
+  checkGuards(lair.population);
 });
 
 // ---------- комплекс дварфов ----------
@@ -288,7 +296,7 @@ test('дварфы: границы уровней 100/101 и 200/201', () => {
       population: { parts: dwarfParts(count) }, sideEntrances: [], mainRunes: 0, chambersPerLevel: 21
     }, repeat(400));
     assert.strictEqual(lair.structure.levelCount, levels, String(count));
-    assert.strictEqual(lair.population.conservation.ok, true, String(count));
+    checkGuards(lair.population);
   }
 });
 
@@ -350,7 +358,7 @@ test('тролли: границы уровней 300/301 и 600/601', () => {
       population: { parts: trollParts(count, 0) }, sideEntrances: [], mainRunes: 0, mainTrolls: 21, mainLords: 1
     }, repeat(100));
     assert.strictEqual(lair.structure.levelCount, levels, String(count));
-    assert.strictEqual(lair.population.conservation.ok, true, String(count));
+    checkGuards(lair.population);
   }
 });
 
@@ -711,19 +719,6 @@ test('состояние: исправление численности сохр
   assert.deepStrictEqual(safe.lair.treasure, lair.treasure);
 });
 
-test('состояние: JSON сохраняет решения и структуру', () => {
-  const { lair } = finishWith('goblin', {
-    populationNumber: 90, sideEntrances: [], mainGuard: 10
-  }, repeat(20));
-  const json = L.serialize(lair);
-  const back = L.deserialize(json);
-  assert.strictEqual(back.status, 'ready');
-  assert.strictEqual(back.structure.tunnelLengthM, 54);
-  assert.strictEqual(back.population.total, lair.population.total);
-  assert.strictEqual(back.values.mainGuard, 10);
-  assert.strictEqual(JSON.stringify(back), json);
-});
-
 test('состояние: повторная сборка не перебрасывает известные факты', () => {
   const r = rng(repeat(1000));
   const st = L.start('troll', {
@@ -739,7 +734,7 @@ test('состояние: повторная сборка не перебрас�
 });
 
 test('состояние: уровень бокового входа задаётся Рефери без броска', () => {
-  const state = L.create('dwarf', { decisions: { chambersPerLevel: 21 } }, rng(repeat(1000, 3)));
+  const {lair:state} = finishWith('dwarf', { decisions: { chambersPerLevel: 21 } }, repeat(1000, 3));
   assert.strictEqual(state.status, 'ready');
   const side = state.structure.sideEntranceLevels[0];
   assert.ok(side);

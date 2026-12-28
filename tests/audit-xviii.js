@@ -92,7 +92,7 @@ assert.equal(E.generate('human-caravan',{},twos(5)).civilians.wagons,5);
 const inside = {context:{lair:true}};
 const visit = (st,faces=[])=>{
     const rng = dice(faces);
-    const home = L.fromEncounter(E.deserialize(E.serialize(st)),{deferTreasure:true,rng});
+    const home = L.fromEncounter(st,{deferTreasure:true,rng});
     rng.assertExhausted();
     return home;
 };
@@ -101,7 +101,7 @@ for (const [id,total] of [['ogre',11],['trau',3]]) {
     const home = visit(st);
     L.finish(home,id==='ogre'?{ogreFemales:1}:{},twos());
     const rng = dice([...Array(2*(total-1)).fill(1),...(id==='trau'?[6]:[])]);
-    const loot = L.resolvePartyLoot(L.loot(home,rng),rng);
+    const loot = L.loot(home,rng);
     rng.assertExhausted();
     assert.equal(loot.entries[0].profileResolution.sources[0].qualifyingCount,1);
     st.lair = home;
@@ -370,8 +370,6 @@ const winter = (faces,opts={}) => P.journey.weather({season:'winter',start:'До
             const before = JSON.stringify(encounter);
             const rng = dice(Array(200).fill(2));
             assert.throws(()=>L.fromEncounter(encounter,{mode:'prepare',rng}),/состав отряда/);
-            assert.throws(()=>E.prepareLair(encounter,{},rng),/состав отряда/);
-            assert.throws(()=>E.prepareTreasure(encounter,{},rng),/состав отряда/);
             assert.equal(L.canSearchParty(encounter),false);
             assert.throws(()=>L.searchParty(encounter,rng),/обыск/);
             assert.deepEqual(rng.log(),[]);

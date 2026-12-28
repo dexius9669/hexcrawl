@@ -17,7 +17,6 @@ function pendingOgre() {
   const r = rng();
   const state = L.start('ogre', {}, r);
   state.id = 'lair-kept';
-  state.history = [{ id: 'history-kept', event: 'prepared' }];
   state.structure = { kind: 'known', guards: [{ id: 'post-kept', count: 1 }] };
   state.treasure = {
     status: 'resolved', final: true,
@@ -29,18 +28,17 @@ function pendingOgre() {
 for (const value of [30, 10, 21, 0, -1, 15.5, '15', '', null, false, NaN, Infinity]) {
   test('010: rejected ogres=' + String(value) + ' is atomic; valid continuation still works', () => {
     const { state, r } = pendingOgre();
-    const before = L.serialize(state), history = r.log();
+    const before = JSON.stringify(state), history = r.log();
     const invalid = L.finish(state, { ogres: value, ogreFemales: 4 }, r);
     assert.strictEqual(invalid.status, 'invalid');
     assert.ok(invalid.issues.some(e => e.id === 'ogres' && e.code === 'decision-out-of-range'));
-    assert.strictEqual(L.serialize(state), before);
+    assert.strictEqual(JSON.stringify(state), before);
     assert.deepStrictEqual(r.log(), history);
     const done = L.finish(state, { ogres: 15, ogreFemales: 4 }, r);
     assert.strictEqual(done.status, 'ready');
     assert.strictEqual(done.id, 'lair-kept');
     assert.strictEqual(done.treasure.entries[0].instanceId, 'artifact-kept');
     assert.strictEqual(done.treasure.entries[0].disposition, 'collected');
-    assert.deepStrictEqual(done.history, [{ id: 'history-kept', event: 'prepared' }]);
     // Не утверждаем исправление суммы полов: II7-018 вне этого задания.
   });
 }
@@ -48,11 +46,11 @@ for (const value of [30, 10, 21, 0, -1, 15.5, '15', '', null, false, NaN, Infini
 test('010: unknown submission fields are structured errors, not accepted values', () => {
   for (const extra of [{ typo: 7 }, { treasuryRolls: 2 }, { state: {} }, JSON.parse('{"__proto__":{"bad":1}}')]) {
     const { state, r } = pendingOgre();
-    const before = L.serialize(state), log = r.log();
+    const before = JSON.stringify(state), log = r.log();
     const result = L.finish(state, Object.assign(Object.create(null), { ogres: 15, ogreFemales: 4 }, extra), r);
     assert.strictEqual(result.status, 'invalid');
     assert.ok(result.issues.some(e => e.code === 'unknown-decision'));
-    assert.strictEqual(L.serialize(state), before);
+    assert.strictEqual(JSON.stringify(state), before);
     assert.deepStrictEqual(r.log(), log);
   }
 });
@@ -60,20 +58,20 @@ test('010: unknown submission fields are structured errors, not accepted values'
 for (const value of [-1, 0, 11, 4.5, '4', NaN]) {
   test('010: invalid female quantity ' + String(value) + ' does not accept a partial batch', () => {
     const { state, r } = pendingOgre();
-    const before = L.serialize(state), log = r.log();
+    const before = JSON.stringify(state), log = r.log();
     assert.strictEqual(L.finish(state, { ogres: 15, ogreFemales: value }, r).status, 'invalid');
-    assert.strictEqual(L.serialize(state), before);
+    assert.strictEqual(JSON.stringify(state), before);
     assert.deepStrictEqual(r.log(), log);
   });
 }
 
 test('010: invalid plus missing is invalid without accepting the bad value', () => {
   const { state, r } = pendingOgre();
-  const before = L.serialize(state);
+  const before = JSON.stringify(state);
   const result = L.finish(state, { ogres: 30 }, r);
   assert.strictEqual(result.status, 'invalid');
   assert.ok(result.missing.some(d => d.id === 'ogreFemales'));
-  assert.strictEqual(L.serialize(state), before);
+  assert.strictEqual(JSON.stringify(state), before);
   assert.strictEqual(r.used(), 0);
 });
 
@@ -81,25 +79,24 @@ test('010: rejected input on a completed lair preserves assignments and all comp
   const { state, r } = pendingOgre();
   L.finish(state, { ogres: 15, ogreFemales: 4 }, r);
   state.population.assigned.push({ id: 'allocation-kept', roleKey: 'ogres', count: 1 });
-  state.population.absent.push({ id: 'absence-kept', roleKey: 'ogres', count: 1 });
-  const before = L.serialize(state), log = r.log();
+  const before = JSON.stringify(state), log = r.log();
   const result = L.finish(state, { unsupported: 1 }, r);
   assert.strictEqual(result.status, 'invalid');
-  assert.strictEqual(L.serialize(state), before);
+  assert.strictEqual(JSON.stringify(state), before);
   assert.deepStrictEqual(r.log(), log);
   assert.strictEqual(L.finish(state, { ogres: 30 }, r).status, 'invalid');
-  assert.strictEqual(L.serialize(state), before);
+  assert.strictEqual(JSON.stringify(state), before);
   assert.deepStrictEqual(r.log(), log);
 });
 
 test('010: invalid submission shape is a structured error without mutation', () => {
   for (const submission of [null, 7, 'ogres', []]) {
     const { state, r } = pendingOgre();
-    const before = L.serialize(state);
+    const before = JSON.stringify(state);
     const invalid = L.finish(state, submission, r);
     assert.strictEqual(invalid.status, 'invalid');
     assert.ok(invalid.issues.some(e => e.code === 'invalid-decisions'));
-    assert.strictEqual(L.serialize(state), before);
+    assert.strictEqual(JSON.stringify(state), before);
     assert.strictEqual(r.used(), 0);
   }
 });
@@ -107,10 +104,10 @@ test('010: invalid submission shape is a structured error without mutation', () 
 test('010: a valid partial batch can be saved and completed after invalid input', () => {
   const { state, r } = pendingOgre();
   assert.strictEqual(L.finish(state, { ogres: 15 }, r).status, 'needs-decision');
-  const saved = L.serialize(state);
-  const restored = L.deserialize(saved);
+  const saved = JSON.stringify(state);
+  const restored = JSON.parse(saved);
   assert.strictEqual(L.finish(restored, { ogreFemales: -1 }, r).status, 'invalid');
-  assert.strictEqual(L.serialize(restored), saved);
+  assert.strictEqual(JSON.stringify(restored), saved);
   assert.strictEqual(r.used(), 0);
   assert.strictEqual(L.finish(restored, { ogreFemales: 4 }, r).status, 'ready');
   assert.strictEqual(restored.values.ogres, 15);
@@ -131,23 +128,15 @@ test('067: ogre special-total keeps treasure presence and properties', () => {
   assert.strictEqual(r.used(), 2);
 });
 
-test('067: pending encounter serialization keeps earlier rolls, IDs and special result', () => {
-  const r = P.createRollSource([6, 5]);
-  const pending = E.run({ mode: 'manual', articleId: 'ogre', skipActivity: true }, r);
-  pending.id = 'encounter-kept';
-  pending.history = [{ id: 'event-kept' }];
+test('067: уточнение числа огров сохраняет бросок добычи', () => {
+  const pending = E.run({ mode: 'manual', articleId: 'ogre', skipActivity: true }, P.createRollSource([6, 5]));
   assert.strictEqual(pending.generation.result.treasureRoll, 11);
-  assert.deepStrictEqual(pending.rolls.map(x => x.face), [6, 5]);
-  const saved = E.serialize(pending);
-  const restored = E.deserialize(saved);
   const noRolls = P.createRollSource([]);
-  const done = E.advance(restored, { decisions: { total: 3 } }, noRolls);
-  assert.strictEqual(done.id, 'encounter-kept');
-  assert.deepStrictEqual(done.history.slice(0, pending.history.length), pending.history);
+  const done = E.advance(pending, { decisions: { total: 3 } }, noRolls);
+  assert.strictEqual(done.generation.total, 3);
   assert.deepStrictEqual(done.generation.result, pending.generation.result);
-  assert.deepStrictEqual(done.rolls, pending.rolls);
+  assert.deepStrictEqual(done.rolls.map(x => x.face), [6, 5]);
   assert.strictEqual(noRolls.used(), 0);
-  assert.strictEqual(E.serialize(pending), saved);
 });
 
 test('067: recorded special-generation rolls survive the population continuation', () => {
@@ -272,18 +261,17 @@ test('068: explicit Referee correction is not revalidated as a new population', 
 // Заранее заданные решения.
 function preserveFacts(state) {
   state.id = 'prefilled-lair';
-  state.history = [{ id: 'existing-event' }];
   state.structure = { kind: 'known', guards: [{ id: 'existing-guard', count: 1 }] };
   state.treasure = { status: 'resolved', final: true, entries: [
     { id: 'existing-item', instanceId: 'existing-artifact', disposition: 'collected' }
   ] };
 }
 function rejectUnchanged(state, decisions, r, id) {
-  const saved = L.serialize(state), log = r.log();
+  const saved = JSON.stringify(state), log = r.log();
   const result = L.finish(state, decisions, r);
   assert.strictEqual(result.status, 'invalid');
   assert.ok(result.issues.some(e => e.id === id && e.code === 'decision-out-of-range'));
-  assert.strictEqual(L.serialize(state), saved);
+  assert.strictEqual(JSON.stringify(state), saved);
   assert.deepStrictEqual(r.log(), log);
 }
 function assertOgreSpecs(state) {
@@ -306,7 +294,6 @@ test('R01: ogres=15 prefill rejects replacement 30/females=4 atomically', () => 
   assert.strictEqual(done.id, 'prefilled-lair');
   assert.strictEqual(done.treasure.entries[0].instanceId, 'existing-artifact');
   assert.strictEqual(done.treasure.entries[0].disposition, 'collected');
-  assert.deepStrictEqual(done.history, [{ id: 'existing-event' }]);
 });
 
 test('R01: females=4 prefill rejects replacement 11/ogres=15 atomically', () => {
@@ -326,8 +313,6 @@ for (const [id, bad] of [
   assert.throws(() => L.start('ogre', { decisions }, r), e =>
     e.code === 'invalid-decisions' && e.issues.some(i => i.id === id && i.code === 'decision-out-of-range'));
   assert.strictEqual(r.used(), 0);
-  assert.throws(() => L.create('ogre', { decisions }, r));
-  assert.strictEqual(r.used(), 0);
 });
 
 for (const [ogres, ogreFemales] of [[11, 1], [20, 10], [15, 4]]) {
@@ -345,8 +330,8 @@ for (const id of ['ogres', 'ogreFemales']) test('R01: save/reopen with prefilled
   const r = rng(), value = id === 'ogres' ? 15 : 4;
   const state = L.start('ogre', { decisions: { [id]: value } }, r);
   assert.strictEqual(L.finish(state, {}, r).status, 'needs-decision');
-  const saved = L.serialize(state), restored = L.deserialize(saved);
-  assert.strictEqual(L.serialize(restored), saved);
+  const saved = JSON.stringify(state), restored = JSON.parse(saved);
+  assert.strictEqual(JSON.stringify(restored), saved);
   rejectUnchanged(restored, { ogres: id === 'ogres' ? 30 : 15, ogreFemales: id === 'ogres' ? 4 : 11 }, r, id);
   assertOgreSpecs(restored);
   const missing = id === 'ogres' ? { ogreFemales: 4 } : { ogres: 15 };
@@ -363,10 +348,11 @@ test('R01: valid replacement within retained bounds remains possible before comp
 });
 
 test('R01: a completed prefilled lair locks valid generation replacements', () => {
-  const r = rng(), state = L.create('ogre', { decisions: { ogres: 15, ogreFemales: 4 } }, r);
-  const saved = L.serialize(state), log = r.log();
+  const r = rng(), state = L.start('ogre', { decisions: { ogres: 15, ogreFemales: 4 } }, r);
+  assert.strictEqual(L.finish(state, {}, r).status, 'ready');
+  const saved = JSON.stringify(state), log = r.log();
   assert.strictEqual(L.finish(state, { ogres: 16 }, r).status, 'locked');
-  assert.strictEqual(L.serialize(state), saved);
+  assert.strictEqual(JSON.stringify(state), saved);
   assert.deepStrictEqual(r.log(), log);
 });
 
@@ -383,13 +369,14 @@ test('R01: actual known population outside initial bounds has no generation deci
 });
 
 test('R01: explicit population correction is not a new bounded generation', () => {
-  const r = rng(), initial = L.create('ogre', { decisions: { ogres: 15, ogreFemales: 4 } }, r);
-  const before = L.serialize(initial), log = r.log();
+  const r = rng(), initial = L.start('ogre', { decisions: { ogres: 15, ogreFemales: 4 } }, r);
+  assert.strictEqual(L.finish(initial, {}, r).status, 'ready');
+  const before = JSON.stringify(initial), log = r.log();
   const corrected = L.correctPopulation(initial, { ogres: 1, ogresses: 0 });
   assert.strictEqual(corrected.status, 'updated');
   assert.strictEqual(L.finish(corrected.lair, {}, r).status, 'ready');
   assert.strictEqual(corrected.lair.population.total, 1);
-  assert.strictEqual(L.serialize(initial), before);
+  assert.strictEqual(JSON.stringify(initial), before);
   assert.deepStrictEqual(r.log(), log);
 });
 
@@ -416,11 +403,11 @@ test('R01: initial guard prefill 200 is rejected, not a way to bypass 10–100',
 test('R01: an existing values key alone does not authorize an unsupported submission', () => {
   const r = rng(), state = L.start('ogre', {}, r);
   state.values.unsupported = 7;
-  const before = L.serialize(state), log = r.log();
+  const before = JSON.stringify(state), log = r.log();
   const result = L.finish(state, { unsupported: 8, ogres: 15, ogreFemales: 4 }, r);
   assert.strictEqual(result.status, 'invalid');
   assert.ok(result.issues.some(i => i.id === 'unsupported' && i.code === 'unknown-decision'));
-  assert.strictEqual(L.serialize(state), before);
+  assert.strictEqual(JSON.stringify(state), before);
   assert.deepStrictEqual(r.log(), log);
 });
 

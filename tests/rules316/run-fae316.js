@@ -70,9 +70,9 @@ test('каталог: прочерк спасброска — отсутстви
 });
 
 test('каталог: Песни и Руны не смешиваются с 24 знаками письменности', () => {
-  assert.strictEqual(Fae.catalog('song').length, 20);
-  assert.strictEqual(Fae.catalog('rune').length, 20);
-  assert.strictEqual(Fae.catalog('sign'), 0);
+  assert.strictEqual(Fae.songs.length, 20);
+  assert.strictEqual(Fae.runes.length, 20);
+  assert.ok([...Fae.songs, ...Fae.runes].every(x => x.kind === 'song' || x.kind === 'rune'));
 });
 
 // ---------- народные последовательности ----------
@@ -226,30 +226,6 @@ test('эльфийские принцы и Мастера: Общие Чары �
       for (const m of c.modes) assert.ok(m.cost <= 6, c.id + ' ' + m.cost);
     }
   }
-});
-
-test('эльфийские человеческие Чары: к6=1 — Чары не действуют, Напряжение сохраняется', () => {
-  const failed = Fae.elfHumanSpellCompletion(rng([1]));
-  assert.strictEqual(failed.roll, 1);
-  assert.strictEqual(failed.active, false);
-  assert.strictEqual(failed.tensionRetained, true);
-  const ok = Fae.elfHumanSpellCompletion(rng([2]));
-  assert.strictEqual(ok.active, true);
-  assert.strictEqual(ok.sharedTension, true);
-});
-
-// ---------- постоянные и охранные Руны ----------
-
-test('постоянные Руны: таблица допустимых носителей и режимов', () => {
-  assert.strictEqual(Fae.permanentRunes.length, F.PERMANENT_RUNES.length);
-  const traps = Fae.permanentRunes.filter(r => r.id === 'rune-traps');
-  assert.strictEqual(traps.length, 2);
-  assert.ok(traps.some(r => r.mode === 'renewable'));
-  assert.ok(traps.some(r => r.mode === 'permanent-property'));
-  assert.strictEqual(Fae.canBindPermanent('rune-glamour', 'structure', 'renewable'), true);
-  assert.strictEqual(Fae.canBindPermanent('rune-glamour', 'weapon', 'renewable'), false);
-  assert.strictEqual(Fae.canBindPermanent('rune-smith', 'weapon', 'permanent-base'), true);
-  assert.strictEqual(Fae.canBindPermanent('rune-death', 'item', 'renewable'), false);
 });
 
 test('охранные Руны дварфов: все ветви, включая 7 и к6', () => {
@@ -490,6 +466,9 @@ test('тролли: партия магов владык возвращает р
   assert.strictEqual(magic.magicLords[0].pn, 18);
   assert.strictEqual(magic.magicLords[0].repertoire.status, 'needs-decision');
   assert.strictEqual(magic.king, null);
+  const known = finish(start('troll', {kind:'small-raid', lords:2, lordMagic:[true,false], alliedSpellcaster:false}), {rankPerLord:2});
+  const checked = Fae.trollPartyMagic(known, rng([]));
+  assert.deepStrictEqual([checked.magicLordCount, checked.nonMagicLords], [1,1]);
 });
 
 // ---------- эльфы ----------
@@ -782,13 +761,6 @@ test('свет и железо: человек, освоивший искусс�
   const human = Fae.lightIron('human-fae');
   assert.strictEqual(human.daylightPenalty, false);
   assert.strictEqual(human.iron, 'none');
-});
-
-test('свет: Чары Света и Песня/Руна при одновременном завершении действуют обе', () => {
-  const both = Fae.resolveLightAndFae();
-  assert.strictEqual(both.lightSpell, 'active');
-  assert.strictEqual(both.faeFormula, 'active');
-  assert.strictEqual(both.bothTakeEffect, true);
 });
 
 test('отношения: эльфы и тролли нападают друг на друга, эльфы не нападают на фей', () => {

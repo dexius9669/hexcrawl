@@ -39,6 +39,43 @@ async function testLairConflict(page) {
     assert.match(await output.innerText(),/Тролль × 10[\s\S]*10 обитателей/);
 }
 
+async function testMapSix(page) {
+    await page.click('[data-tab=map]');
+    await page.evaluate(() => {
+        Math.random = () => 0.01;
+        const original = roll;
+        roll = n => n === 6 ? 6 : original(n);
+    });
+    await page.click('button[onclick="initMap()"]');
+    const map = JSON.parse(await page.evaluate(k => localStorage.getItem(k), key));
+    const settlements = map.hexes.flatMap(h => h.objects);
+    assert.ok(settlements.length);
+    for (const o of settlements) assert.equal(o.km, 10);
+}
+
+async function testLairEdit(page) {
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','manual');
+    await page.fill('#encArticle','Гоблин');
+    await page.evaluate(() => { Math.random = () => 0.25; });
+    await page.click('#encGenerate');
+    await page.click('[data-act=lair-prepare]');
+    await page.evaluate(() => { Math.random = () => { throw Error('Лишний бросок'); }; });
+    await page.click('[data-tab=encounter]');
+    await page.selectOption('#encMode','daily');
+    await page.click('[data-tab=lair]');
+    await page.getByText('Исправить первоначальное население',{exact:true}).click();
+    const role = page.locator('[data-lair-role=unarmored]');
+    assert.equal(await role.inputValue(), '48');
+    await role.fill('49');
+    await page.click('[data-act=lair-correct-population]');
+    assert.match(await page.innerText('#lairOutput'), /76 обитателей/);
+    await page.click('[data-act=lair-open-encounter]');
+    assert.equal(await page.inputValue('#encMode'), 'manual');
+    await page.click('[data-act=lair-open]');
+    assert.equal(await role.inputValue(), '49');
+}
+
 // @ac-rules-ui — браузерные сценарии страницы через file:// после выноса правил.
 async function test(page) {
     const errors = [];
@@ -46,6 +83,10 @@ async function test(page) {
     page.on('dialog', d => d.accept());
     page.setDefaultTimeout(3000);
     await page.goto(url);
+    await testMapSix(page);
+    await page.reload();
+    await testLairEdit(page);
+    await page.reload();
     await testLairConflict(page);
     async function load(data) {
         await page.evaluate(data => {localStorage.clear(); Object.assign(localStorage, data);}, data);

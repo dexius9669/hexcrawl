@@ -340,13 +340,10 @@ test('отряд: карточка содержит состав, оружие, 
   const [e, f] = facesForSum(8);
   const [g, h] = facesForSum(9);
   const group = H.createGroup({ total: 4, terrain: 'open' }, rng([a, b]));
-  const eq = H.equipGroup(group, rng([c, d, e, f, g, h]));
-  const card = H.groupCard(eq);
-  assert.strictEqual(card.type, 'military');
+  const card = H.equipGroup(group, rng([c, d, e, f, g, h]));
   assert.strictEqual(card.articleId, 'human-soldiers');
   assert.strictEqual(card.total, 4);
-  assert.strictEqual(card.immediateParticipants, 4);
-  assert.strictEqual(card.composition.leadersIncluded, true);
+  assert.strictEqual(card.infantry + card.cavalry, 4);
   assert.ok(card.weapons.cavalry);
   assert.ok(card.armor.cavalry);
   assert.ok(card.shields.cavalry);
@@ -478,7 +475,10 @@ test('охрана обоза: смешанный состав сначала т
   assert.strictEqual(civ.status, 'needs-composition-choice');
   assert.deepStrictEqual(civ.guardGroup.allowedInfantry, [1, 1]);
 
-  const resolved = H.resolveCivilianGuards(civ, 1, rng([2, 3, 3, 3, 2, 6, 3, 6, 3, 6, 2, 5]));
+  const resolved = P.encounters.resumeGeneration(
+    {kind:'civilian-guard', articleId:'human-peasants', civ}, {infantry:1},
+    rng([2, 3, 3, 3, 2, 6, 3, 6, 3, 6, 2, 5])
+  ).civilians;
   assert.strictEqual(resolved.status, 'resolved');
   assert.strictEqual(resolved.guardGroup.status, 'resolved');
   assert.strictEqual(resolved.guardGroup.total, 5);
