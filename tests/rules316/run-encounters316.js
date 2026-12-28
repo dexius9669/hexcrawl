@@ -306,40 +306,42 @@ test('встреча: труднопроходимая местность — 4�
 
 test('встреча: неудачная проверка не бросает таблицу существ', () => {
   const r = rng([1, 4]);
-  const result = P.encounters.dailyCheck({ terrain: 'open' }, r);
+  const result = P.encounters.run({ terrain: 'open' }, r);
   assert.strictEqual(result.status, 'no-encounter');
   assert.strictEqual(used(r), 2);
 });
 
 test('встреча: стоянка не отменяет ежедневную проверку', () => {
-  const result = P.encounters.dailyCheck({ terrain: 'open', stationary: true, timeRoll: 1, encounterRoll: 6 });
-  assert.strictEqual(result.status, 'encounter');
+  const result = P.encounters.run({ scene: 'Дозор', terrain: 'open', stationary: true, timeRoll: 1, encounterRoll: 6 });
+  assert.strictEqual(result.status, 'prepared-scene');
 });
 
 test('встреча: столбец таблицы задаёт местность, если она не указана', () => {
-  const result = P.encounters.dailyCheck({ column: 'forest', timeRoll: 1, encounterRoll: 5 });
+  const result = P.encounters.run({ scene: 'Дозор', column: 'forest', timeRoll: 1, encounterRoll: 5 });
   assert.strictEqual(result.terrain, 'forest');
-  assert.strictEqual(result.status, 'encounter');
+  assert.strictEqual(result.status, 'prepared-scene');
 });
 
 test('встреча: смешанный маршрут определяет местность по времени', () => {
-  const result = P.encounters.dailyCheck({
+  const result = P.encounters.run({
+    scene: 'Дозор',
     timeRoll: 3,
     encounterRoll: 4,
     periodTerrain: { morning: 'open', day: 'mountains', evening: 'open' }
   });
   assert.strictEqual(result.terrain, 'mountains');
-  assert.strictEqual(result.status, 'encounter');
+  assert.strictEqual(result.status, 'prepared-scene');
 });
 
 test('встреча: вечер и ночь не считаются ночью автоматически', () => {
-  const result = P.encounters.dailyCheck({
+  const result = P.encounters.run({
+    scene: 'Дозор',
     timeRoll: 5,
     encounterRoll: 6,
     periodTerrain: { evening: 'open', night: 'swamp' }
   });
   assert.strictEqual(result.status, 'needs-context');
-  assert.deepStrictEqual(result.needs, ['night']);
+  assert.deepStrictEqual(result.pending.needs, ['night']);
 });
 
 test('встреча: известная местная встреча не отменяет ежедневную проверку', () => {
@@ -1001,16 +1003,14 @@ test('процесс: прямое обнаружение и реакция', ()
   assert.strictEqual(state.reaction.reaction.id, 'negative');
 });
 
-test('процесс: сериализация и продолжение приостановленной встречи', () => {
+test('процесс: продолжение приостановленной встречи с прежними костями', () => {
   const state = P.encounters.start({
     mode: 'daily', terrain: 'woodedHills', column: 'woodedHills',
     timeRoll: 5, encounterRoll: 6, tableDice: [5, 5], activity: 'marching'
   });
   const paused = P.encounters.advance(state, null, rng([]));
-  const json = P.encounters.serialize(paused);
-  const restored = P.encounters.deserialize(json);
-  assert.deepStrictEqual(restored.table.dice, [5, 5]);
-  const resumed = P.encounters.advance(restored, { context: { time: 'night' } }, rng([2, 1, 1, 1, 1, 1, 2, 1]));
+  assert.deepStrictEqual(paused.table.dice, [5, 5]);
+  const resumed = P.encounters.advance(paused, { context: { time: 'night' } }, rng([2, 1, 1, 1, 1, 1, 2, 1]));
   assert.strictEqual(resumed.status, 'completed');
   assert.strictEqual(resumed.articleId, 'goblin');
 });
@@ -1018,8 +1018,6 @@ test('процесс: сериализация и продолжение при�
 test('процесс: read-only операции не потребляют RNG', () => {
   const completed = P.encounters.run({ mode: 'manual', articleId: 'wolf', total: 4, activity: 'marching' }, rng([]));
   const r = rng([]);
-  P.encounters.serialize(completed);
-  P.encounters.deserialize(P.encounters.serialize(completed));
   const again = P.encounters.advance(completed, null, r);
   assert.strictEqual(again.status, 'completed');
   assert.strictEqual(used(r), 0);
@@ -1212,7 +1210,6 @@ test('bilateral signs and successful evasion retain generated party and complete
     ] } }, empty());
     assert.strictEqual(enc.status, dice[0] === 1 ? 'avoided' : 'signs');
     assert.strictEqual(enc.generation.total, 4); assert.strictEqual(enc.surprise, null);
-    assert.strictEqual(P.encounters.deserialize(P.encounters.serialize(enc)).status, enc.status);
   }
 });
 test('tengu reinforcement decisions preserve the group roll and known city population',()=>{

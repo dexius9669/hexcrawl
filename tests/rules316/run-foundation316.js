@@ -131,23 +131,15 @@ test('067: ogre special-total keeps treasure presence and properties', () => {
   assert.strictEqual(r.used(), 2);
 });
 
-test('067: pending encounter serialization keeps earlier rolls, IDs and special result', () => {
-  const r = P.createRollSource([6, 5]);
-  const pending = E.run({ mode: 'manual', articleId: 'ogre', skipActivity: true }, r);
-  pending.id = 'encounter-kept';
-  pending.history = [{ id: 'event-kept' }];
+test('067: уточнение числа огров сохраняет бросок добычи', () => {
+  const pending = E.run({ mode: 'manual', articleId: 'ogre', skipActivity: true }, P.createRollSource([6, 5]));
   assert.strictEqual(pending.generation.result.treasureRoll, 11);
-  assert.deepStrictEqual(pending.rolls.map(x => x.face), [6, 5]);
-  const saved = E.serialize(pending);
-  const restored = E.deserialize(saved);
   const noRolls = P.createRollSource([]);
-  const done = E.advance(restored, { decisions: { total: 3 } }, noRolls);
-  assert.strictEqual(done.id, 'encounter-kept');
-  assert.deepStrictEqual(done.history.slice(0, pending.history.length), pending.history);
+  const done = E.advance(pending, { decisions: { total: 3 } }, noRolls);
+  assert.strictEqual(done.generation.total, 3);
   assert.deepStrictEqual(done.generation.result, pending.generation.result);
-  assert.deepStrictEqual(done.rolls, pending.rolls);
+  assert.deepStrictEqual(done.rolls.map(x => x.face), [6, 5]);
   assert.strictEqual(noRolls.used(), 0);
-  assert.strictEqual(E.serialize(pending), saved);
 });
 
 test('067: recorded special-generation rolls survive the population continuation', () => {

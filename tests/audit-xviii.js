@@ -92,7 +92,7 @@ assert.equal(E.generate('human-caravan',{},twos(5)).civilians.wagons,5);
 const inside = {context:{lair:true}};
 const visit = (st,faces=[])=>{
     const rng = dice(faces);
-    const home = L.fromEncounter(E.deserialize(E.serialize(st)),{deferTreasure:true,rng});
+    const home = L.fromEncounter(st,{deferTreasure:true,rng});
     rng.assertExhausted();
     return home;
 };

@@ -1095,43 +1095,8 @@ var PSIU316 = (function () {
         return result;
     }
 
-    function rollEncounter(column, context, rng, known, resume) {
-        if ((context && context.known) || known) {
-            var knownId = known || context.known.id;
-            if (!REGISTRY[knownId]) throw new Error('Неизвестная известная встреча: ' + knownId);
-            return {
-                status: 'known',
-                version: VERSION,
-                column: column || null,
-                sum: null,
-                cellKind: null,
-                candidates: [knownId],
-                excluded: [],
-                needs: [],
-                selected: knownId,
-                replacement: null,
-                rolls: []
-            };
-        }
-        var first;
-        var second;
-        if (resume && resume.dice) {
-            first = resume.dice[0];
-            second = resume.dice[1];
-            assertFace(first, 6);
-            assertFace(second, 6);
-        } else {
-            first = rng.d6('2к6 таблицы');
-            second = rng.d6('2к6 таблицы');
-        }
-        var sum = first + second;
-        var result = resolveCell(column, sum, context, rng, null, resume);
-        result.dice = [first, second];
-        return result;
-    }
-
     // >>> II.2 HUMAN PROCEDURES >>>
-    // ---------- 85 human formulas (Appendix II) ----------
+    // ---------- Чары (Приложение II) ----------
     // id, exact name, group, modes [cost, preparation rounds, save].
     var FORMULA_DATA = [
         ["common-create-fruit", "Создание плодов", "common", [[1, 1, "6+"]]],
@@ -11870,22 +11835,6 @@ var PSIU316 = (function () {
             }
             return { status: 'needs-context', needs: ['terrain'], reason: 'period-terrain-missing' };
         }
-        var route = input.route;
-        if (route) {
-            if (!Array.isArray(route) || !route.length) throw new Error('route должен быть непустым массивом');
-            if (route.length === 1) return { status: 'ok', terrain: travelTerrain(route[0].terrain).id };
-            var matches = route.filter(function (segment) {
-                if (!segment || segment.terrain === undefined) throw new Error('Сегмент маршрута должен указывать местность');
-                if (segment.period === period) return true;
-                if (segment.periods && segment.periods.indexOf(period) >= 0) return true;
-                if (period === 'eveningOrNight' && night === true && (segment.period === 'night' || segment.night === true)) return true;
-                if (period === 'eveningOrNight' && night === false && segment.period === 'evening') return true;
-                return false;
-            });
-            if (matches.length === 1) return { status: 'ok', terrain: travelTerrain(matches[0].terrain).id };
-            if (matches.length > 1) return { status: 'needs-context', needs: ['segment'], reason: 'multiple-route-segments' };
-            return { status: 'needs-context', needs: ['terrain'], reason: 'route-segment-not-marked' };
-        }
         if (input.column !== undefined && TRAVEL_TERRAIN[input.column]) return { status: 'ok', terrain: TRAVEL_TERRAIN[input.column].id, assumed: 'column' };
         return { status: 'needs-context', needs: ['terrain'], reason: 'terrain-not-specified' };
     }
@@ -12886,59 +12835,6 @@ var PSIU316 = (function () {
     }
     // ---------- daily encounter procedure ----------
 
-    function encounterDailyCheck(opts, rng) {
-        opts = opts || {};
-        rng = rng || createRollSource([]);
-        if (opts.terrain !== undefined) travelTerrain(opts.terrain);
-        if (opts.column !== undefined && !TABLES[opts.column]) throw new Error('Неизвестный столбец встречи: ' + opts.column);
-        if (opts.route !== undefined && (!Array.isArray(opts.route) || !opts.route.length)) throw new Error('route должен быть непустым массивом');
-        if (opts.route) opts.route.forEach(function (segment) { if (!segment || segment.terrain === undefined) throw new Error('Сегмент маршрута должен указывать местность'); travelTerrain(segment.terrain); });
-        if (opts.periodTerrain) Object.keys(opts.periodTerrain).forEach(function (key) { travelTerrain(opts.periodTerrain[key]); });
-        var period = opts.timePeriod !== undefined ? encounterValidatePeriod(opts.timePeriod) : null;
-        var timeRoll = null;
-        if (opts.timeRoll !== undefined) assertFace(opts.timeRoll, 6);
-        if (opts.encounterRoll !== undefined) assertFace(opts.encounterRoll, 6);
-        if (!period) {
-            if (opts.timeRoll !== undefined) {
-                timeRoll = opts.timeRoll;
-            } else {
-                timeRoll = rng.d6('время встречи');
-            }
-            period = encounterTimePeriod(timeRoll);
-        }
-        var night = opts.night;
-        var terrainResult = encounterResolveTerrain(opts, period, night);
-        if (terrainResult.status !== 'ok') {
-            return {
-                status: 'needs-context',
-                timePeriod: period,
-                time: encounterTimeLabel(period),
-                timeRoll: timeRoll,
-                night: night === undefined ? null : Boolean(night),
-                terrain: null,
-                needs: terrainResult.needs || ['terrain'],
-                reason: terrainResult.reason || null,
-                context: terrainResult,
-                rng: timeRoll !== null,
-                source: 'Ход'
-            };
-        }
-        var check = encounterCheckEncounter(terrainResult.terrain, opts, rng);
-        return {
-            status: check.status,
-            timePeriod: period,
-            time: encounterTimeLabel(period),
-            timeRoll: timeRoll,
-            night: night === undefined ? null : Boolean(night),
-            terrain: terrainResult.terrain,
-            encounter: check.encounter,
-            check: check,
-            context: opts.periodTerrain || opts.route ? { status: 'resolved', assumed: terrainResult.assumed || null } : null,
-            rng: timeRoll !== null || check.rng,
-            source: 'Ход'
-        };
-    }
-
     // ---------- unified encounter workflow ----------
 
     function encounterValidateContext(context) {
@@ -12984,17 +12880,6 @@ var PSIU316 = (function () {
             }
         }
         if (opts.terrain !== undefined) travelTerrain(opts.terrain);
-        if (opts.route !== undefined && (!Array.isArray(opts.route) || !opts.route.length)) throw new Error('route должен быть непустым массивом');
-        if (opts.route) opts.route.forEach(function (segment) {
-            if (!segment || segment.terrain === undefined) throw new Error('Сегмент маршрута должен указывать местность');
-            travelTerrain(segment.terrain);
-            if (segment.period !== undefined) {
-                var segmentPeriod = ii5Lower(segment.period);
-                if (segmentPeriod !== 'evening' && segmentPeriod !== 'night' && segmentPeriod !== 'вечер' && segmentPeriod !== 'ночь') {
-                    encounterValidatePeriod(segment.period);
-                }
-            }
-        });
         if (opts.periodTerrain) {
             if (typeof opts.periodTerrain !== 'object') throw new Error('periodTerrain должен быть объектом');
             Object.keys(opts.periodTerrain).forEach(function (key) { travelTerrain(opts.periodTerrain[key]); });
@@ -13073,8 +12958,6 @@ var PSIU316 = (function () {
             pending: null,
             terminal: null,
             paused: false,
-            corrections: [],
-            history: [],
             rolls: []
         };
     }
@@ -13123,11 +13006,6 @@ var PSIU316 = (function () {
             if (!TABLES[patch.column]) throw new Error('Неизвестный столбец встречи: ' + patch.column);
             out.column = patch.column;
             out.input.column = patch.column;
-        }
-        if (patch.route !== undefined) {
-            if (!Array.isArray(patch.route) || !patch.route.length) throw new Error('route должен быть непустым массивом');
-            patch.route.forEach(function (s) { travelTerrain(s.terrain); });
-            out.input.route = ii5Clone(patch.route);
         }
         if (patch.periodTerrain !== undefined) {
             Object.keys(patch.periodTerrain).forEach(function (k) { travelTerrain(patch.periodTerrain[k]); });
@@ -13214,7 +13092,7 @@ var PSIU316 = (function () {
         if (patch.confrontation !== undefined) out.input.confrontation = Boolean(patch.confrontation);
         if (out.pending) {
             var pendingKind = out.pending.kind;
-            if (pendingKind === 'terrain' && (patch.terrain !== undefined || patch.route !== undefined || patch.periodTerrain !== undefined || patch.night !== undefined || patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined)) out.pending = null;
+            if (pendingKind === 'terrain' && (patch.terrain !== undefined || patch.periodTerrain !== undefined || patch.night !== undefined || patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined)) out.pending = null;
             if (pendingKind === 'context' && patch.context !== undefined) out.pending = null;
             if ((pendingKind === 'decisions' || pendingKind === 'lair' || pendingKind === 'treasure' || pendingKind === 'reinforcements') && patch.decisions !== undefined) out.pending = null;
             if (pendingKind === 'article' && (patch.articleId !== undefined || patch.known !== undefined || patch.localEncounter !== undefined || patch.column !== undefined)) out.pending = null;
@@ -13255,14 +13133,13 @@ var PSIU316 = (function () {
                 return encounterCapture(out, rng, before);
             }
             var stage = out.stage;
-            out.history.push({ stage: stage, at: out.history.length });
             if (stage === 'time') {
                 if (out.mode === 'manual') {
                     out.stage = out.articleId ? 'generation' : 'table';
                     continue;
                 }
                 if (out.mode === 'additional' && out.articleId && !out.terrain && !out.input.terrain
-                    && !out.input.route && !out.input.periodTerrain && !out.column) {
+                    && !out.input.periodTerrain && !out.column) {
                     if (!out.timePeriod) out.timePeriod = 'day';
                     out.time = out.time || encounterTimeLabel(out.timePeriod);
                     out.stage = 'check';
@@ -13733,12 +13610,11 @@ var PSIU316 = (function () {
         } else if (patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined || patch.night !== undefined) {
             invalidateFrom('time');
             encounterApplyTimePatch(out, patch);
-        } else if (patch.terrain !== undefined || patch.route !== undefined || patch.periodTerrain !== undefined) {
+        } else if (patch.terrain !== undefined || patch.periodTerrain !== undefined) {
             if (patch.terrain !== undefined) {
                 out.terrain = travelTerrain(patch.terrain).id;
                 out.input.terrain = out.terrain;
             }
-            if (patch.route !== undefined) out.input.route = ii5Clone(patch.route);
             if (patch.periodTerrain !== undefined) out.input.periodTerrain = ii5Clone(patch.periodTerrain);
             invalidateFrom('check');
         } else if (patch.context !== undefined) {
@@ -13750,7 +13626,6 @@ var PSIU316 = (function () {
             if (out.mode === 'manual' && out.articleId) {
                 invalidateFrom('generation');
                 out.stage = 'generation';
-                out.corrections.push({ patch: ii5Clone(patch), at: out.corrections.length });
                 return out;
             }
             invalidateFrom('table');
@@ -13824,7 +13699,6 @@ var PSIU316 = (function () {
         } else {
             throw new Error('Поправка не меняет ни одного зависимого поля');
         }
-        out.corrections.push({ patch: ii5Clone(patch), at: out.corrections.length });
         return out;
     }
 
@@ -13854,16 +13728,6 @@ var PSIU316 = (function () {
             out.night = Boolean(patch.night);
             out.input.night = out.night;
         }
-    }
-
-    function encounterSerialize(state) {
-        return JSON.stringify(state);
-    }
-
-    function encounterDeserialize(json) {
-        var out = JSON.parse(json);
-        if (out.version !== VERSION || out.kind !== 'encounter') throw new Error('Неподдерживаемое состояние встречи');
-        return out;
     }
 
     function encounterPrepareLair(state, options, rng) {
@@ -14374,7 +14238,6 @@ var PSIU316 = (function () {
         contextTime: encounterContextTime,
         probabilityFor: encounterProbability,
         check: encounterCheckEncounter,
-        dailyCheck: encounterDailyCheck,
         resolveTerrain: encounterResolveTerrain,
         selectArticle: encounterSelectArticle,
         generate: encounterGenerate,
@@ -14388,11 +14251,8 @@ var PSIU316 = (function () {
         prepareTreasure: encounterPrepareTreasure,
         start: encounterStart,
         advance: encounterAdvance,
-        resume: encounterAdvance,
         run: encounterRun,
-        correct: encounterCorrect,
-        serialize: encounterSerialize,
-        deserialize: encounterDeserialize
+        correct: encounterCorrect
     };
     // <<< II.5 TRAVEL & ENCOUNTER ORCHESTRATION <<<
 
@@ -14705,7 +14565,6 @@ var PSIU316 = (function () {
         pursuit: pursuit,
         placement: placement,
         resolveCell: resolveCell,
-        rollEncounter: rollEncounter,
         RefereeDecision: RefereeDecision
     };
 })();

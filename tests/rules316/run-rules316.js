@@ -270,7 +270,7 @@ test('к6-ячейка леса 5 не подменяет специальный
 
 test('«Определить встречу» бросает 2к6 один раз и не повторяет бросок при выборе одного варианта', () => {
   const rng = rngFactory([3, 3]);
-  const res = PSIU.rollEncounter('forest', { time: 'day' }, rng);
+  const res = PSIU.encounters.selectArticle('forest', { time: 'day' }, rng);
   assert.strictEqual(res.sum, 6);
   assert.strictEqual(res.selected, 'boar');
   assert.strictEqual(rng.used(), 2);
@@ -283,10 +283,10 @@ test('известная местная встреча имеет приорит
   assert.strictEqual(res.selected, 'wolf');
   assert.strictEqual(rng.used(), 0);
 
-  const direct = PSIU.rollEncounter(null, { known: { id: 'wolf' } }, rngFactory([]));
-  assert.strictEqual(direct.status, 'known');
-  assert.strictEqual(direct.selected, 'wolf');
-  assert.strictEqual(direct.sum, null);
+  const direct = PSIU.encounters.run({mode:'manual', articleId:'wolf', total:4, activity:'marching'}, rng);
+  assert.strictEqual(direct.articleId, 'wolf');
+  assert.strictEqual(direct.table, null);
+  assert.strictEqual(rng.used(), 0);
 });
 
 test('если допустимых вариантов нет — признаки присутствия, без переброса таблицы', () => {
