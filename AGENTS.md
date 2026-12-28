@@ -7,13 +7,13 @@ No build, test, lint, typecheck, or git hooks. Files:
 - `DaD.md` — full OCR'd text of *"Dragons at Dawn: Supplement I — Twilight"*
   (Daniel Hugh Boggs, 2011), ~7,555 lines. Source of truth **for map and
   settlement generation only** (see "Rule sources" below).
-- `DaD_Hexcrawl.html` — a single-file, dependency-free generator (open directly
+- `F&F_Hexcrawl.html` — a single-file, dependency-free generator (open directly
   in a browser). The tab bar is: «Гекс» (single-hex generation and history),
   «Карта» (map), «Встречи» (wilderness encounters plus collapsed travel
   tools), «Логова», «Сокровища». Internal tab ids remain `roll`, `map`,
   `encounter`, `lair`, `treasure`.
-- `index.html` — redirect to `DaD_Hexcrawl.html`. The book references both the
-  redirect and the HTML file name directly; keep both paths working.
+- `index.html` and the legacy `DaD_Hexcrawl.html` redirect to `F&F_Hexcrawl.html`.
+  Keep direct links and bookmarks working.
 - `progress.md` — status log; record durable state there.
 - `README.md` — short public description of the app and the visual system.
 - `docs/` — `VISUAL_AUDIT.md`, `DESIGN_SYSTEM.md`,
@@ -63,7 +63,13 @@ The generator shares the character sheet's design system
   pair form. This was broken before iteration I; do not reintroduce objects
   in `points`.
 
-## Rule sources — two, by purpose
+## Development principle
+
+Automate table rolls. The referee handles decisions, adjustments, consequences
+and game state. Preserve the simple interface, update one section at a time
+and agree on substantial UI changes with the author first.
+
+## Rule sources by purpose
 
 - **Map and settlements** ("Броски по таблице", "Генератор карты"):
   `DaD.md` is authoritative; never invent biome or settlement rules beyond it.
@@ -72,8 +78,11 @@ The generator shares the character sheet's design system
   supplies the edge + d6-sixths procedure; the continuous 1/6-grid (≈1.7 km
   fine hexes) is a presentation aid. It does not
   add terrain or population rules.
-- **Travel, encounters and treasure** ("Генератор встреч"): the book
-  *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants and encounter tables,
+- **Wilderness encounter tables** — «Поиски Славы и Удачи» 3.3.24 XIX,
+  Appendix I. Only the 11 terrain columns have migrated. Show the name alone
+  when a table result has no card.
+- **Travel, encounter cards and treasure** ("Генератор встреч"): the book
+  *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
   Местности" (pp. 35–36), threat table (p. 27). The source ODT lives **outside**
   this repo, in the book working folder
@@ -87,12 +96,13 @@ The generator shares the character sheet's design system
 
 ## Where the encounter rules live in the HTML
 
-Hardcoded JS data tables (names Russian, matching the 2.0 book):
+Hardcoded JS data tables (Russian names):
 
-- `ENC2_COLS` / `ENC2_TABLES` — 11 terrain columns × sums 2–12 (121 cells,
+- `ENC2_TABLES` — 11 terrain columns × sums 2–12 (121 cells,
   weights 1,2,3,4,5,6,5,4,3,2,1 of 36). Cell kinds: `one`, `pair` (d6 1–3/4–6),
-  `d6` (stated ranges), `cond` (referee choice), `sub`
-  (conditional replacement on d6 4–6).
+  `triple` (d6 1–2/3–4/5–6), `d6` (stated ranges), `cond` (referee choice), `sub`
+  (conditional replacement on d6 4–6). Time limits apply to the last option.
+  Redistribute its probability equally over the available options.
 - `BESTIARY2` — per-article cards: wounds, attacks, morale, threat tier
   (`wt`), number rules (`num`), lair text, treasure basis (`tr`). Rules prose
   is not stored: the card shows generated facts only.
@@ -169,7 +179,7 @@ separate from rendering so they can be tested with forced dice.
   items is separate from coins; unpriced items show a count and a note. Sale
   (½ / ¾ / full) floors to whole bronze; changing the buyer or re-expanding
   results must not reroll the treasure.
-- City and open ocean have no Appendix II column — the encounter is entered
+- City and open ocean have no Appendix I column — the encounter is entered
   manually. For an ambiguous hex (canyon, open water, forest density) the
   referee picks the inhabitant column and the day's passability; the tab works
   without a map. A road removes movement slowdown only, not the encounter
@@ -184,7 +194,7 @@ separate from rendering so they can be tested with forced dice.
 
 - UI text is Russian; generated settlement and castle names use the Russian
   two-part toponym generator (adjective + noun); encounter names are Russian
-  (2.0 book).
+  (XIX for the terrain tables).
 - **Hex scale is a deliberate house rule: 10 km edge-to-edge**, not the
   book's 5 miles. `lairPlaceHandler` rolls 1d6 sixths of the 10 km hex from the
   chosen edge and 6 means the opposite edge (10 km); this is correct and must
@@ -260,9 +270,9 @@ separate from rendering so they can be tested with forced dice.
 
 ## No build / how to verify
 
-No test suite; the JS is inline in `DaD_Hexcrawl.html`. Sanity-check by extracting each
+No test suite; the JS is inline in `F&F_Hexcrawl.html`. Sanity-check by extracting each
 `<script>` body and running `new Function(js)` under Node:
-`node -e 'const h=require("fs").readFileSync("DaD_Hexcrawl.html","utf8");[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach(x=>new Function(x[1]));console.log("JS OK")'`
+`node -e 'const h=require("fs").readFileSync("F&F_Hexcrawl.html","utf8");[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach(x=>new Function(x[1]));console.log("JS OK")'`
 
 For logic checks, run the extracted script in a Node `vm` context with a stub
 `document`/canvas, then override the global `roll(n)` with a queue of forced
@@ -282,9 +292,9 @@ Browser verification (used in iteration I, results in `docs/TEST_REPORT.md`):
 
 - Chromium from `~/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`
   with Playwright installed in `fame-fortune_charsheet/node_modules`.
-- Open `file:///…/DaD_Hexcrawl.html`, collect `pageerror`/`console.error`.
+- Open `file:///…/F&F_Hexcrawl.html`, collect `pageerror`/`console.error`.
 - Seeded parity: set an LCG over `Math.random`, call the pure functions in the
-  old (`git show main:DaD_Hexcrawl.html`) and new file, compare JSON.
+  old (`git show a60cdec:DaD_Hexcrawl.html`) and new file, compare JSON.
 - Screenshots for `docs/screenshots/` are 1440×1000; the matrix checks
   320/390/768/1024/1440/1920 px in both themes, comparing
   `scrollWidth` with `innerWidth`.
