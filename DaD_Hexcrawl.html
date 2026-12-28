@@ -2884,6 +2884,11 @@ function newObjectId() {
     return 'o' + (objectSeq++);
 }
 
+function rollMapPosition() {
+    const position = PSIU316.navigation.withinHex({ d6: () => roll(6) });
+    return { edge: position.direction.index, km: position.km };
+}
+
 function makeSettlementObject(s, h, edge, km, cell) {
     return {
         id: newObjectId(), kind: 'settlement', type: s.type, fort: s.fort,
@@ -4061,8 +4066,7 @@ function initMap(opts) {
                 pendingSettlements.push({
                     h: h,
                     s: generateSettlement(null, density),
-                    edge: roll(6) - 1,
-                    km: Math.min(roll(6), 5) * MAP_KM / 6
+                    ...rollMapPosition()
                 });
             }
             hexes.push(h);
@@ -4591,9 +4595,7 @@ function addObject() {
     const inside = document.getElementById('placeInsideHex').checked;
     let edge = null, km = null, cell;
     if (inside) {
-        edge = roll(6) - 1;
-        const sixths = roll(6);
-        km = sixths * MAP_KM / 6;
+        ({ edge, km } = rollMapPosition());
         const point = bookPoint(h, edge, km);
         cell = fineCellAtPoint(h, point.x, point.y) || nearestFineCell(h, point.x, point.y);
     } else {
@@ -5534,8 +5536,7 @@ var state = {
     encounterMode: null,
     lair: null,
     lairView: null,
-    lairOrigin: null,
-    lairFromEncounter: false,
+    lairEncounter: null,
     dragon: null,
     travel: null,
     navigation: null,
@@ -6297,12 +6298,8 @@ function renderEncounter() {
     }
     var canInteract = !P.lairs.partyNeedsDecision(st.generation) &&
         status !== 'avoided' && status !== 'signs' && status !== 'no-encounter';
-    var shared = state.lair && state.lairOrigin === 'encounter' ? state.lair : null;
     if (st.lair) {
         body += '<div class="enc-step"><div class="enc-label">Логово</div><div class="enc-val">' + renderLairCompact(st.lair) +
-            '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="lair-open">Открыть в «Логовах»</button></div></div></div>';
-    } else if (shared) {
-        body += '<div class="enc-step"><div class="enc-label">Логово</div><div class="enc-val">' + renderLairCompact(shared) +
             '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="lair-open">Открыть в «Логовах»</button></div></div></div>';
     } else if (st.generation && !st.paused && st.articleId && canInteract) {
         var lairArticle = safeLairArticle(st.articleId);
@@ -6651,7 +6648,7 @@ function renderReinforcementActions(st) {
     } else if (article === 'elf' && !st.reinforcements) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-elf">Выделить эльфийский отряд</button></div>';
     }
-    if (state.lair && state.lairOrigin === 'encounter' && state.lair.population) {
+    if (state.lair && editingCurrentLair() && state.lair.population) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-lair">Резерв логова</button></div>';
     }
     html += '<div class="psiu-fields"><label class="field"><span>Своя группа: численность</span><input type="number" id="encReinfCount" min="1" max="100000" inputmode="numeric" placeholder="не добавлять"></label>' +
@@ -6685,13 +6682,11 @@ function presentLocal(event, rng, previous=[]) {
     if (event.status === 'wild') {
         state.encounter = event.wild;
         state.encounter.rolls = rolls;
-        state.lairOrigin = 'independent';
         renderEncounter();
         return;
     }
     event.rolls = rolls;
     state.encounter = null;
-    state.lairOrigin = 'independent';
     state.town = event;
     renderLocal();
 }
@@ -6803,7 +6798,6 @@ function switchEncounterMode() {
     const saved = encounterResults.get(displayedMode);
     state.encounter = saved?.encounter || null;
     state.town = saved?.town || null;
-    state.lairOrigin = state.lair && state.encounter?.lair === state.lair ? 'encounter' : 'independent';
     if (state.encounter || !state.town) renderEncounter();
     else renderLocal();
     syncEncMode();
@@ -6913,7 +6907,6 @@ function onEncGenerate(event) {
         if ($('encRollReaction').checked) opts.reaction = {};
         state.encounter = P.encounters.run(opts, source());
         state.encounterMode = mode;
-        if (state.lairOrigin === 'encounter') state.lairOrigin = 'independent';
         renderEncounter();
     } catch (error) {
         showError('encOutput', error);
@@ -6954,13 +6947,12 @@ function onEncClick(event) {
         } else if (act === 'lair-prepare' || act === 'lair-open') {
             prepareLairFromEncounter(true);
         } else if (act === 'treasure-prepare') {
-            syncLairToEncounter();
             const rng = source();
             const st = state.encounter;
             st.treasure = P.lairs.searchParty(st, rng);
             st.rolls = (st.rolls || []).concat(rng.log());
             renderEncounter();
-            if (state.lairOrigin === 'encounter') renderLair();
+            if (editingCurrentLair()) renderLair();
         } else if (act === 'surprise-roll') {
             continueEncounter({ surprise: { sides: [{ id: 'party' }, { id: 'opponent' }] } });
         } else if (act === 'reaction-roll') {
@@ -7113,10 +7105,8 @@ function cssEscape(value) {
     return String(value).replace(/["\\]/g, '\\$&');
 }
 
-function syncLairToEncounter() {
-    if (state.lairOrigin === 'encounter' && state.lair && state.encounter && state.lairView && state.lairView.status !== 'needs-decision' && state.lairView.status !== 'invalid') {
-        state.encounter.lair = state.lair;
-    }
+function editingCurrentLair() {
+    return state.lairEncounter && state.lairEncounter === state.encounter;
 }
 
 function continueEncounter(patch) {
@@ -7149,12 +7139,11 @@ function applyCorrection() {
 }
 
 function acceptEncounterUpdate(st) {
-    // Продолжение создаёт копию встречи. У уже открытого логова остаётся один владелец.
-    if (state.lairOrigin === 'encounter') {
-        if (!st.lair) state.lairOrigin = 'independent';
-        else {
+    if (editingCurrentLair()) {
+        state.lairEncounter = st.lair ? st : null;
+        if (st.lair) {
             st.lair = state.lair;
-            if (st.context?.lair && state.lair.treasure) st.treasure = state.lair.treasure;
+            if (st.context?.lair && st.lair.treasure) st.treasure = st.lair.treasure;
         }
     }
     state.encounter = st;
@@ -7177,15 +7166,14 @@ function syncLairFormToResult(articleId, typeId) {
 function prepareLairFromEncounter(open) {
     var st = state.encounter;
     if (!st || !st.generation) throw new Error('Логово готовится после генерации отряда.');
-    if (state.lair && state.lairOrigin === 'encounter') {
+    if (state.lair && editingCurrentLair()) {
         if (open) switchTab('lair');
         return;
     }
     if (st.lair) {
         state.lair = st.lair.state || st.lair;
         state.lairView = st.lair;
-        state.lairOrigin = 'encounter';
-        state.lairFromEncounter = true;
+        state.lairEncounter = st;
         syncLairFormToResult(st.articleId, (state.lairView && state.lairView.type && state.lairView.type.id) || (state.lair && state.lair.type && state.lair.type.id));
         renderLair();
         if (open) switchTab('lair');
@@ -7202,8 +7190,7 @@ function prepareLairFromEncounter(open) {
     state.lair = full;
     state.lairView = view;
     if (st.context?.lair && st.treasure?.entries) full.treasure = view.treasure = st.treasure;
-    state.lairOrigin = 'encounter';
-    state.lairFromEncounter = true;
+    state.lairEncounter = st;
     st.lair = full;
     syncLairFormToResult(articleId, full.type && full.type.id);
     renderEncounter();
@@ -7309,7 +7296,7 @@ function syncLairForm() {
 function onLairGenerate(event) {
     event.preventDefault();
     if (state.busy) return;
-    if (state.lair && state.lairFromEncounter) {
+    if (state.lair && state.lairEncounter) {
         if (!confirm('Логово уже подготовлено из встречи. Создать новое логово и заменить его?')) return;
     }
     clearError('lairOutput');
@@ -7353,8 +7340,7 @@ function onLairGenerate(event) {
         var view = P.lairs.finish(full, {}, source());
         state.lair = full;
         state.lairView = view;
-        state.lairOrigin = 'independent';
-        state.lairFromEncounter = false;
+        state.lairEncounter = null;
         renderLair();
     } catch (error) {
         showError('lairOutput', error);
@@ -7389,13 +7375,20 @@ function onLairClick(event) {
             const rng = source();
             if ($('treasuryCount')) state.lair.treasuryRolls = readNumber($('treasuryCount'),'Броски казны',0,10000,false);
             if (!state.lair.treasure) state.lair.treasure = P.lairs.resolvePartyLoot(P.lairs.loot(state.lair, rng), rng);
-            if (state.lairOrigin === 'encounter' && state.encounter?.context?.lair) {
-                state.encounter.treasure = state.lair.treasure;
-                renderEncounter();
+            if (state.lairEncounter?.context?.lair) {
+                state.lairEncounter.treasure = state.lair.treasure;
+                if (editingCurrentLair()) renderEncounter();
             }
             state.lairView.treasure = state.lair.treasure;
             renderLair();
         } else if (act === 'lair-open-encounter') {
+            if (!editingCurrentLair()) {
+                const origin = Array.from(encounterResults).find(([mode, saved]) =>
+                    mode !== displayedMode && saved.encounter === state.lairEncounter);
+                if (!origin) throw new Error('Исходная встреча уже заменена.');
+                $('encMode').value = origin[0];
+                $('encMode').dispatchEvent(new Event('change'));
+            }
             switchTab('encounter');
         } else if (act === 'lair-place') {
             placeInHex();
@@ -7417,7 +7410,6 @@ function onLairChange(event) {
         var level = select.value === '' ? null : Number(select.value);
         P.lairs.setSideEntranceLevel(state.lair, select.getAttribute('data-side-level'), level);
         state.lairView = state.lair;
-        syncLairToEncounter();
         renderLair();
     } catch (error) {
         showError('lairOutput', error);
@@ -7435,9 +7427,8 @@ function applyLairDecisions() {
     var view = P.lairs.finish(full, values, source());
     state.lair = full;
     state.lairView = view;
-    syncLairToEncounter();
     renderLair();
-    renderEncounter();
+    if (editingCurrentLair()) renderEncounter();
 }
 
 function correctLairPopulation() {
@@ -7450,11 +7441,15 @@ function correctLairPopulation() {
     if (!Object.keys(values).length) throw new Error('Нет ролей для исправления.');
     var result = P.lairs.correctPopulation(full, values);
     if (result.status === 'conflict') throw new Error(result.note + ' ' + result.conflicts.map(function (c) { return c.message; }).join('; '));
-    state.lair = result.lair;
-    state.lairView = result.lair;
-    syncLairToEncounter();
+    state.lair = state.lairView = result.lair;
+    // Встреча может быть сохранена в другом режиме.
+    if (state.lairEncounter) {
+        state.lairEncounter.lair = result.lair;
+        if (state.lairEncounter.context?.lair && result.lair.treasure)
+            state.lairEncounter.treasure = result.lair.treasure;
+    }
     renderLair();
-    renderEncounter();
+    if (editingCurrentLair()) renderEncounter();
 }
 
 function renderLair() {
@@ -7498,7 +7493,7 @@ function renderLair() {
     html += renderLairTreasure(view);
     html += renderLairIssues(view);
     html += renderLairCorrections(view);
-    if (state.lairOrigin === 'encounter') {
+    if (state.lairEncounter) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="lair-open-encounter">Вернуться ко встрече</button></div>';
     }
     html += renderDiceLog((full.rolls || []).concat(view.rolls || []), 'логово');
@@ -9519,8 +9514,7 @@ function invalidateLairResult() {
     if (!state.lair && !state.lairView) return;
     state.lair = null;
     state.lairView = null;
-    state.lairOrigin = null;
-    state.lairFromEncounter = false;
+    state.lairEncounter = null;
     clearError('lairOutput');
     $('lairOutput').innerHTML = '<p class="hint">Параметры изменены — выполните расчёт заново.</p>';
 }

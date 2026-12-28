@@ -269,12 +269,13 @@ test('ориентирование: случайное направление �
 });
 
 test('ориентирование: размещение внутри гекса и 6 = противоположный край', () => {
-  const six = P.navigation.withinHex(rng([1, 6]));
-  assert.strictEqual(six.sixths, 6);
-  assert.strictEqual(six.km, 10);
-  assert.strictEqual(six.oppositeEdge, true);
-  const one = P.navigation.withinHex(rng([1, 1]));
-  assert.ok(near(one.km, 10 / 6));
+  for (let edge = 1; edge <= 6; edge++) for (let face = 1; face <= 6; face++) {
+    const p = P.navigation.withinHex(rng([edge, face]));
+    assert.strictEqual(p.direction.index, edge - 1);
+    assert.strictEqual(p.sixths, face);
+    assert.ok(near(p.km, face * 10 / 6));
+    assert.strictEqual(p.oppositeEdge, face === 6);
+  }
 });
 
 // ---------- ЕЖЕДНЕВНАЯ ВСТРЕЧА ----------
