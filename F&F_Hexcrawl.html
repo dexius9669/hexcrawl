@@ -1526,7 +1526,6 @@ div.enc-cache {
 }
 
 .step2-box > p,
-.step2-box > #encRetinuePanel,
 .step2-box > #encArtPanel { grid-column: 1 / -1; }
 
 .step2-box > button { grid-column: 1 / -1; justify-self: start; }
@@ -1818,11 +1817,10 @@ div.enc-cache {
     </div>
 
     <div class="step2-box" id="encStep2" style="display:none;">
-        <p><b>Численность</b> рассчитана по статье или таблице угрозы. Исправьте её при необходимости; логово и добыча считаются по статье и приложению IV.</p>
-        <label>Поправка численности
+        <p id="encNumHelp"><b>Численность</b> рассчитана по статье или таблице угрозы. Исправьте её при необходимости; логово и добыча считаются по статье и приложению IV.</p>
+        <label><span id="encNumLabel">Поправка численности</span>
             <input type="number" id="encNum" min="0" max="9999">
         </label>
-        <span id="encRetinuePanel" style="display:inline-flex;gap:12px;flex-wrap:wrap;"></span>
         <label>Основа добычи
             <select id="encTreasureBasis"></select>
         </label>
@@ -4759,7 +4757,7 @@ function encAdd(label, html) {
 }
 
 /* ================= ENCOUNTER GENERATOR 2.0 ================= */
-// Путешествия, численность, состав отрядов, логова и добыча — «Поиски Славы и Удачи» 2.0:
+// Путешествия, численность и состав нечеловеческих отрядов, логова и добыча — «Поиски Славы и Удачи» 2.0:
 // приложение II (обитатели, с. 38–63), приложение IV (сокровища, с. 118–124),
 // «Исследование Дикой Местности» (с. 35–36), таблица угрозы (с. 27).
 
@@ -5242,37 +5240,155 @@ const ENC2_ALIAS = {
     'Мул с поклажей': ['Мул', 'с поклажей'],
 };
 
-// Людские отряды (приложение II, «Люди», с. 57–59).
-const HUMAN2 = {
-    'Человек': { w: '3', a: '1 (по оружию)', m: '0',
-        num: { k: 'manual', note: 'численность по обстановке' }, tr: { k: 'human' } },
-    'Разбойники': { w: '3 (у вожака — по призванию)', a: '1 (по оружию)', m: '0',
-        num: { k: 'manual', note: 'выберите численность по обстановке (1–500)', max: 500 }, tr: { k: 'human' }, leaders: 'bandits' },
-    'Повстанцы': { w: '3 (у вожака — по призванию)', a: '1 (по оружию)', m: '0',
-        num: { k: 'manual', note: 'выберите численность по обстановке (1–500)', max: 500 }, tr: { k: 'human' }, leaders: 'bandits' },
-    'Свита': { w: '3 (предводитель — по призванию)', a: '1 (по оружию)', m: '0',
-        num: { k: 'retinue' }, tr: { k: 'human' } },
-    'Скитальцы': { w: '3', a: '1 (по оружию)', m: '0',
-        num: { k: 'wanderers' }, tr: { k: 'human' } },
-    'Налётчики': { w: '3', a: '1 (по оружию)', m: '0',
-        num: { k: 'manual', note: 'численность по обстановке' }, tr: { k: 'human' }, leaders: 'raiders' },
-    'Морские разбойники': { w: '3', a: '1 (по оружию)', m: '0',
-        num: { k: 'manual', note: 'число по судну или числу судов у стоянки' }, tr: { k: 'human' }, leaders: 'sea' },
-    'Купеческий караван': { w: '3', a: '1 (по оружию)', m: '0',
-        num: { k: 'manual', note: 'численность и состав по обстановке' }, tr: { k: 'human' } },
-    'Рыбаки': { w: '3', a: '1 (по оружию)', m: '0',
-        num: { k: 'manual', note: 'численность по обстановке' }, tr: { k: 'human' } },
-    'Разъярённая толпа': { w: '3 (каждый участник)', a: '1 (дубины, вилы, копья; в большой толпе несколько лучников)', m: 'особая',
-        num: { k: 'manual', note: 'до сотни; по обстановке' }, tr: { k: 'human' } }
+// «Люди», Приложение I, 3.3.24 XIX. Остальные имена — ручные встречи.
+const HUMAN2 = [
+    'Человек', 'Солдаты', 'Воинский отряд', 'Разбойники', 'Мирные жители',
+    'Купцы', 'Обоз', 'Крестьяне', 'Заклинатель', 'Рыбаки',
+    'Свита', 'Повстанцы', 'Налётчики', 'Морские разбойники', 'Скитальцы',
+    'Купеческий караван', 'Разъярённая толпа'
+];
+const HUMAN_JOBS2 = ['охотник', 'лесоруб', 'пастух', 'погонщик', 'проводник', 'перевозчик'];
+
+// Верхняя граница пешего отряда, нижняя конного, пеших на десяток в смешанном.
+const TROOPS2 = {
+    'Открытая': [5, 7, d3_2],
+    'Город':    [3, 12, () => d3_2() + 5],
+    'Горы':     [3, 11, () => d3_2() + 4],
+    'Лес':      [3, 10, () => roll(6) + 1],
+    'Болото':   [2, 12, () => d3_2() + 6],
+    'Пустыня':  [2, 4, () => 1],
+    'Прочая':   [4, 10, () => roll(6)]
+};
+const TROOP_TERRAIN2 = {
+    forest: 'Лес', woodedHills: 'Лес', thickets: 'Лес', jungle: 'Лес',
+    hills: 'Прочая', mountains: 'Горы', open: 'Открытая', desert: 'Пустыня', swamp: 'Болото'
 };
 
-// Свита: призвание предводителя (к6) и размах (к6). Численность в пределах — выбор Рефери.
-const RETINUE2_CALLING = ['Воин', 'Воин', 'Воин', 'Служитель', 'Служитель', 'Заклинатель'];
-const RETINUE2_SCALE = [
-    { r: [1, 1], who: 'Правитель со своим двором', men: [100, 500], fantastic: [1, 20], companions: [0, 9] },
-    { r: [2, 3], who: 'Предводитель, прославленный по всей земле', men: [1, 100], fantastic: [1, 10], companions: [0, 7] },
-    { r: [4, 6], who: 'Герой, известный в здешних краях', men: [1, 10], fantastic: [1, 4], companions: [0, 3] }
-];
+function troopGear2(terrain, mounted) {
+    const restricted = ['Болото', 'Пустыня', 'На воде'].includes(terrain);
+    const r = rollSum(2, 6);
+    let weapon;
+    if (mounted) {
+        weapon = terrain === 'Открытая' || terrain === 'Пустыня'
+            ? (r <= 4 ? 'копьё' : r <= 6 ? 'меч' : 'лук')
+            : (r <= 4 ? 'лук' : r <= 8 ? 'меч' : 'копьё');
+        if (restricted && weapon === 'копьё') weapon = 'меч';
+    } else if (r <= 5) {
+        const missile = roll(6);
+        weapon = missile <= 2 ? 'короткий лук' : missile <= 5 ? 'арбалет' : 'длинный лук';
+        if (restricted && weapon === 'длинный лук') weapon = 'короткий лук';
+    } else {
+        weapon = r <= 8 ? 'меч' : r <= 10 || restricted ? 'копьё' : 'длинное копьё';
+    }
+
+    // Границы лёгкого и среднего доспехов по оружию после замен.
+    const armorRoll = rollSum(2, 6);
+    const limits = mounted
+        ? { 'меч': [7, 9], 'копьё': [2, 5] }
+        : { 'меч': [6, 9], 'копьё': [6, 10], 'длинное копьё': [5, 9] };
+    const row = limits[weapon];
+    const grade = !row || armorRoll <= row[0] ? 0 : armorRoll <= row[1] ? 1 : 2;
+    const armor = ['лёгкий', 'средний', 'сверхтяжёлый'][grade];
+    const threshold = (mounted ? [10, 8, 6] : [8, 7, 0])[grade];
+    const shield = !!row && weapon !== 'длинное копьё' && (!threshold || rollSum(2, 6) >= threshold);
+    return { weapon, armor, shield };
+}
+
+function rollTroops2(terrain, count) {
+    const [footMax, horseMin, perTen] = TROOPS2[terrain] || TROOPS2['Прочая'];
+    let r;
+    do { r = rollSum(2, 6); } while (count === 1 && r > footMax && r < horseMin);
+    const troops = { terrain };
+    if (r > footMax && r < horseMin && (count >= 10 || terrain === 'Пустыня')) troops.perTen = perTen();
+    if (r < horseMin) {
+        troops.boats = terrain === 'Болото' && roll(6) <= 2;
+        troops.foot = troopGear2(terrain, false);
+    }
+    if (r > footMax) troops.horse = troopGear2(terrain, true);
+    return troops;
+}
+
+// При правке используем только уже выпавшую долю. Неполные десятки решает Рефери.
+function footCount2(troops, count) {
+    if (!troops.foot) return 0;
+    if (!troops.horse) return count;
+    if (count < 2) return null;
+    if (count < 10) return ['Открытая', 'Пустыня'].includes(troops.terrain) ? 1 : count - 1;
+    if (count % 10) return null;
+    return troops.perTen == null ? null : troops.perTen * (count / 10);
+}
+
+function rollCaster2() {
+    const warriors = d3_2();
+    const riding = rollSum(2, 6) >= 8;
+    const r = roll(6);
+    const mind = r <= 3 ? 10 : r <= 5 ? 11 : 12;
+    const initial = mind - 7; // Ум 10, 11, 12 → Предел 3, 4, 5.
+    const limit = initial + 3 * (rollSum(2, 6) - 2);
+    const extra = 2 * (rollSum(2, 6) - 2);
+    const path = extra ? ['Свет', 'независимый', 'Тьма'][d3_2() - 1] : null;
+    const common = Math.ceil(extra / 4);
+    const formulas = { 'Общие': 3 + common };
+    if (path) {
+        const own = { 'Свет': 'Света', 'независимый': 'Особые', 'Тьма': 'Тьмы' }[path];
+        formulas[own] = extra / 2;
+        const foreign = extra - formulas[own] - common;
+        if (foreign) {
+            const group = path === 'независимый' ? (roll(6) <= 3 ? 'Света' : 'Тьмы') : 'Особые';
+            formulas[group] = foreign;
+        }
+    }
+    let item = 'нет';
+    if (rollSum(2, 6) >= 9) {
+        const type = roll(6);
+        item = type <= 2 ? 'амулет' : type <= 5 ? 'талисман' : 'прочий магический артефакт';
+    }
+    let warriorItems = 0;
+    for (let i = 0; i < warriors; i++) if (rollSum(2, 6) >= 9) warriorItems++;
+    return { warriors, riding, mind, limit, path, formulas, item, warriorItems };
+}
+
+function humanEncounter2(key, col) {
+    if (key === 'Мирные жители') {
+        const r = rollSum(2, 6);
+        key = r <= 5 ? 'Купцы' : r <= 7 ? 'Обоз' : 'Крестьяне';
+    }
+    const party = { key, basis: 'human', value: '', hint: 'Численность определяет Рефери.' };
+    if (['Солдаты', 'Разбойники', 'Воинский отряд'].includes(key)) {
+        const r = rollSum(2, 6);
+        party.value = roll(6) * (r <= 5 ? 1 : r <= 10 ? 10 : 100);
+        party.fighters = party.value;
+        party.hint = 'Предводители входят в численность отряда.';
+        if (key === 'Разбойники') party.hint += ' Подготовка зависит от прежних занятий.';
+    } else if (key === 'Купцы') {
+        const merchants = roll(6);
+        party.fighters = roll(6);
+        party.goods = Array.from({ length: merchants }, () => roll(6) * 10);
+        party.value = merchants + party.fighters;
+        party.label = 'Всего людей';
+        party.hint = 'Купцы и охрана.';
+    } else if (key === 'Обоз') {
+        party.wagons = roll(6);
+        party.value = party.fighters = roll(6) * 10;
+        party.cargo = roll(6) * 100;
+        party.label = 'Охрана';
+        party.hint = 'Только охранники обоза.';
+    } else if (key === 'Крестьяне') {
+        party.value = roll(6) * 10;
+        party.hint = 'Обычно вооружены ножами, кинжалами или рабочими орудиями.';
+    } else if (key === 'Заклинатель') {
+        party.caster = rollCaster2();
+        party.value = 1 + party.caster.warriors;
+        party.label = 'Всего людей';
+        party.hint = 'Заклинатель и его спутники.';
+    }
+    if (party.fighters) {
+        const terrain = key === 'Воинский отряд' ? 'Город' : TROOP_TERRAIN2[col];
+        if (terrain) party.troops = rollTroops2(terrain, party.fighters);
+        else party.choices = col === 'manual' ? [...Object.keys(TROOPS2), 'На воде'] : ['На берегу', 'На воде'];
+    }
+    return party;
+}
 
 // Драконы (Приложение I, 3.3.24 XIX). Столбцы ранений и движения идут по величине.
 const DRAGON2_AGES = [
@@ -6398,8 +6514,13 @@ function inhabitantInfo2(name) {
         return { kind: 'creature', key: a[0], variant: a[1], display: name };
     }
     if (BESTIARY2[name]) return { kind: 'creature', key: name, variant: null, display: name };
-    if (HUMAN2[name]) return { kind: 'human', key: name, display: name };
-    if (name.indexOf('Человек') === 0) return { kind: 'human', key: 'Человек', display: name };
+    const display = name.trim();
+    const lower = display.toLowerCase();
+    const key = HUMAN2.find(k => k.toLowerCase() === lower);
+    if (key) return { kind: 'human', key, display: key };
+    if (HUMAN_JOBS2.includes(lower) || /^человек \([^)]+\)$/.test(lower)) {
+        return { kind: 'human', key: 'Человек', display };
+    }
     return { kind: 'manual', display: name };
 }
 /* ================= ENCOUNTER UI 2.0 ================= */
@@ -6641,11 +6762,68 @@ function creatureCard2(info) {
     return lines.join('<br>');
 }
 
-function humanCard2(info) {
-    const e = HUMAN2[info.key];
+function casterLines2(caster, changed) {
     const lines = [];
-    lines.push('<b>' + info.display + (info.note ? ' (' + info.note + ')' : '') + '</b> · Ранения ' + e.w + ' · Атаки ' + e.a + ' · Мораль ' + e.m);
+    if (!changed) lines.push('Воинов в сопровождении — ' + caster.warriors + '.');
+    lines.push('Ум ' + caster.mind + ' · Предел Напряжения ' + caster.limit +
+        ' · Верховой езде ' + (caster.riding ? 'обучен' : 'не обучен') + '.');
+    lines.push('Путь — ' + (caster.path || 'ещё не определён') + '. Формулы до замен: ' +
+        Object.entries(caster.formulas).map(([group, n]) => group + ' — ' + n).join(', ') + '.');
+    lines.push('Формулы и замены недоступных Чар выбирает Рефери.');
+    lines.push('Магический предмет Заклинателя — ' + caster.item + '.' +
+        (changed ? '' : ' Спутников с предметом — ' + caster.warriorItems + '.'));
+    return lines;
+}
+
+function troopLine2(label, n, gear) {
+    return label + (n == null ? '' : ' — <b>' + n + '</b>') + ' · ' + gear.weapon +
+        ', ' + gear.armor + ' доспех, ' + (gear.shield ? 'со щитами' : 'без щитов') + '.';
+}
+
+function humanCard2(st, n) {
+    const p = st.encounter;
+    const t = p.troops;
+    const title = st.info.key === 'Мирные жители' ? p.key : st.info.display;
+    const changed = n !== p.value;
+    const lines = ['<b>' + esc2(title) + '</b> · Ранения 3 · Атаки 1 (по оружию) · Мораль 0'];
+    const speed = [];
+    if (!t || t.foot || p.goods || p.wagons) speed.push('пешком 12 м (бег 24 м)');
+    if (t && t.horse) speed.push('верхом 24 м (галоп 48 м)');
+    lines.push('За раунд на суше — ' + speed.join(', ') + '.');
+
+    let unclear = changed && !!(p.goods || p.caster);
+    if (p.caster) lines.push(...casterLines2(p.caster, changed));
+    if (p.goods && !changed) {
+        lines.push('Купцов — ' + p.goods.length + ', охранников — ' + p.fighters + '.');
+        lines.push('Торговое имущество — <b>' + p.goods.reduce((a, b) => a + b) + ' зол.</b>' +
+            (p.goods.length > 1 ? ' (' + p.goods.join(' + ') + ')' : '') + '.');
+    }
+    if (p.wagons) lines.push('Повозок — ' + p.wagons + '. Весь груз — <b>' + p.cargo + ' зол.</b>');
+    if (p.choices) {
+        lines.push('<label>Местность отряда <select id="encTroopTerrain" onchange="enc2TroopTerrain(this.value)">' +
+            '<option value="" disabled' + (!t ? ' selected' : '') + '>Выберите местность</option>' +
+            p.choices.map(place => '<option' + (t && t.terrain === place ? ' selected' : '') + '>' + place + '</option>').join('') +
+            '</select></label>');
+    }
+    if (t) {
+        const count = p.goods ? p.fighters : n;
+        const foot = unclear ? null : footCount2(t, count);
+        unclear = foot == null;
+        if (t.terrain === 'На воде') lines.push('Отряд передвигается на судах.');
+        if (t.boats) lines.push('Пехота на лодках, если позволяет местность.');
+        const guards = p.goods || p.wagons;
+        if (t.foot) lines.push(troopLine2(guards ? 'Пешие охранники' : 'Пешие', foot, t.foot));
+        if (t.horse) lines.push(troopLine2(guards ? 'Конные охранники' : 'Конные', unclear ? null : count - foot, t.horse));
+    }
+    if (unclear) lines.push('Состав уточняет Рефери.');
     return lines.join('<br>');
+}
+
+function enc2TroopTerrain(terrain) {
+    const p = enc2State.encounter;
+    if (!p.choices.includes(terrain) || (p.troops && p.troops.terrain === terrain)) return;
+    p.troops = rollTroops2(terrain, p.fighters);
+    enc2RefreshHuman();
 }
 
 function rollDwarfGuard2() {
@@ -7413,28 +7591,7 @@ function articleEncounter2(info, terrain) {
 function numPrefill2(info) {
     if (info.kind === 'dragon') return { value: 1, hint: 'каждый дракон живёт один' };
     if (info.kind === 'manual') return { value: '', hint: 'встреча задана Рефери — укажите численность' };
-    if (info.kind === 'human') {
-        const e = HUMAN2[info.key];
-        if (e.num.k === 'retinue') {
-            const cr = roll(6), sr = roll(6);
-            const calling = RETINUE2_CALLING[cr - 1];
-            const scale = rangeOf(RETINUE2_SCALE, sr);
-            const mr = rollDiceExpr2.apply(null, RANGE2_DICE[scale.men[0] + '-' + scale.men[1]]);
-            const fr = rollDiceExpr2.apply(null, RANGE2_DICE[scale.fantastic[0] + '-' + scale.fantastic[1]]);
-            const pr = rollDiceExpr2.apply(null, RANGE2_DICE[scale.companions[0] + '-' + scale.companions[1]]);
-            enc2State.retinue = { callingRoll: cr, calling: calling, scaleRoll: sr, scale: scale, menRoll: mr, fantRoll: fr, compRoll: pr };
-            return { value: mr.value, hint: 'Призвание: <b>' + calling + '</b>. Размах: <b>' + scale.who + '</b>. Вооружённые люди (' + scale.men[0] + '–' + scale.men[1] + '): <b>' + mr.value + '</b>; чудесные существа (' + scale.fantastic[0] + '–' + scale.fantastic[1] + '): <b>' + fr.value + '</b>; ближние спутники (' + scale.companions[0] + '–' + scale.companions[1] + '): <b>' + pr.value + '</b>. Рефери может исправить числа по делу свиты.' };
-        }
-        if (e.num.k === 'wanderers') {
-            const w = rollSum(2, 6);
-            const per = []; let total = 0;
-            for (let i = 0; i < w; i++) { const p = rollSum(2, 6); per.push(p); total += p; }
-            const lr = roll(6);
-            enc2State.wanderers = { wagons: w, per: per, total: total, leaderRoll: lr, leader: lr <= 3 };
-            return { value: total, hint: 'Повозок: <b>' + w + '</b>, людей в повозках: ' + per.join(', ') + ' (всего ' + total + '). ' + (lr <= 3 ? '<b>С обозом едет известный Воин или Заклинатель</b> (решите, чья повозка и с кем связан родством)' : 'Известного Воина или Заклинателя нет') + '. Среди каждых пяти вооружённых защитников: трое пеших со щитами, один стрелок, один всадник.' };
-        }
-        return { value: '', hint: e.num.note };
-    }
+    if (info.kind === 'human') return humanEncounter2(info.key, enc2State.col);
     const e = BESTIARY2[info.key];
     if (LAIR_ENCOUNTER_KEYS2.includes(info.key)) {
         const article = articleEncounter2(info, enc2State.col);
@@ -7487,7 +7644,7 @@ function enc2ConfigureStep2() {
     opts.push(['young', 'Клад юного дракона (джинн, нага, ракшас)']);
     if (info.kind === 'dragon') opts.push(['dragon', 'Клад дракона по возрасту']);
     opts.push(['human', 'Что при человеке (приложение IV)']);
-    const e = info.kind === 'creature' ? BESTIARY2[info.key] : (info.kind === 'human' ? HUMAN2[info.key] : null);
+    const e = info.kind === 'creature' ? BESTIARY2[info.key] : null;
     const tr = e ? e.tr : null;
     const articleKinds = ['anakim', 'naga', 'lycan', 'unicorn', 'hind', 'nemean'];
     if (tr && articleKinds.indexOf(tr.k) >= 0) opts.push(['article', 'Описанный клад статьи']);
@@ -7541,14 +7698,16 @@ function enc2ConfigureStep2() {
         const bronze = enc2El('encArtBronze');
         if (bronze && !bronze.value) bronze.value = 10 * roll(10);
     }
-    // Панель свиты.
-    const ret = enc2El('encRetinuePanel');
-    if (st.retinue) {
-        const s = st.retinue.scale;
-        ret.innerHTML = '<label>Чудесные существа (' + s.fantastic[0] + '–' + s.fantastic[1] + '): <input type="number" id="encNumFant" min="0" max="99"></label> <label>Ближние спутники (' + s.companions[0] + '–' + s.companions[1] + '): <input type="number" id="encNumComp" min="0" max="99"></label>';
-        enc2El('encNumFant').value = st.retinue.fantRoll.value;
-        enc2El('encNumComp').value = st.retinue.compRoll.value;
-    } else ret.innerHTML = '';
+    const human = info.kind === 'human';
+    enc2El('encNum').min = human ? 1 : 0;
+    enc2El('encNumLabel').textContent = (human && st.encounter.label) || 'Поправка численности';
+    enc2El('encNumHelp').hidden = human;
+    if (human) {
+        enc2El('encIncomeMode').value = 'roll';
+        enc2El('encIncomeKnown').value = '';
+        enc2El('encMoneyCtx').value = 'journey';
+        syncEncIncome();
+    }
     enc2SyncBasis();
 }
 
@@ -7588,7 +7747,7 @@ function enc2RenderStep1(card) {
         }
         service.push(encAdd('Время встречи', 'К6 = ' + d.timeRoll + ' → <b>' + st.time + '</b>.'));
     }
-    if (st.manual) {
+    if (st.manual && st.info?.kind !== 'human') {
         main.push(encAdd('Встреча задана Рефери', '<b>' + esc2(st.inhabitant) + '</b>. Для города и открытого океана в приложении I нет столбцов — местную встречу определяет Рефери.'));
     } else if (st.cellState) {
         if (st.inhabitant && !st.info && !st.contextQuestion) {
@@ -7609,8 +7768,8 @@ function enc2RenderStep1(card) {
     if (st.info) {
         if (st.info.kind === 'dragon') main.push(encAdd('Дракон', dragonCard2(st.dragon)));
         else if (st.info.kind === 'creature') main.push(encAdd('Обитатель', creatureCard2(st.info)));
-        else if (st.info.kind === 'human') main.push(encAdd('Людской отряд', humanCard2(st.info)));
-        if (!st.continued) main.push(encAdd('Численность', (st.numValue !== '' && st.numValue != null) ? '<b>' + st.numValue + '</b> · ' + st.numHint : st.numHint));
+        else if (st.info.kind === 'human') main.push('<div id="encHumanParty">' + humanSteps2(st) + '</div>');
+        if (st.info.kind !== 'human' && !st.continued) main.push(encAdd('Численность', (st.numValue !== '' && st.numValue != null) ? '<b>' + st.numValue + '</b> · ' + st.numHint : st.numHint));
     }
     if (st.contextQuestion) {
         main.push(encAdd('Обстановка встречи', '<b>' + st.inhabitant + '</b>. ' + st.contextQuestion +
@@ -7621,8 +7780,31 @@ function enc2RenderStep1(card) {
     enc2El('encStep2').style.display = st.info ? '' : 'none';
 }
 
+function enc2RefreshHuman() {
+    const st = enc2State;
+    if (st?.info?.kind === 'human') enc2El('encHumanParty').innerHTML = humanSteps2(st);
+}
+
+function humanCount2() {
+    const n = Number(enc2El('encNum').value);
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function humanSteps2(st) {
+    const n = humanCount2();
+    const valid = n !== null;
+    const changed = valid && st.numValue !== '' && n !== st.numValue;
+    const count = (valid ? '<b>' + n + '</b> · ' : '') +
+        (st.numValue === '' && valid ? 'Задано Рефери.' : st.numHint) +
+        (changed ? ' <span class="muted">(число исправлено Рефери)</span>' : '');
+    return encAdd('Людской отряд', humanCard2(st, valid ? n : st.numValue)) +
+        encAdd(st.encounter.label || 'Численность', count);
+}
+
 function enc2Finalize() {
     const st = enc2State;
+    st.continued = false;
+    st.result = st.step2html = st.encounter = null;
     st.info = inhabitantInfo2(st.inhabitant);
     // Новые карточки не запускают старые процедуры численности и добычи.
     const creature = st.info.kind === 'creature' && BESTIARY2[st.info.key];
@@ -7699,7 +7881,6 @@ function enc2Pick(i) {
     else if (p.base === 'Человек (охотник или лесоруб)') st.inhabitant = 'Человек (' + p.options[i].toLowerCase() + ')';
     else st.inhabitant = p.options[i];
     st.cellState.pending = null;
-    st.retinue = null; st.wanderers = null;
     st.context = null;
     enc2Finalize();
 }
@@ -7707,18 +7888,18 @@ function enc2Pick(i) {
 function enc2SubToggle(on) {
     const st = enc2State;
     st.cellState.subOn = on;
-    st.inhabitant = (on && st.cellState.extra.roll >= 4) ? st.cellState.cell.sub : st.cellState.cell.c;
-    st.retinue = null; st.wanderers = null;
+    if (st.cellState.extra.roll < 4) return;
+    st.inhabitant = on ? st.cellState.cell.sub : st.cellState.cell.c;
     st.context = null;
     enc2Finalize();
 }
 
 function enc2Run() {
     const col = enc2El('encTerrain').value;
-    enc2State = { col: col, time: null, daily: null, manual: null, retinue: null, wanderers: null, tur: null, result: null };
+    const name = col === 'manual' ? enc2El('encManualName').value.trim() : '';
+    if (col === 'manual' && !name) { alert('Укажите, кто встретился (город, открытый океан или иная местность без столбца).'); return; }
+    enc2State = { col: col, time: null, daily: null, manual: null, tur: null, result: null };
     if (col === 'manual') {
-        const name = enc2El('encManualName').value.trim();
-        if (!name) { alert('Укажите, кто встретился (город, открытый океан или иная местность без столбца).'); return; }
         enc2State.manual = true;
         enc2State.inhabitant = name;
         enc2Finalize();
@@ -7751,7 +7932,7 @@ function enc2Run() {
 
 function enc2DragonManual() {
     const species = enc2El('encDragonSpecies').value;
-    enc2State = { col: null, time: null, daily: null, manual: null, retinue: null, wanderers: null, tur: null, result: null };
+    enc2State = { col: null, time: null, daily: null, manual: null, tur: null, result: null };
     enc2State.inhabitant = DRAGON2_NAMES[species];
     enc2State.cellState = null;
     enc2Finalize();
@@ -7763,74 +7944,6 @@ function enc2Visit() {
     enc2State.dragon.visit = v;
     const el = enc2El('encVisitOut');
     if (el) el.innerHTML = v.txt + '.';
-}
-
-// Предводители людских отрядов по численности.
-function leaders2(kind, n) {
-    const lines = [];
-    if (kind === 'sea') {
-        const vets = Math.floor(n / 30), famed = Math.floor(n / 100);
-        lines.push('Опытных Воинов (за каждые полные 30): <b>' + vets + '</b>; прославленных предводителей (за каждую полную сотню): <b>' + famed + '</b>.');
-        for (let i = 0; i < vets; i++) {
-            const r = roll(6);
-            lines.push('За полные 30 №' + (i + 1) + ': ' + (r <= 2 ? '<b>есть Заклинатель</b> (назовите чары, ради которых капитан держит его на борту)' : 'Заклинателя нет'));
-        }
-        lines.push('<span class="muted">Из десяти бойцов: шестеро в кожаном доспехе со щитом, трое с лёгкими арбалетами, один с тяжёлым.</span>');
-        return lines.join('<br>');
-    }
-    if (kind === 'raiders') {
-        if (n < 30) {
-            const r = roll(6);
-            lines.push('Отряд меньше 30: ' + (r <= 3 ? '<b>ведёт опытный Воин или Заклинатель</b> (выберите)' : 'ведёт один из налётчиков, знающий дорогу'));
-        } else {
-            lines.push('Предводители — по таблице разбойников:<br>' + banditLeaders2(n, true));
-        }
-        if (n === 30) { const r = roll(6); lines.push('Служитель при 30 людях: ' + (r === 1 ? '<b>есть</b>' : 'нет')); }
-        else if (n >= 31 && n <= 100) { const r = roll(6); lines.push('Служитель при 31–100: ' + (r <= 2 ? '<b>есть</b>' : 'нет')); }
-        else if (n <= 200) {
-            const h = Math.floor(n / 100);
-            for (let i = 0; i < h; i++) { const r = roll(6); lines.push('Служитель у полной сотни №' + (i + 1) + ': ' + (r <= 2 ? '<b>есть</b>' : 'нет')); }
-        } else {
-            const h = Math.floor(n / 300);
-            lines.push('Служитель на каждые полные 300 человек: <b>' + h + '</b>.');
-        }
-        return lines.join('<br>');
-    }
-    return banditLeaders2(n);
-}
-function banditLeaders2(n, raiders = false) {
-    const lines = [];
-    if (n <= 29) {
-        const r = roll(6);
-        lines.push('Заводила из своих; ' + (r === 1 ? '<b>среди них прославленный Воин</b>' : 'прославленного Воина нет'));
-    } else if (n === 30) {
-        const r = roll(6);
-        lines.push('Воин, за которым остальные уже ходили в бой; ' + (r === 1 ? '<b>с ним Служитель или Заклинатель</b> (выберите)' : 'Служителя/Заклинателя нет'));
-    } else if (n <= 100) {
-        const r = roll(6);
-        lines.push('Трое опытных Воинов ведут каждый своих людей; ' + (r <= 2 ? '<b>с ними Служитель или Заклинатель</b> (выберите)' : 'Служителя/Заклинателя нет'));
-    } else if (n <= 200) {
-        lines.push('Предводитель и шестеро Воинов, которым он поручает отдельные отряды.');
-    } else {
-        const h = Math.floor(n / 100);
-        lines.push('У каждой полной сотни (' + h + ') свой предводитель и трое Воинов; над ними стоит вожак.');
-    }
-    if (n > 100) {
-        const h = Math.floor(n / 100);
-        let any = false;
-        for (let i = 0; i < h; i++) {
-            const r = roll(6);
-            if (r <= 2) any = true;
-            lines.push('Лагерь, полная сотня №' + (i + 1) + ': ' + (r <= 2 ? '<b>есть Служитель или Заклинатель</b>' : 'нет'));
-        }
-        if (any) lines.push('<span class="muted">Выберите одно из двух призваний для всего лагеря: Служитель может сам проповедовать дело повстанцев, Заклинатель — служить вожаку за долю добычи.</span>');
-    }
-    if (raiders) {
-        lines.push('<span class="muted">Малый отряд целиком конный. На равнине около семи всадников из десяти вооружены луками. В пустыне 20% пеших лучников, 50% лёгкой конницы, 10% лёгких конных лучников, 20% средней конницы. Предводители и более высокие лица ездят на тяжёлых боевых конях в доспехе.</span>');
-    } else {
-        lines.push('<span class="muted">Предводители и их спутники входят в численность. Состав сотни: 35 пеших со щитами, 25 лучников или арбалетчиков, 25 легковооружённых всадников, 15 всадников в среднем доспехе. Предводители и более высокие лица ездят на тяжёлых боевых конях в доспехе.</span>');
-    }
-    return lines.join('<br>');
 }
 
 // Добыча встреченного отряда. Число носителей берётся из того же броска состава.
@@ -7984,24 +8097,22 @@ function enc2Continue() {
     const st = enc2State;
     if (!st || !st.info) return;
     const numRaw = enc2El('encNum').value;
-    if (numRaw === '') { alert('Укажите численность: книга задаёт диапазон или выбор по обстановке.'); return; }
-    const n = parseInt(numRaw);
-    const steps = [];
-    const numChanged = st.numValue !== '' && st.numValue != null && String(n) !== String(st.numValue);
-    steps.push(encAdd('Численность', '<b>' + n + '</b> · ' + st.numHint + (numChanged ? ' <span class="muted">(число исправлено Рефери)</span>' : '')));
-    if (st.retinue) {
-        const s = st.retinue.scale;
-        const fant = enc2El('encNumFant').value, comp = enc2El('encNumComp').value;
-        steps.push(encAdd('Состав свиты', 'Предводитель: <b>' + st.retinue.calling + '</b> (' + s.who + '). Вооружённые люди: <b>' + n + '</b> (пределы ' + s.men[0] + '–' + s.men[1] + '). Чудесные существа: <b>' + (fant === '' ? '—' : fant) + '</b> (пределы ' + s.fantastic[0] + '–' + s.fantastic[1] + '). Ближние спутники: <b>' + (comp === '' ? '—' : comp) + '</b> (пределы ' + s.companions[0] + '–' + s.companions[1] + ').'));
+    const human = st.info.kind === 'human';
+    const n = human ? humanCount2() : parseInt(numRaw);
+    if (human && n === null) {
+        alert('Укажите целое число людей больше нуля.');
+        return;
     }
-    if (st.wanderers) {
-        steps.push(encAdd('Обоз скитальцев', 'Повозок: <b>' + st.wanderers.wagons + '</b>, человек в каждой: ' + st.wanderers.per.join(', ') + '.'));
+    if (numRaw === '') { alert('Укажите численность: книга задаёт диапазон или выбор по обстановке.'); return; }
+    const steps = [];
+    if (!human) {
+        const numChanged = st.numValue !== '' && st.numValue != null && String(n) !== String(st.numValue);
+        steps.push(encAdd('Численность', '<b>' + n + '</b> · ' + st.numHint + (numChanged ? ' <span class="muted">(число исправлено Рефери)</span>' : '')));
     }
     if (st.tur) {
         steps.push(encAdd('Стадо тура', 'Бык, коров: <b>' + st.tur.cows + '</b> (9 ранений), телят: <b>' + st.tur.calves + '</b> (2–7 ранений).'));
     }
-    const e = st.info.kind === 'creature' ? BESTIARY2[st.info.key] : (st.info.kind === 'human' ? HUMAN2[st.info.key] : null);
-    if (e && e.leaders) steps.push(encAdd('Предводители отряда', leaders2(e.leaders, n)));
+    const e = st.info.kind === 'creature' ? BESTIARY2[st.info.key] : null;
     // Логово.
     const inlineLair = enc2LairInlineHtml2(st, n);
     if (inlineLair) {
@@ -8082,12 +8193,12 @@ function enc2Continue() {
         }
         const ctx = enc2El('encMoneyCtx').value;
         const m = humanMoney2(monthly, ctx);
-        const magic = humanMagic2(tier);
-        treasureHtml = humanHtml2(m, magic, tier);
+        const magic = human && st.encounter.caster ? null : humanMagic2(tier);
+        treasureHtml = 'Личное имущество на одного человека.<br>' + humanHtml2(m, magic, tier);
         if (m.home != null && ctx === 'home') parts.push({ kind: 'coins', data: { bronze: 0, silver: m.home, gold: 0 } });
         if (m.travel != null && (ctx === 'journey' || ctx === 'local')) parts.push({ kind: 'coins', data: { bronze: 0, silver: m.travel, gold: 0 } });
         if (ctx === 'both') parts.push({ kind: 'coins', data: { bronze: 0, silver: m.homeAfter, gold: 0 } });
-        if (magic.ok) parts.push({ kind: 'magic', data: magic.item });
+        if (magic && magic.ok) parts.push({ kind: 'magic', data: magic.item });
     } else if (basis === 'article') {
         const tr = e.tr;
         if (tr.k === 'anakim') {
@@ -8135,6 +8246,7 @@ function enc2Continue() {
             treasureHtml = 'Шкура: <b>20 000 серебряных</b>; снять можно только когтями самого льва.';
         }
     }
+    st.result = null;
     if (parts.length) {
         const L = ledger2(parts);
         st.result = { ledger: L };
@@ -9707,6 +9819,7 @@ syncEncIncome();
 
 document.getElementById('encTreasureBasis').addEventListener('change', enc2SyncBasis);
 document.getElementById('encButton').addEventListener('click', enc2Run);
+document.getElementById('encNum').addEventListener('input', enc2RefreshHuman);
 document.getElementById('encContinue').addEventListener('click', enc2Continue);
 document.getElementById('encDragonButton').addEventListener('click', enc2DragonManual);
 

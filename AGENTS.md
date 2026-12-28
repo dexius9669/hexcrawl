@@ -85,7 +85,10 @@ and agree on substantial UI changes with the author first.
 - **Dragon profiles** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
   «Драконы» → «Дракон (Вирм)». Verify the edition on the title page.
   Lairs, pairing and hoards still use their previous procedures.
-- **Travel, humans, numbers, parties, lairs and treasure** ("Генератор встреч"): the book
+- **Human encounters** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
+  «Люди». Use the five articles, direct civilian names, wilderness occupations
+  and the manual «Воинский отряд» (city). Settlement encounters remain manual.
+- **Travel, nonhuman numbers and parties, lairs and treasure** still use the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
   Местности" (pp. 35–36), threat table (p. 27). The source ODT lives **outside**
@@ -115,7 +118,19 @@ Hardcoded JS data tables (Russian names):
   to articles/variants. `THREAT2` — general threat table (p. 27) fallback.
   `RANGE2_DICE` — author's clean-dice map for article ranges; `d3_2`,
   `rollDiceExpr2`, `fmtRoll2` — dice helpers (d3 = ceil(d6/2)).
-- `HUMAN2`, `RETINUE2_CALLING`, `RETINUE2_SCALE` — human parties (pp. 57–59).
+- `HUMAN2` and `HUMAN_JOBS2` match complete names ignoring case and outer
+  spaces. Allow «Человек (занятие)» and escape all user text. Keep the seven
+  retired party names manual, including «Свита» and «Скитальцы». Preserve
+  personal property and the existing random lair buttons.
+- `humanEncounter2` rolls the party once. `rollTroops2` and `troopGear2` serve
+  soldiers, bandits and guards. Reroll only mixed composition for a lone
+  fighter. Roll one ratio for all full tens. Ask for terrain only when missing.
+  Wooded hills, thickets and jungle use forest. Hills, shore and water use
+  the other row. On water keep troop types, apply replacements and show ships.
+- `rollCaster2` checks the caster and each armed warrior separately. Show
+  formula groups before referee substitutions. Skip the wealth-based magic
+  check for this group only. Personal property covers one person. Keep goods,
+  cargo and article items outside the ledger.
 - `genDragon2` rolls one dragon for both encounters and «Создать дракона».
   «Дракон (вирм)» uses the full 2d6 size table, including great on 11–12.
   «Дракон (великий вирм)» fixes only the size. Sex modifies the size factor
@@ -135,23 +150,26 @@ Hardcoded JS data tables (Russian names):
   `BUYERS2`.
 
 Flow: `enc2Run` → `resolveCell2` → `inhabitantInfo2` → `enc2Finalize`
-(`numPrefill2`, immediate "Численность" step) → `enc2Continue` (`leaders2`,
-treasure basis, `ledger2`).
+(`numPrefill2`, immediate count) → `enc2Continue` (treasure basis, `ledger2`).
 Pure calculation functions (`parseCache2`, `cacheCoins2`, `rollCache2`,
 `rollGem2`, `rollThing2`, `rollDragonHoard2`, `skolaHoard2`, `humanMoney2`,
 `humanMagic2`, `saleBronze2`, `ledger2`, `genDragon2`, `travelSpeed2`) are kept
 separate from rendering so they can be tested with forced dice.
 
-## Encounter gotchas (2.0)
+## Encounter gotchas
 
 - The merged cell "Побережье / Реки и озёра, 7" must stay identical in both
   columns; an empty river result is a bug.
 - Single-face d6 ranges are written `[n, n]`, not `[n]`.
 - Encounter count is computed and shown **immediately** by "Определить
   встречу" (a "Численность" step with its source); the step-2 field remains for
-  referee correction (marked; leaders and treasure use the corrected value).
-  After a successful "Определить логово и добычу" the step-1 copy is removed, so
-  the log states the number once. Two outcomes: (1) the article states a
+  referee correction. Show the count once. For humans keep it in the card,
+  accept positive integers only and use `footCount2` without rolling. Count
+  guards alone for a convoy. Hide ambiguous breakdowns and dependent totals
+  until the original count returns. Keep independent results. Clear previous
+  output when a terrain condition changes the inhabitant.
+- For other encounters move the count to step 2 on continuation. Two
+  outcomes apply to legacy creature numbers. (1) The article states a
   number explicitly (fixed, article dice, or an article range) → take it from
   the article; (2) no explicit number → the threat table (p. 27), wilderness
   column, by the article's wounds. Narrative-singular prose is NOT an explicit number:
@@ -160,8 +178,7 @@ separate from rendering so they can be tested with forced dice.
   "встречаются поодиночке", …); hydra 1, ghoul 1 outside lair / 20–120 in lair,
   nereid 1, spring nymphs d3, cargo mule threat. Conditional outcomes (trau
   1/2/3, svartalf ambush 4 per traveller) stay referee
-  choice/input. Human parties are unchanged (choice by situation / retinue
-  scale). The separate "2d6 sum → threat" table on p. 27 is a **dungeon**
+  choice/input. The separate "2d6 sum → threat" table on p. 27 is a **dungeon**
   template, not wilderness.
 - Author-mandated clean dice for ranges (`RANGE2_DICE`): 20–400 = 2d20×10,
   10–200 = 1d20×10, 10–60 = d6×10, 3–30 = 3d10, 2–20 = 2d10, 2–12 = 2d6,
@@ -174,8 +191,8 @@ separate from rendering so they can be tested with forced dice.
 - Inline lairs take the population from the encounter and must not repeat the
   "Броски населения и спутников" block or roll their own treasure check (dryad,
   nymph, sphinx); the encounter's "Добыча" step is the single treasure source.
-  The "Логова" tab keeps the full roll log. Correcting the number does not
-  recompute dependent composition yet.
+  The "Логова" tab keeps the full roll log. Correcting nonhuman numbers does
+  not recompute dependent composition yet.
 - Imported AiF bestiary prices use the silver standard: AiF gold amounts are
   expressed in silver, AiF silver amounts in bronze. Creature hoards and their
   ledger entries use the same units. Keep the book’s Appendix IV cache as written.
