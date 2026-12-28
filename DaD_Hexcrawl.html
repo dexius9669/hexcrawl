@@ -6310,7 +6310,6 @@ function renderEncounter() {
         }
     }
     var treasure = st.treasure;
-    if (treasure && treasure.treasure) treasure = treasure.treasure;
     if (treasure && treasure.entries) {
         body += '<div class="enc-step"><div class="enc-label">Добыча</div><div class="enc-val">' + renderTreasure(treasure, 'enc') + '</div></div>';
     } else if (canInteract && P.lairs.canSearchParty(st)) {
@@ -6648,7 +6647,7 @@ function renderReinforcementActions(st) {
     } else if (article === 'elf' && !st.reinforcements) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-elf">Выделить эльфийский отряд</button></div>';
     }
-    if (state.lair && editingCurrentLair() && state.lair.population) {
+    if (st.lair?.population) {
         html += '<div class="psiu-actions"><button class="tool-btn" type="button" data-act="reinf-lair">Резерв логова</button></div>';
     }
     html += '<div class="psiu-fields"><label class="field"><span>Своя группа: численность</span><input type="number" id="encReinfCount" min="1" max="100000" inputmode="numeric" placeholder="не добавлять"></label>' +
@@ -6987,9 +6986,7 @@ function onEncClick(event) {
             if (!party) throw new Error('Эльфийский отряд ещё не сгенерирован.');
             continueEncounter({ reinforcements: { type: 'elf', party: party } });
         } else if (act === 'reinf-lair') {
-            var lair = state.lair;
-            if (!lair) throw new Error('Логово ещё не подготовлено.');
-            continueEncounter({ reinforcements: { type: 'lair', lair: lair } });
+            continueEncounter({ reinforcements: { type: 'lair' } });
         } else if (act === 'reinf-generic') {
             var count = readNumber($('encReinfCount'), 'Численность группы', 1, 100000, false);
             var minutes = readNumber($('encReinfMinutes'), 'Прибытие', 0, 100000, true);
@@ -7139,13 +7136,7 @@ function applyCorrection() {
 }
 
 function acceptEncounterUpdate(st) {
-    if (editingCurrentLair()) {
-        state.lairEncounter = st.lair ? st : null;
-        if (st.lair) {
-            st.lair = state.lair;
-            if (st.context?.lair && st.lair.treasure) st.treasure = st.lair.treasure;
-        }
-    }
+    if (editingCurrentLair()) state.lairEncounter = st.lair ? st : null;
     state.encounter = st;
 }
 
@@ -7171,8 +7162,8 @@ function prepareLairFromEncounter(open) {
         return;
     }
     if (st.lair) {
-        state.lair = st.lair.state || st.lair;
-        state.lairView = st.lair;
+        state.lair = st.lair;
+        state.lairView = st.lairView || st.lair;
         state.lairEncounter = st;
         syncLairFormToResult(st.articleId, (state.lairView && state.lairView.type && state.lairView.type.id) || (state.lair && state.lair.type && state.lair.type.id));
         renderLair();
@@ -7192,6 +7183,7 @@ function prepareLairFromEncounter(open) {
     if (st.context?.lair && st.treasure?.entries) full.treasure = view.treasure = st.treasure;
     state.lairEncounter = st;
     st.lair = full;
+    if (view !== full) st.lairView = view;
     syncLairFormToResult(articleId, full.type && full.type.id);
     renderEncounter();
     renderLair();
@@ -7208,7 +7200,7 @@ function switchTab(name) {
 
 function renderLairCompact(lair) {
     if (!lair) return '';
-    var view = lair.status === 'needs-decision' ? lair : lair;
+    var view = lair;
     var name = view.name || (view.articleId && BY_ID[view.articleId] ? BY_ID[view.articleId].name : 'Логово');
     var type = view.type && view.type.name ? view.type.name : '';
     var html = '<div class="psiu-lead">' + esc(name) + (type ? '<small>' + esc(type) + '</small>' : '') + '</div>';
@@ -7374,7 +7366,7 @@ function onLairClick(event) {
         } else if (act === 'lair-loot') {
             const rng = source();
             if ($('treasuryCount')) state.lair.treasuryRolls = readNumber($('treasuryCount'),'Броски казны',0,10000,false);
-            if (!state.lair.treasure) state.lair.treasure = P.lairs.resolvePartyLoot(P.lairs.loot(state.lair, rng), rng);
+            P.lairs.loot(state.lair, rng);
             if (state.lairEncounter?.context?.lair) {
                 state.lairEncounter.treasure = state.lair.treasure;
                 if (editingCurrentLair()) renderEncounter();
@@ -7427,6 +7419,7 @@ function applyLairDecisions() {
     var view = P.lairs.finish(full, values, source());
     state.lair = full;
     state.lairView = view;
+    if (state.lairEncounter) state.lairEncounter.lairView = view === full ? null : view;
     renderLair();
     if (editingCurrentLair()) renderEncounter();
 }

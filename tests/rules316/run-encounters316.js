@@ -924,19 +924,6 @@ test('подкрепления: эльфийский отряд выделяет
   assert.strictEqual(result.invariant, true);
 });
 
-test('подкрепления: резерв логова не создаёт вторую популяцию', () => {
-  const lair = P.encounters.prepareLair({
-    articleId: 'goblin',
-    generation: P.encounters.generate('goblin', { total: 90, location: 'lair', fae: { population: 90, bugbears: 15 } }, rng([])),
-    decisions: {}
-  }, { mainGuard: 20, sideEntrances: [] }, rng([]));
-  const reserves = P.reinforcements.lairReserves(lair, {});
-  const expected = lair.population.unassigned
-    .filter((u) => u.includedInTotal !== false)
-    .reduce((s, u) => s + u.count, 0);
-  assert.strictEqual(reserves.total, expected);
-});
-
 // ---------- ПОГОНЯ И УКРЫТИЯ ----------
 
 
@@ -1130,11 +1117,15 @@ test('сценарий: встреча внутри существующего �
   const generation = P.encounters.generate('goblin', {
     total: 90, location: 'lair', fae: { population: 90, bugbears: 15 }
   }, rng([]));
-  const lair = P.encounters.prepareLair({ articleId: 'goblin', generation, decisions: {} }, {
-    mainGuard: 20, sideEntrances: []
-  }, rng([]));
+  const site = P.lairs.fromEncounter({ articleId:'goblin', generation }, {
+    mainGuard:20, sideEntrances:[], deferTreasure:true, rng:rng([])
+  });
+  const lair = P.lairs.finish(site, {}, rng([]));
   assert.strictEqual(lair.status, 'ready');
   assert.strictEqual(lair.population.total, generation.total);
+  const reserves = P.reinforcements.lairReserves(lair, {});
+  const guards = lair.population.assigned.reduce((n, post) => n + post.count, 0);
+  assert.strictEqual(reserves.total + guards, generation.total);
 });
 
 test('сценарий: успешное уклонение без боя', () => {
@@ -1147,18 +1138,23 @@ test('сценарий: успешное уклонение без боя', () =
 });
 
 
-test('сценарий: необязательное логово и добыча без дублирования', () => {
-  const state = P.encounters.run({
-    mode: 'manual', articleId: 'goblin', location: 'lair',
-    fae: { population: 90, bugbears: 15 }, activity: 'positioned',
-    lair: { mainGuard: 20, sideEntrances: [] }, treasure: true
-  }, rng(Array(100).fill(1)));
-  assert.strictEqual(state.status, 'completed');
-  assert.strictEqual(state.lair.status, 'ready');
-  assert.strictEqual(state.lair.population.total, state.generation.total);
-  assert.ok(state.treasure);
-  assert.strictEqual(state.treasure.status, 'from-lair');
-  assert.strictEqual(state.lair.treasure.status, 'aggregate');
+test('сценарий: обыск в логове и повторное открытие используют один клад', () => {
+  const r = rng(Array(1000).fill(1));
+  const st = P.encounters.run({
+    mode:'manual', articleId:'goblin', context:{lair:true},
+    fae:{population:90, bugbears:15}, activity:'positioned'
+  }, r);
+  assert.strictEqual(st.lair, null);
+  st.lair = P.lairs.fromEncounter(st, {mode:'prepare', lairType:'camp', deferTreasure:true, rng:r});
+  P.lairs.finish(st.lair, {}, r);
+  assert.strictEqual(st.lair.status, 'ready');
+  assert.strictEqual(st.lair.population.total, st.generation.total);
+  assert.ok(!st.lair.treasure);
+  st.treasure = P.lairs.searchParty(st, r);
+  assert.strictEqual(st.treasure.multiplier, 2);
+  const updated = P.encounters.correct(st, {reaction:{}});
+  assert.strictEqual(P.lairs.loot(updated.lair, rng([])), st.treasure);
+  assert.strictEqual(P.lairs.searchParty(updated, rng([])), st.treasure);
 });
 
 test('процесс: обычная статья с бросаемой численностью не теряет namespace населения', () => {

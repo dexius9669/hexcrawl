@@ -12904,8 +12904,6 @@ var PSIU316 = (function () {
         if (opts.surprise !== undefined && (typeof opts.surprise !== 'object' || Array.isArray(opts.surprise))) throw new Error('surprise должен быть объектом');
         if (opts.reaction !== undefined && opts.reaction !== true && (typeof opts.reaction !== 'object' || Array.isArray(opts.reaction))) throw new Error('reaction должен быть объектом или true');
         if (opts.reinforcements !== undefined && (typeof opts.reinforcements !== 'object' || Array.isArray(opts.reinforcements))) throw new Error('reinforcements должен быть объектом');
-        if (opts.lair !== undefined && opts.lair !== true && (typeof opts.lair !== 'object' || Array.isArray(opts.lair))) throw new Error('lair должен быть объектом или true');
-        if (opts.treasure !== undefined && opts.treasure !== true && (typeof opts.treasure !== 'object' || Array.isArray(opts.treasure))) throw new Error('treasure должен быть объектом или true');
         return true;
     }
 
@@ -13022,7 +13020,7 @@ var PSIU316 = (function () {
             out.detection = null;
             out.surprise = null;
             out.reaction = null;
-            out.lair = null;
+            out.lair = out.lairView = null;
             out.treasure = null;
             if (out.stage !== 'time' && out.stage !== 'check' && out.stage !== 'table') out.stage = 'generation';
         }
@@ -13051,7 +13049,7 @@ var PSIU316 = (function () {
             out.detection = null;
             out.surprise = null;
             out.reaction = null;
-            if (['placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'done'].indexOf(out.stage) >= 0) out.stage = 'placement';
+            if (['placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'done'].indexOf(out.stage) >= 0) out.stage = 'placement';
         }
         if (patch.activitySum !== undefined) {
             if (!isWholeNumber(patch.activitySum) || patch.activitySum < 2 || patch.activitySum > 12) throw new Error('activitySum должен быть 2–12');
@@ -13085,8 +13083,6 @@ var PSIU316 = (function () {
         if (patch.surprise !== undefined) out.input.surprise = ii5Clone(patch.surprise);
         if (patch.reaction !== undefined) out.input.reaction = ii5Clone(patch.reaction);
         if (patch.reinforcements !== undefined) out.input.reinforcements = ii5Clone(patch.reinforcements);
-        if (patch.lair !== undefined) out.input.lair = ii5Clone(patch.lair);
-        if (patch.treasure !== undefined) out.input.treasure = ii5Clone(patch.treasure);
         if (patch.evasion !== undefined) out.input.evasion = Boolean(patch.evasion);
         if (patch.contactAfterSigns !== undefined) out.input.contactAfterSigns = Boolean(patch.contactAfterSigns);
         if (patch.confrontation !== undefined) out.input.confrontation = Boolean(patch.confrontation);
@@ -13094,7 +13090,7 @@ var PSIU316 = (function () {
             var pendingKind = out.pending.kind;
             if (pendingKind === 'terrain' && (patch.terrain !== undefined || patch.periodTerrain !== undefined || patch.night !== undefined || patch.time !== undefined || patch.timePeriod !== undefined || patch.timeRoll !== undefined)) out.pending = null;
             if (pendingKind === 'context' && patch.context !== undefined) out.pending = null;
-            if ((pendingKind === 'decisions' || pendingKind === 'lair' || pendingKind === 'treasure' || pendingKind === 'reinforcements') && patch.decisions !== undefined) out.pending = null;
+            if ((pendingKind === 'decisions' || pendingKind === 'reinforcements') && patch.decisions !== undefined) out.pending = null;
             if (pendingKind === 'article' && (patch.articleId !== undefined || patch.known !== undefined || patch.localEncounter !== undefined || patch.column !== undefined)) out.pending = null;
             if (pendingKind === 'placement' && (patch.placement !== undefined || patch.parts !== undefined || patch.total !== undefined)) out.pending = null;
         }
@@ -13121,10 +13117,15 @@ var PSIU316 = (function () {
         return out;
     }
 
+    // Продолжение встречи не меняет уже подготовленное логово и добычу.
+    function copyEncounter({lair, lairView, treasure, ...scene}) {
+        return {...ii5Clone(scene), lair, lairView, treasure};
+    }
+
     function encounterAdvance(state, patch, rng) {
         if (!state || state.kind !== 'encounter') throw new Error('Нужно состояние встречи');
         rng = rng || createRollSource([]);
-        var out = ii5Clone(state);
+        var out = copyEncounter(state);
         encounterApplyPatch(out, patch);
         var before = rng.log() ? rng.log().length : 0;
         var guard = 0;
@@ -13445,65 +13446,12 @@ var PSIU316 = (function () {
                     else if (r.type === 'tengu') out.reinforcements = reinforcementsTengu(r, rng);
                     else if (r.type === 'goblin') out.reinforcements = reinforcementsGoblin(r, rng);
                     else if (r.type === 'elf') out.reinforcements = reinforcementsElf(r.party, r);
-                    else if (r.type === 'lair') out.reinforcements = reinforcementsLairReserves(r.lair, r);
+                    else if (r.type === 'lair') out.reinforcements = reinforcementsLairReserves(out.lair, r);
                     else out.reinforcements = reinforcementsResolve(r, rng);
                     if (out.reinforcements && (out.reinforcements.status === 'needs-context' || out.reinforcements.status === 'needs-decision')) {
                         encounterPause(out, 'referee', 'reinforcements', out.reinforcements.needs || [], { reinforcements: out.reinforcements });
                         return encounterCapture(out, rng, before);
                     }
-                }
-                out.stage = 'lair';
-                continue;
-            }
-            if (stage === 'lair') {
-                if (out.input.lair && !out.lair) {
-                    var lairResult = encounterPrepareLair(out, out.input.lair, rng);
-                    out.lair = lairResult;
-                    if (lairResult && (lairResult.status === 'needs-decision' || lairResult.status === 'invalid')) {
-                        encounterPause(out, 'referee', 'lair', lairResult.decisions || [], { lair: lairResult });
-                        return encounterCapture(out, rng, before);
-                    }
-                } else if (out.lair && (out.lair.status === 'needs-decision' || out.lair.status === 'invalid')) {
-                    if (!out.decisions || !Object.keys(out.decisions).length) {
-                        encounterPause(out, 'referee', 'lair', out.lair.decisions || [], { lair: out.lair });
-                        return encounterCapture(out, rng, before);
-                    }
-                    var resumed = lairFinish(out.lair.state || out.lair, out.decisions, rng);
-                    if (resumed.status === 'needs-decision' || resumed.status === 'invalid') resumed.state = out.lair.state || out.lair;
-                    out.lair = resumed;
-                    if (resumed.status === 'needs-decision' || resumed.status === 'invalid') {
-                        encounterPause(out, 'referee', 'lair', resumed.decisions || [], { lair: resumed });
-                        return encounterCapture(out, rng, before);
-                    }
-                }
-                out.stage = 'treasure';
-                continue;
-            }
-            if (stage === 'treasure') {
-                if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid')
-                    && out.treasure.state && out.decisions && Object.keys(out.decisions).length) {
-                    var resumedTreasure = lairFinish(out.treasure.state, out.decisions, rng);
-                    if (resumedTreasure.status === 'needs-decision' || resumedTreasure.status === 'invalid') {
-                        resumedTreasure.state = out.treasure.state;
-                        out.treasure = resumedTreasure;
-                    } else {
-                        out.treasure = { status: 'prepared', treasure: resumedTreasure.treasure, lair: resumedTreasure, rng: true, note: 'Добыча собрана через логово; население повторно не бросалось' };
-                    }
-                }
-                if (out.input.treasure && !out.treasure) {
-                    if (out.lair && out.lair.treasure && out.lair.treasure.status !== 'not-created' && out.lair.treasure.status !== 'none') {
-                        out.treasure = { status: 'from-lair', treasure: out.lair.treasure, rng: false, note: 'Добыча уже собрана логовом; второй сбор не создаётся' };
-                    } else {
-                        out.treasure = encounterPrepareTreasure(out, out.input.treasure, rng);
-                    }
-                    if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid' || out.treasure.status === 'locked')) {
-                        encounterPause(out, 'referee', 'treasure', out.treasure.decisions || [], { treasure: out.treasure });
-                        return encounterCapture(out, rng, before);
-                    }
-                }
-                if (out.treasure && (out.treasure.status === 'needs-decision' || out.treasure.status === 'invalid' || out.treasure.status === 'locked')) {
-                    encounterPause(out, 'referee', 'treasure', out.treasure.decisions || [], { treasure: out.treasure });
-                    return encounterCapture(out, rng, before);
                 }
                 var finalStatus = out.contact && out.contact.status === 'direct' ? 'direct' : 'completed';
                 if (out.input.confrontation && !out.contact) finalStatus = 'direct';
@@ -13518,26 +13466,20 @@ var PSIU316 = (function () {
     function encounterCorrect(state, patch) {
         if (!state || state.kind !== 'encounter') throw new Error('Нужно состояние встречи');
         if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Поправка должна быть объектом');
-        var out = ii5Clone(state);
-        var order = ['time', 'check', 'table', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'done'];
+        var out = copyEncounter(state);
         function invalidateFrom(stageName) {
-            var index = order.indexOf(stageName);
-            if (index < 0) throw new Error('Неизвестная стадия: ' + stageName);
-            var fields = {
-                time: ['time', 'timePeriod', 'timeRoll', 'terrain', 'check', 'table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                check: ['check', 'table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                table: ['table', 'articleId', 'generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                generation: ['generation', 'activity', 'placement', 'detection', 'surprise', 'reaction', 'reinforcements', 'lair', 'treasure', 'contact', 'terminal'],
-                activity: ['activity', 'placement', 'terminal'],
-                placement: ['placement', 'detection', 'contact', 'terminal'],
-                detection: ['detection', 'contact', 'terminal'],
-                surprise: ['surprise', 'terminal'],
-                reaction: ['reaction', 'terminal'],
-                reinforcements: ['reinforcements', 'terminal'],
-                lair: ['lair', 'treasure', 'terminal'],
-                treasure: ['treasure', 'terminal']
-            };
-            (fields[stageName] || []).forEach(function (field) { out[field] = null; });
+            const beforeParty = ['time', 'check', 'table', 'generation'];
+            const index = beforeParty.indexOf(stageName);
+            if (index >= 0) {
+                for (const field of beforeParty.slice(index)) out[field] = null;
+                if (index === 0) out.timePeriod = out.timeRoll = out.terrain = null;
+                if (index <= 2) out.articleId = null;
+                out.activity = out.placement = out.detection = out.surprise = out.reaction = null;
+                out.reinforcements = out.lair = out.lairView = out.treasure = null;
+            } else {
+                out[stageName] = null;
+                if (stageName === 'placement') out.detection = null;
+            }
             out.stage = stageName;
             out.status = 'started';
             out.paused = false;
@@ -13599,7 +13541,7 @@ var PSIU316 = (function () {
                 out.input.total = patch.total;
                 out.input.knownPopulation = true;
                 out.decisions = {};
-                out.generation = out.lair = out.treasure = null;
+                out.generation = out.lair = out.lairView = out.treasure = null;
                 out.stage = 'generation';
             } else {
                 out.stage = out.generation.status === 'resolved' ? 'placement' : 'generation';
@@ -13690,12 +13632,6 @@ var PSIU316 = (function () {
         } else if (patch.reinforcements !== undefined) {
             out.input.reinforcements = ii5Clone(patch.reinforcements);
             invalidateFrom('reinforcements');
-        } else if (patch.lair !== undefined) {
-            out.input.lair = ii5Clone(patch.lair);
-            invalidateFrom('lair');
-        } else if (patch.treasure !== undefined) {
-            out.input.treasure = ii5Clone(patch.treasure);
-            invalidateFrom('treasure');
         } else {
             throw new Error('Поправка не меняет ни одного зависимого поля');
         }
@@ -13730,33 +13666,6 @@ var PSIU316 = (function () {
         }
     }
 
-    function encounterPrepareLair(state, options, rng) {
-        if (!state || !state.generation) throw new Error('Логово готовится после генерации отряда');
-        var opts = typeof options === 'object' && options ? ii5Clone(options) : {};
-        var articleId = state.articleId;
-        var lairOptions = Object.assign({}, opts, { articleId: articleId, mode: opts.mode || 'visit', rng: rng || createRollSource([]) });
-        var lairState = lairFromEncounter(state, lairOptions);
-        if (lairState.status === 'not-applicable') return lairState;
-        var decisions = opts.decisions || state.decisions || {};
-        var finished = lairFinish(lairState, decisions, lairOptions.rng);
-        if (finished.status === 'needs-decision' || finished.status === 'invalid') finished.state = lairState;
-        return finished;
-    }
-
-    function encounterGenerateLairTreasure(lair, decisions, rng) {
-        var clone = ii5Clone(lair);
-        clone.encounterLinked = false;
-        clone.knownTreasure = null;
-        clone.treasure = null;
-        clone.generated.treasure = false;
-        var finished = lairFinish(clone, decisions || {}, rng || createRollSource([]));
-        if (finished.status === 'needs-decision' || finished.status === 'invalid' || finished.status === 'locked') {
-            finished.state = clone;
-            return finished;
-        }
-        return { status: 'prepared', treasure: finished.treasure, lair: finished, rng: true, note: 'Добыча собрана через логово; население повторно не бросалось' };
-    }
-
     // Обыск участников не требует создания места, входов или караула.
     function canSearchParty(st) {
         if (!st.generation?.total || partyNeedsDecision(st.generation) || !st.articleId) return false;
@@ -13772,11 +13681,20 @@ var PSIU316 = (function () {
         return loot;
     }
 
+    function lairLoot(lair, rng) {
+        if (!lair.treasure) {
+            const loot = lairBuildTreasure(lair, lair.values, rng) || {status:'none', entries:[]};
+            lair.treasure = resolvePartyLoot(loot, rng);
+        }
+        return lair.treasure;
+    }
+
     function searchParty(st, rng) {
         if (st.treasure) return st.treasure;
         if (!canSearchParty(st)) throw Error('Нет описанной процедуры обыска.');
         const g = st.generation;
         const outside = !lairEncounterInLair(st, g);
+        if (!outside && st.lair?.status === 'ready') return lairLoot(st.lair, rng);
         if (!outside && st.lair?.treasure) return st.lair.treasure;
         const byRole = {};
         for (const part of g.parts || []) byRole[part.key] = (byRole[part.key] || 0) + part.count;
@@ -13791,22 +13709,6 @@ var PSIU316 = (function () {
         resolvePartyLoot(loot,rng);
         if (!outside && st.lair) st.lair.treasure = loot;
         return loot;
-    }
-
-    function encounterPrepareTreasure(state, options, rng) {
-        var opts = typeof options === 'object' && options ? options : {};
-        if (state.treasure && state.treasure.status === 'from-lair') return state.treasure;
-        if (state.lair && state.lair.treasure && state.lair.treasure.status !== 'not-created' && state.lair.treasure.status !== 'none') {
-            return { status: 'from-lair', treasure: state.lair.treasure, rng: false, note: 'Добыча уже собрана логовом; второй сбор не создаётся' };
-        }
-        if (state.lair && state.lair.status === 'needs-decision' && !state.lair.state) return state.lair;
-        var lair = state.lair ? (state.lair.state || state.lair) : encounterPrepareLair(state, Object.assign({}, opts, { mode: 'visit' }), rng);
-        if (lair.status === 'not-applicable') return { status: 'not-applicable', note: lair.note, rng: false };
-        if (lair.status === 'needs-decision' || lair.status === 'invalid' || lair.status === 'locked') return lair;
-        if (lair.treasure && lair.treasure.status !== 'not-created' && lair.treasure.status !== 'none') {
-            return { status: 'prepared', treasure: lair.treasure, lair: lair, rng: false, note: 'Добыча уже собрана логовом' };
-        }
-        return encounterGenerateLairTreasure(lair, opts.decisions || state.decisions || {}, rng);
     }
 
     function encounterRun(opts, rng) {
@@ -14247,8 +14149,6 @@ var PSIU316 = (function () {
         surprise: encounterSurprise,
         reaction: encounterReaction,
         place: encounterPlace,
-        prepareLair: encounterPrepareLair,
-        prepareTreasure: encounterPrepareTreasure,
         start: encounterStart,
         advance: encounterAdvance,
         run: encounterRun,
@@ -14408,8 +14308,7 @@ var PSIU316 = (function () {
             },
             start: lairStart,
             finish: lairFinish,
-            partyNeedsDecision, canSearchParty, searchParty, resolvePartyLoot,
-            loot: (lair,rng) => lair.treasure || lairBuildTreasure(lair,lair.values,rng) || {status:'none',entries:[]},
+            partyNeedsDecision, canSearchParty, searchParty, loot: lairLoot,
             create: lairCreate,
             fromEncounter: lairFromEncounter,
             fromPopulation: lairFromPopulation,
