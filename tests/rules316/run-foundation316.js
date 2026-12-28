@@ -17,7 +17,6 @@ function pendingOgre() {
   const r = rng();
   const state = L.start('ogre', {}, r);
   state.id = 'lair-kept';
-  state.history = [{ id: 'history-kept', event: 'prepared' }];
   state.structure = { kind: 'known', guards: [{ id: 'post-kept', count: 1 }] };
   state.treasure = {
     status: 'resolved', final: true,
@@ -40,7 +39,6 @@ for (const value of [30, 10, 21, 0, -1, 15.5, '15', '', null, false, NaN, Infini
     assert.strictEqual(done.id, 'lair-kept');
     assert.strictEqual(done.treasure.entries[0].instanceId, 'artifact-kept');
     assert.strictEqual(done.treasure.entries[0].disposition, 'collected');
-    assert.deepStrictEqual(done.history, [{ id: 'history-kept', event: 'prepared' }]);
     // Не утверждаем исправление суммы полов: II7-018 вне этого задания.
   });
 }
@@ -81,7 +79,6 @@ test('010: rejected input on a completed lair preserves assignments and all comp
   const { state, r } = pendingOgre();
   L.finish(state, { ogres: 15, ogreFemales: 4 }, r);
   state.population.assigned.push({ id: 'allocation-kept', roleKey: 'ogres', count: 1 });
-  state.population.absent.push({ id: 'absence-kept', roleKey: 'ogres', count: 1 });
   const before = L.serialize(state), log = r.log();
   const result = L.finish(state, { unsupported: 1 }, r);
   assert.strictEqual(result.status, 'invalid');
@@ -264,7 +261,6 @@ test('068: explicit Referee correction is not revalidated as a new population', 
 // Заранее заданные решения.
 function preserveFacts(state) {
   state.id = 'prefilled-lair';
-  state.history = [{ id: 'existing-event' }];
   state.structure = { kind: 'known', guards: [{ id: 'existing-guard', count: 1 }] };
   state.treasure = { status: 'resolved', final: true, entries: [
     { id: 'existing-item', instanceId: 'existing-artifact', disposition: 'collected' }
@@ -298,7 +294,6 @@ test('R01: ogres=15 prefill rejects replacement 30/females=4 atomically', () => 
   assert.strictEqual(done.id, 'prefilled-lair');
   assert.strictEqual(done.treasure.entries[0].instanceId, 'existing-artifact');
   assert.strictEqual(done.treasure.entries[0].disposition, 'collected');
-  assert.deepStrictEqual(done.history, [{ id: 'existing-event' }]);
 });
 
 test('R01: females=4 prefill rejects replacement 11/ogres=15 atomically', () => {

@@ -96,7 +96,7 @@ assert.equal(P.travel.planDay({method:'cart',terrain:'mountains'}).travelled,0);
 const raidRng = rng([1]);
 const raid = P.encounters.run({mode:'manual',articleId:'troll',kind:'small-raid',skipActivity:true,
     fae:{lords:2,rankPerLord:10,lordMagic:[true,false]}},raidRng);
-const pop = P.lairs.population.fromParty(raid.generation.party);
+const pop = P.lairs.population.known(raid.generation.party);
 assert.equal(pop.byRole['allied-spellcaster'],1);
 assert.equal(pop.roles.find(r=>r.key==='allied-spellcaster').creatureId,'human-spellcaster');
 assert.equal(raidRng.used(),1);

@@ -7398,7 +7398,7 @@ var PSIU316 = (function () {
         return { status: inLair ? 'in-lair' : 'outside', articleId: articleId, mode: mode, inLair: inLair, rng: opts.roll === undefined, roll: two, source: source };
     }
 
-    // ---------- population ledger ----------
+    // ---------- Население и караул ----------
 
     function lairClone(value) {
         return JSON.parse(JSON.stringify(value));
@@ -7419,179 +7419,53 @@ var PSIU316 = (function () {
         return role;
     }
 
-    function lairHasLedger(source) {
-        return source && typeof source === 'object' && !Array.isArray(source) && ['assigned', 'absent', 'casualties', 'conservation', 'unassigned'].some(function (key) { return key in source; });
-    }
-
     function lairPopulationSource(source) {
-        if (!source || typeof source !== 'object' || lairHasLedger(source)) return source;
-        var nested = source.population;
-        // Numerical/roll summaries cannot supersede parts. A purported ledger is
-        // selected even when malformed, so canonical validation must reject it.
-        if (Array.isArray(nested) || (nested && typeof nested === 'object' && (lairHasLedger(nested) || 'roles' in nested || 'parts' in nested))) return nested;
-        return source;
-    }
-
-    function lairPartyFacts(party) {
-        var facts = {};
-        // These are projections of the canonical roles, not independent inhabitants.
-        var projections = ['parts', 'roles', 'population', 'leaders', 'magi', 'allies', 'subordinates', 'mounts', 'separate', 'magicCandidates'];
-        Object.keys(party).forEach(function (key) {
-            if (projections.indexOf(key) < 0) facts[key] = party[key];
-        });
-        ['engaged', 'remainder'].forEach(function (key) {
-            if (facts[key] && typeof facts[key] === 'object') facts[key] = lairPartyFacts(facts[key]);
-        });
-        return lairClone(facts);
-    }
-
-    function lairMergePartyFacts(recorded, added) {
-        if (recorded === undefined) return added;
-        // Fill missing fields in nested objects. Recorded arrays and scalar values take precedence.
-        if (recorded === null || added === null ||
-            typeof recorded !== 'object' || typeof added !== 'object' ||
-            Array.isArray(recorded) || Array.isArray(added)) return recorded;
-        var merged = { ...recorded, ...added };
-        Object.keys(recorded).forEach(function (key) {
-            if (Object.prototype.hasOwnProperty.call(added, key)) {
-                merged[key] = lairMergePartyFacts(recorded[key], added[key]);
-            }
-        });
-        return merged;
-    }
-
-    function lairPopulationFacts(pop, source) {
-        if (!source || Array.isArray(source) || lairHasLedger(source) || !source.kind) return pop;
-        pop.meta = pop.meta || {};
-        if (source.people && !source.party) {
-            pop.meta.party = lairMergePartyFacts(pop.meta.party, lairPartyFacts(source));
-        } else {
-            if (!pop.meta.encounter) {
-                var facts = {};
-                Object.keys(source).forEach(function (key) {
-                    if (['parts', 'roles', 'population', 'party', 'treasure'].indexOf(key) < 0) facts[key] = source[key];
-                });
-                pop.meta.encounter = lairClone(facts);
-            }
-            if (source.party) pop.meta.party = lairMergePartyFacts(pop.meta.party, lairPartyFacts(source.party));
-        }
-        return pop;
+        if (source?.assigned) return source;
+        const nested = source?.population;
+        return Array.isArray(nested) || nested?.roles || nested?.parts ? nested : source;
     }
 
     function lairPopulation(source, meta) {
-        var original = source;
-        source = lairPopulationSource(source);
-        var defaults = { source: 'known', rng: false, note: 'Известное население имеет преимущество перед случайной генерацией' };
-        // A recorded ledger is canonical data, not a request to create new roles.
-        if (lairHasLedger(source)) {
-            var restored = lairClone(source);
-            restored.roles = restored.roles || restored.parts;
-            if (restored.meta === undefined) restored.meta = Object.assign(defaults, lairClone(meta || {}));
-            return lairPopulationFacts(lairRefreshPopulation(restored), original);
-        }
-        var parts = source && (source.roles || source.parts) ? (source.roles || source.parts) : source;
+        const data = lairPopulationSource(source);
+        const parts = data?.roles || data?.parts || data;
         if (!Array.isArray(parts)) throw new Error('Население логова должно быть списком ролей или отрядом с parts');
-        var roles = parts.map(lairRole);
-        var pop = {
-            roles: roles,
-            total: roles.reduce(function (s, r) { return s + r.count; }, 0),
-            assigned: [],
-            absent: [],
-            meta: Object.assign(defaults, lairClone(meta || {}))
-        };
-        return lairPopulationFacts(lairRefreshPopulation(pop), original);
+        return lairRefreshPopulation({
+            roles: parts.map(lairRole),
+            assigned: lairClone(data.assigned || []),
+            meta: lairClone(data.meta || meta || {})
+        });
     }
 
-    function lairRoleMap(pop) {
-        var map = Object.create(null);
-        pop.roles.forEach(function (r) { map[r.key] = r; });
-        return map;
-    }
-
-    function lairAssignedCount(pop, roleKey) {
-        return pop.assigned.filter(function (a) { return a.roleKey === roleKey; }).reduce(function (s, a) { return s + a.count; }, 0);
-    }
-
-    function lairAbsentCount(pop, roleKey) {
-        return pop.absent.filter(function (a) { return a.roleKey === roleKey; }).reduce(function (s, a) { return s + a.count; }, 0);
-    }
-
-    function lairRemaining(pop, roleKey) {
-        var role = lairRoleMap(pop)[roleKey];
-        if (!role) return 0;
-        return role.count - lairAssignedCount(pop, roleKey) - lairAbsentCount(pop, roleKey);
-    }
-
+    // Каждый пост занимает часть конкретной роли. Король и прочие отдельные
+    // обитатели сохраняются в составе, но не увеличивают основную численность.
     function lairRefreshPopulation(pop) {
-        // Validate canonical facts completely before changing any derived cache.
-        if (!pop || !Array.isArray(pop.roles) || !Array.isArray(pop.assigned) || !Array.isArray(pop.absent)) throw new Error('Повреждён журнал населения');
-        var keys = Object.create(null);
-        pop.roles.forEach(function (role) {
-            if (!role || typeof role.key !== 'string' || !role.key.length || keys[role.key]) throw new Error('Неверная или повторная роль населения');
-            if (!Number.isSafeInteger(role.count) || role.count < 0) throw new Error('Неверная численность роли ' + role.key);
-            keys[role.key] = role;
-        });
-        function validateEntries(entries) {
-            if (!Array.isArray(entries)) throw new Error('Повреждены записи журнала населения');
-            entries.forEach(function (entry) {
-                if (!entry || !Object.prototype.hasOwnProperty.call(keys, entry.roleKey) || !Number.isSafeInteger(entry.count) || entry.count < 0) throw new Error('Неверное распределение населения или ссылка на роль');
-            });
+        const byRole = Object.create(null);
+        let total = 0, separate = 0;
+        for (const role of pop.roles) {
+            if (!role || typeof role.key !== 'string' || !role.key || Object.hasOwn(byRole, role.key))
+                throw new Error('Неверная или повторная роль населения');
+            if (!Number.isSafeInteger(role.count) || role.count < 0)
+                throw new Error('Неверная численность роли ' + role.key);
+            byRole[role.key] = role.count;
+            if (role.includedInTotal === false) separate += role.count;
+            else total += role.count;
         }
-        validateEntries(pop.assigned);
-        validateEntries(pop.absent);
-        if (pop.casualties !== undefined) validateEntries(pop.casualties);
-        pop.roles.forEach(function (role) {
-            if (lairRemaining(pop, role.key) < 0) throw new Error('Распределение превышает население роли ' + role.key);
-        });
-        var allTotal = pop.roles.reduce(function (s, r) { return s + r.count; }, 0);
-        var total = pop.roles.filter(function (r) { return r.includedInTotal !== false; }).reduce(function (s, r) { return s + r.count; }, 0);
-        pop.allTotal = allTotal;
-        pop.total = total;
-        pop.separateTotal = allTotal - total;
-        pop.unassigned = pop.roles.map(function (role) {
-            var free = lairRemaining(pop, role.key);
-            if (free < 0) throw new Error('Распределение превышает население роли ' + role.key);
-            return { roleKey: role.key, label: role.label, count: free, includedInTotal: role.includedInTotal !== false };
-        }).filter(function (u) { return u.count > 0; });
-        function bucket(included) {
-            var assigned = 0;
-            var absent = 0;
-            var unassigned = 0;
-            pop.roles.forEach(function (role) {
-                var isIncluded = role.includedInTotal !== false;
-                if (isIncluded !== included) return;
-                var a = lairAssignedCount(pop, role.key);
-                var ab = lairAbsentCount(pop, role.key);
-                assigned += a;
-                absent += ab;
-                unassigned += role.count - a - ab;
-            });
-            return { assigned: assigned, absent: absent, unassigned: unassigned, total: assigned + absent + unassigned };
+        const free = Object.assign(Object.create(null), byRole);
+        for (const post of pop.assigned) {
+            if (!post || !Object.hasOwn(free, post.roleKey) || !Number.isSafeInteger(post.count) || post.count < 0)
+                throw new Error('Неверное назначение караула');
+            free[post.roleKey] -= post.count;
+            if (free[post.roleKey] < 0) throw new Error('Распределение превышает население роли ' + post.roleKey);
         }
-        var main = bucket(true);
-        var separate = bucket(false);
-        pop.conservation = {
-            total: total,
-            assigned: main.assigned,
-            unassigned: main.unassigned,
-            absent: main.absent,
-            ok: main.assigned + main.unassigned + main.absent === total && separate.assigned + separate.unassigned + separate.absent === pop.separateTotal,
-            separate: separate,
-            allTotal: allTotal,
-            byRole: pop.roles.map(function (role) {
-                var a = lairAssignedCount(pop, role.key);
-                var ab = lairAbsentCount(pop, role.key);
-                return { roleKey: role.key, total: role.count, assigned: a, unassigned: role.count - a - ab, absent: ab, includedInTotal: role.includedInTotal !== false };
-            })
-        };
-        pop.byRole = {};
-        pop.roles.forEach(function (role) { pop.byRole[role.key] = role.count; });
-        return pop;
+        const unassigned = pop.roles.filter(r => free[r.key] > 0).map(r => ({
+            roleKey:r.key, label:r.label, count:free[r.key], includedInTotal:r.includedInTotal !== false
+        }));
+        return Object.assign(pop, {total, separateTotal:separate, allTotal:total+separate, byRole, unassigned});
     }
 
     function lairAllocate(pop, posts) {
         var out = lairClone(pop);
-        lairRefreshPopulation(out);
+        const free = new Map(out.unassigned.map(r => [r.roleKey, r.count]));
         var allocations = [];
         var shortages = [];
         var requests = Object.create(null);
@@ -7615,8 +7489,10 @@ var PSIU316 = (function () {
             if (previous) return;
             requests[id] = { roleKey: post.roleKey, count: requested };
             if (requested === 0 && !existing) return;
-            var used = existing ? existing.count : Math.min(requested, lairRemaining(out, post.roleKey));
+            const available = free.get(post.roleKey) || 0;
+            const used = existing ? existing.count : Math.min(requested, available);
             if (!existing && used > 0) {
+                free.set(post.roleKey, available - used);
                 var assignmentId = id;
                 var suffix = 2;
                 while (out.assigned.some(function (a) { return a.id === assignmentId; })) assignmentId = id + '-assignment-' + suffix++;
@@ -7649,11 +7525,6 @@ var PSIU316 = (function () {
 
     function lairGuardAssignments(pop) {
         return pop.assigned.map(function (a) { return Object.assign({}, a, { postId: a.postId || a.id, label: a.postLabel || a.postId || a.id }); });
-    }
-
-    function lairConservation(pop) {
-        lairRefreshPopulation(pop);
-        return pop.conservation;
     }
 
     // ---------- guard Rune patterns ----------
@@ -7859,8 +7730,8 @@ var PSIU316 = (function () {
         if (!party) throw new Error('Нужен отряд');
         var source = lairPopulationSource(party);
         var metaInfo = Object.assign({ source: 'fae-party', rng: false, partyKind: party.kind, partyPeople: party.people }, meta || {});
-        var population = source !== party || lairHasLedger(source) ? lairPopulation(party, metaInfo) : null;
-        if (!population && !Array.isArray(source) && !source.parts && !source.roles) {
+        const prepared = Array.isArray(source.assigned);
+        if (!Array.isArray(source) && !source.parts && !source.roles) {
             return {
                 status: party.status || 'needs-decision',
                 party: party,
@@ -7870,14 +7741,14 @@ var PSIU316 = (function () {
                 source: party.source || null
             };
         }
-        if (party.status && party.status !== 'ready' && party.status !== 'resolved' && !lairHasLedger(source)) {
+        if (party.status && party.status !== 'ready' && party.status !== 'resolved' && !prepared) {
             return { status: party.status, party: party, decisions: party.decisions || [], issues: party.issues || [], source: party.source || null };
         }
         return {
             status: 'ready',
-            population: population || lairPopulation(party, metaInfo),
+            population: lairPopulation(party, metaInfo),
             party: lairClone(party),
-            generated: !lairHasLedger(source),
+            generated: !prepared,
             decisions: [],
             issues: lairClone(party.issues || [])
         };
@@ -8231,7 +8102,7 @@ var PSIU316 = (function () {
 
     function lairPopulationFor(articleId, opts, rng) {
         opts = opts || {};
-        if (opts.encounter && (opts.encounter.parts || opts.encounter.roles || opts.encounter.population || lairHasLedger(opts.encounter))) {
+        if (opts.encounter && (opts.encounter.parts || opts.encounter.roles || opts.encounter.population)) {
             return {
                 status: 'ready',
                 population: lairPopulation(opts.encounter, { source: 'encounter', rng: false, generated: false }),
@@ -8851,7 +8722,6 @@ var PSIU316 = (function () {
             }
         }
         if (opts.treasure !== undefined) state.knownTreasure = opts.treasure;
-        else if (opts.encounter) state.encounterLinked = true;
         if (opts.traps) state.traps = opts.traps;
         if (opts.defenders) state.defenders = opts.defenders;
         if (opts.maintainers) state.maintainers = opts.maintainers;
@@ -8860,7 +8730,6 @@ var PSIU316 = (function () {
         if (opts.treasuryRolls !== undefined) state.treasuryRolls = opts.treasuryRolls;
         if (opts.hoards !== undefined) state.hoardCount = opts.hoards;
         if (opts.communalTreasure) state.communalTreasure = opts.communalTreasure;
-        if (opts.removedTreasure) state.removedTreasure = opts.removedTreasure;
         if (opts.artifactState) state.artifactState = opts.artifactState;
         var check = lairValidateDecisions(state, initialValues);
         if (check.errors.length) {
@@ -9767,8 +9636,6 @@ var PSIU316 = (function () {
             state.generated.treasure = state.treasure.status !== 'needs-decision';
         }
         state.values = values;
-        if (state.removedTreasure && state.treasure) state.treasure.removed = state.removedTreasure;
-        state.reinforcements = (state.population.unassigned || []).filter(function (u) { return u.includedInTotal !== false; }).map(function (u) { return { roleKey: u.roleKey, label: u.label, count: u.count }; });
         state.status = 'ready';
         if (state.treasure && state.treasure.status === 'needs-decision') {
             state.generated.treasure = false;
@@ -9786,7 +9653,7 @@ var PSIU316 = (function () {
 
     function lairEncounterHasExplicitPopulation(generation) {
         if (!generation) return false;
-        if (Array.isArray(generation) || lairHasLedger(generation) || Array.isArray(generation.roles)) return true;
+        if (Array.isArray(generation) || Array.isArray(generation.roles)) return true;
         var source = lairPopulationSource(generation);
         return Boolean(source && source !== generation);
     }
@@ -9873,15 +9740,9 @@ var PSIU316 = (function () {
         var state = lairStart(articleId, copy, rng);
         if (lairEncounterInLair(encounter, generation)) state.firstPresence = generation.result?.treasureRoll;
         if (state.status === 'not-applicable') return state;
-        state.encounterLinked = true;
         if (opts.treasure !== undefined) state.treasure = state.knownTreasure = lairClone(opts.treasure);
         if (copy.population !== undefined) state.generated.population = false;
         return state;
-    }
-
-    function lairFromPopulation(articleId, population, opts) {
-        var copy = Object.assign({}, opts || {}, { population: population, mode: (opts && opts.mode) || 'prepare' });
-        return lairStart(articleId, copy, createRollSource([]));
     }
 
     function lairCorrectPopulation(lair, corrections) {
@@ -9895,7 +9756,6 @@ var PSIU316 = (function () {
             if (!role) throw new Error('Неизвестная роль: ' + (c.roleKey || c.key));
             role.count = wholeCount(c.count, role.label);
         });
-        // Assignments and absences are accepted facts, not derived allocations.
         lairRefreshPopulation(out.population);
         var recalculated = [];
         var conflicts = [];
@@ -9967,7 +9827,6 @@ var PSIU316 = (function () {
             note: 'Конфликт исправления населения: требуется согласование Рефери. Существующие факты сохранены.',
             recalculated: [], invalidated: []
         };
-        out.reinforcements = out.population.unassigned.filter(function (u) { return u.includedInTotal !== false; }).map(function (u) { return { roleKey: u.roleKey, label: u.label, count: u.count }; });
         out.recalculated = (out.recalculated || []).concat(recalculated);
         return { status: 'updated', lair: out, recalculated: recalculated, invalidated: [] };
     }
@@ -9997,8 +9856,7 @@ var PSIU316 = (function () {
     function lairDeserialize(json) {
         var out = JSON.parse(json);
         if (out.version !== VERSION) throw new Error('Неподдерживаемая версия логова: ' + out.version);
-        // Campaign references are resolved by PSIUCampaign; standalone saves own the ledger here.
-        if (out.population && !out.population.$entity) out.population = lairPopulation(out.population);
+        if (out.population) lairRefreshPopulation(out.population);
         return out;
     }
 
@@ -11654,7 +11512,6 @@ var PSIU316 = (function () {
             groups: groups,
             total: total,
             assigned: lair.population.assigned ? ii5Clone(lair.population.assigned) : [],
-            absent: lair.population.absent ? ii5Clone(lair.population.absent) : [],
             rng: false,
             note: 'Доступны только незанятые силы; вся популяция логова автоматически не разворачивается',
             source: 'Логово. Распределение охраны'
@@ -14282,12 +14139,8 @@ var PSIU316 = (function () {
             discovery: lairDiscovery,
             populationFor: lairPopulationFor,
             population: {
-                fromParty: function (party, meta) { return lairPopulation(party, meta); },
-                known: function (roles, meta) { return lairPopulation(roles, meta); },
-                refresh: lairRefreshPopulation,
-                allocate: lairAllocate,
-                conservation: lairConservation,
-                remaining: lairRemaining
+                known: lairPopulation,
+                allocate: lairAllocate
             },
             structure: {
                 validateWalls: lairValidateChamberWalls
@@ -14311,7 +14164,6 @@ var PSIU316 = (function () {
             partyNeedsDecision, canSearchParty, searchParty, loot: lairLoot,
             create: lairCreate,
             fromEncounter: lairFromEncounter,
-            fromPopulation: lairFromPopulation,
             correctPopulation: lairCorrectPopulation,
             setSideEntranceLevel: lairSetSideEntranceLevel,
             serialize: lairSerialize,
