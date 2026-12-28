@@ -82,7 +82,10 @@ and agree on substantial UI changes with the author first.
   Appendix I. The 11 terrain columns and the 86 creature profiles have migrated.
   A table hit without a card shows the name alone. A creature with no `num`
   shows its card and stops there. Manual encounters still allow referee input.
-- **Travel, dragons, humans, numbers, parties, lairs and treasure** ("Генератор встреч"): the book
+- **Dragon profiles** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
+  «Драконы» → «Дракон (Вирм)». Verify the edition on the title page.
+  Lairs, pairing and hoards still use their previous procedures.
+- **Travel, humans, numbers, parties, lairs and treasure** ("Генератор встреч"): the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
   Местности" (pp. 35–36), threat table (p. 27). The source ODT lives **outside**
@@ -113,9 +116,19 @@ Hardcoded JS data tables (Russian names):
   `RANGE2_DICE` — author's clean-dice map for article ranges; `d3_2`,
   `rollDiceExpr2`, `fmtRoll2` — dice helpers (d3 = ceil(d6/2)).
 - `HUMAN2`, `RETINUE2_CALLING`, `RETINUE2_SCALE` — human parties (pp. 57–59).
-- `DRAGON2_AGES` and friends — dragon generation (pp. 39–40); `genDragon2` is
-  the single calculation shared by table hits and the manual "Создать дракона"
-  entry.
+- `genDragon2` rolls one dragon for both encounters and «Создать дракона».
+  «Дракон (вирм)» uses the full 2d6 size table, including great on 11–12.
+  «Дракон (великий вирм)» fixes only the size. Sex modifies the size factor
+  only. Wounds and speed use the original age row and size column.
+- `dragonCard2` starts with an empty age-step selection. The referee picks
+  a step from the rolled age band. `enc2DragonStep` updates only the derived
+  values via `dragonStepStats2`. Never reroll or rebuild the encounter, lair,
+  visit, pair or treasure when the step changes. Keep the selection on continue.
+- Keep both foreleg descriptions on 8 and 12. Only the manual wingless alias
+  restricts features to sums 2–5. Pick one trait per roll and reroll exact
+  duplicates. Add all three modifiers to egoism and greed for alignment.
+  Mind gates spell use at 10. The magic interest affects recovery and the
+  daily limit even when it is the second or third interest.
 - `TRAVEL2` / `PASS2` — daily movement and encounter thresholds (pp. 35–36).
 - Treasure (Appendix IV): `CACHE2` (6×6 cache table), `GEM2_TYPES`,
   `THING2_TABLE` / `THING2_BASE` / `BARREL2`, `MAGIC2_CATS`, `INCOME2`,
@@ -166,11 +179,12 @@ separate from rendering so they can be tested with forced dice.
 - Imported AiF bestiary prices use the silver standard: AiF gold amounts are
   expressed in silver, AiF silver amounts in bronze. Creature hoards and their
   ledger entries use the same units. Keep the book’s Appendix IV cache as written.
-- Dragons: one age roll (2d6) drives wounds, attacks, cone and hoard multiplier
-  (×1/×3/×6). Sko'la has fixed stats and a fixed hoard; Gorynych's head count is
-  a referee input; lun/lindwurm follow their article clauses. Never roll a
-  random variety on top of a named creature. The lair visit state (returns /
-  sleeps / awake) is rolled only on demand, not at preparation.
+- Dragon hoards still use `age.mult` (×1/×3/×6) and the original interest
+  objects, even before the referee selects a step. Roll visit state only
+  on demand. «Ско’ла» is an ordinary manual name. The legacy fixed hoard
+  function remains isolated pending the treasure iteration.
+- Gorynych's head count is a referee input. Lun/lindwurm follow their
+  article clauses. Never roll a random variety on top of a named creature.
 - Cache: the first d6 is the **column**, the second the **row**; a six counts
   as zero **for coins only**; silver and bronze multiply the product by 30;
   "2Б"/"2С" double their metal. "Ещё 2"/"Ещё 3" spawn independent child caches;

@@ -1890,17 +1890,15 @@ div.enc-cache {
     <details class="details" id="encDragonTools">
         <summary>Создать дракона вручную</summary>
         <div class="controls">
-            <label>Вид дракона
+            <label>Величина
                 <select id="encDragonSpecies">
-                    <option value="wyrm">Вирм</option>
+                    <option value="wyrm">По таблице 2к6</option>
                     <option value="great">Великий вирм</option>
-                    <option value="random">Случайная величина</option>
-                    <option value="skola">Ско’ла</option>
                 </select>
             </label>
             <button class="action" id="encDragonButton" type="button">Создать дракона</button>
         </div>
-        <p class="hint">Тот же расчёт, что при выпадении дракона в таблице; вид выбирает Рефери.</p>
+        <p class="hint">Возрастную ступень выберите в карточке дракона.</p>
     </details>
 </section>
 
@@ -5276,34 +5274,67 @@ const RETINUE2_SCALE = [
     { r: [4, 6], who: 'Герой, известный в здешних краях', men: [1, 10], fantastic: [1, 4], companions: [0, 3] }
 ];
 
-// Драконы (приложение II, с. 39–40).
+// Драконы (Приложение I, 3.3.24 XIX). Столбцы ранений и движения идут по величине.
 const DRAGON2_AGES = [
-    { r: [2, 4], name: 'юный', steps: [1, 9], wyrm: 9, great: 12, attacks: 1, fatal: 3, circle: 'III', mult: 1 },
-    { r: [5, 9], name: 'взрослый', steps: [10, 24], wyrm: 10, great: 13, attacks: 2, fatal: 5, circle: 'IV', mult: 3 },
-    { r: [10, 12], name: 'древний', steps: [25, 34], wyrm: 11, great: 14, attacks: 3, fatal: 6, circle: 'VI', mult: 6 }
+    { r: [2, 5], name: 'юный', steps: [1, 9], attacks: 1, save: 1, mult: 1,
+      wounds: [8, 9, 10, 12], speed: [[27, 54], [24, 48], [22.5, 45], [21, 42]] },
+    { r: [6, 8], name: 'взрослый', steps: [10, 24], attacks: 2, save: 2, mult: 3,
+      wounds: [9, 10, 11, 13], speed: [[21, 48], [18, 42], [16.5, 39], [15, 36]] },
+    { r: [9, 12], name: 'древний', steps: [25, 34], attacks: 3, save: 3, mult: 6,
+      wounds: [10, 11, 12, 14], speed: [[15, 42], [12, 36], [10.5, 33], [9, 30]] }
 ];
-const DRAGON2_HEAD = ['Баранья с витыми рогами', 'Верблюжья с рогами', 'Крокодилья', 'Слоновья', 'Как у саламандры', 'Змеиная'];
-const DRAGON2_SCALES = ['Зелёная', 'Броневые пластины', 'Красная', 'Золотая', 'Зелёная в броневых щитках', 'Красная в броневых щитках'];
-const DRAGON2_FEATURE = ['Панцирь на брюхе', 'Передние лапы тигра', 'Львиные лапы впереди, орлиные сзади', 'Раздвоенный хвост', 'Длинная змеиная шея', 'Перепончатые лапы, коровьи уши'];
-const DRAGON2_TEMPER = {
-    2: 'Открытый', 3: 'Храбрый или трусливый', 4: 'Добрый', 5: 'Кровожадный или смертоносный',
-    6: 'Честный или простодушный', 7: 'Любит приключения или изобретателен', 8: 'Обжора или скупец',
-    9: 'Остроумный или коварный', 10: 'Болтливый', 11: 'Вероломный или злобный', 12: 'Высокомерный или напыщенный'
+const DRAGON2_SIZES = [
+    { r: [2, 5], name: 'Малый', base: 10 },
+    { r: [6, 8], name: 'Обычный', base: 15 },
+    { r: [9, 10], name: 'Крупный', base: 20 },
+    { r: [11, 12], name: 'Великий', base: 30 }
+];
+const DRAGON2_HEAD = [
+    'Баранья с витыми рогами', 'Верблюжья с рогами', 'Верблюжья с рогами',
+    'Крокодилья без рогов', 'Крокодилья без рогов', 'Крокодилья без рогов',
+    'Слоновья', 'Как у саламандры', 'Змеиная', 'Змеиная'
+];
+const DRAGON2_SCALES = [
+    'Зелёная', 'Зелёная', 'Броневые пластины', 'Броневые пластины', 'Броневые пластины',
+    'Красная', 'Красная', 'Золотая', 'Зелёная в броневых щитках', 'Красная в броневых щитках'
+];
+const DRAGON2_FEATURE = {
+    2: 'панцирь на брюхе, передние лапы тигра',
+    3: 'перепончатые лапы, коровьи уши',
+    4: 'передние лапы льва, задние лапы орла',
+    5: 'раздвоенный хвост, длинная змеиная шея'
 };
-const DRAGON2_GREED = [
-    { r: [2, 3], txt: 'делит поровну. В крайней нужде отдаст одну вещь из своего клада' },
-    { r: [4, 5], txt: 'делит поровну. Прикосновение к его кладу считает посягательством' },
-    { r: [6, 7], txt: 'требует лишнюю десятую часть делимого клада. Нападает после второго отказа' },
-    { r: [8, 9], txt: 'требует лишнюю пятую часть. Нападает после первого отказа' },
-    { r: [10, 10], txt: 'требует лишние две пятых и выбирает первым. Нападает, если тронуть выбранное' },
-    { r: [11, 11], txt: 'требует лишнюю половину и выбирает первым. Нападает на вошедших в логово и тронувших его долю' },
-    { r: [12, 12], txt: 'требует всю добычу. Нападает уже в 30 м от логова' }
+const DRAGON2_WINGED = {
+    6: [2, 3], 7: [3, 4], 8: [2, 4], 9: [4, 5], 10: [2, 5], 11: [3, 5], 12: [2, 3, 4, 5]
+};
+const DRAGON2_TEMPER = {
+    2: [['Открытый', -4]],
+    3: [['Храбрый', -1], ['Трусливый', 0]],
+    4: [['Добрый', -4]],
+    5: [['Кровожадный', 0], ['Смертоносный', 0]],
+    6: [['Честный', -2], ['Недалёкий', 0]],
+    7: [['Любит приключения', 0], ['Изобретательный', 0]],
+    8: [['Обжора', 1], ['Скупой', 2]],
+    9: [['Остроумный', 0], ['Коварный', 1]],
+    10: [['Болтливый', 0]],
+    11: [['Вероломный', 3], ['Злобный', 3]],
+    12: [['Высокомерный', 2], ['Напыщенный', 0]]
+};
+const DRAGON2_EGO = [
+    { r: [2, 4], mod: -6, txt: 'достаточно одного условия, согласие на 11+ (2к6)' },
+    { r: [5, 6], mod: -3, txt: 'достаточно одного условия, согласие на 12 (2к6)' },
+    { r: [7, 9], mod: 0, txt: 'нужна вещь по интересу и ещё одно условие, согласие на 12 (2к6)' },
+    { r: [10, 11], mod: 3, txt: 'всегда отказывает. На 1–3 (к6) нападает на просителей иной стороны' },
+    { r: [12, 12], mod: 6, txt: 'всегда отказывает. На 1–3 (к6) нападает на любого в пределах 30 м от логова' }
 ];
-const DRAGON2_HELP = [
-    { r: [2, 4], txt: 'достаточно любого из трёх условий. Согласие на 11+' },
-    { r: [5, 6], txt: 'достаточно любого из трёх условий. Согласие на 12' },
-    { r: [7, 9], txt: 'нужны вещь его интереса и ещё одно условие. Согласие на 12' },
-    { r: [10, 12], txt: 'откажется от похода. Самый нелюдимый может напасть у логова' }
+const DRAGON2_GREED = [
+    { r: [2, 3], mod: -10, txt: 'делит поровну. В крайней нужде может отдать одну вещь из своего клада' },
+    { r: [4, 5], mod: -4, txt: 'делит поровну. Не терпит посягательств на свой клад' },
+    { r: [6, 7], mod: 0, txt: 'к своей доле требует ещё 1/10 делимого клада. Повторяет требование один раз, после второго отказа нападает' },
+    { r: [8, 9], mod: 1, txt: 'к своей доле требует ещё 1/5 делимого клада. Нападает после первого отказа' },
+    { r: [10, 10], mod: 3, txt: 'к своей доле требует ещё 2/5 делимого клада и выбирает первым. Нападает на посягнувшего на выбранные вещи' },
+    { r: [11, 11], mod: 6, txt: 'к своей доле требует ещё половину делимого клада и выбирает первым. Нападает на вошедших в логово и посягнувших на его долю' },
+    { r: [12, 12], mod: 12, txt: 'требует всю добычу. Нападает на любого в пределах 30 м от логова' }
 ];
 const DRAGON2_INTEREST = {
     3: { name: 'Яства', gems: 2, things: 4 },
@@ -5316,7 +5347,7 @@ const DRAGON2_INTEREST = {
     11: { name: 'Любовь', silver: 1000, bronze: 2000, gems: 2, things: 1 }
 };
 DRAGON2_INTEREST[8] = DRAGON2_INTEREST[6];
-const DRAGON2_NAMES = { wyrm: 'Дракон (вирм)', great: 'Дракон (великий вирм)', random: 'Дракон', skola: 'Ско’ла' };
+const DRAGON2_NAMES = { wyrm: 'Дракон (вирм)', great: 'Дракон (великий вирм)' };
 const DRAGON2_LAIR = [
     { r: [2, 8], txt: 'пещера' },
     { r: [9, 9], txt: 'открытое гнездо в горах' },
@@ -5328,35 +5359,39 @@ function rangeOf(list, v) {
     return list[list.length - 1];
 }
 
-// Один результат для карточки и клада. Величина бросается только для случайного вида.
+function dragonAppearanceRoll2() {
+    let n;
+    do { n = roll(6); } while (n === 6);
+    return n + (roll(6) >= 4 ? 5 : 0);
+}
+
+// Броски выполняются один раз при создании, ступень позже выбирает Рефери.
 function genDragon2(species, variant) {
-    if (species === 'skola') return {
-        species, age: DRAGON2_AGES[2], ageStep: 28, wounds: 14, attacks: 3, cone: 110, fatal: 7, morale: '+1',
-        head: 'Крокодилья', scales: 'бронированная', features: ['Панцирь на брюхе', 'Раздвоенный хвост', 'Передние лапы тигра', 'Длинная змеиная шея'],
-        protection: 5, wings: true, gift: true, temper: ['Храбр', 'Высокомерный', 'Вероломный'],
-        greed: 'делит поровну', help: 'никогда не отправится в поход', interests: [DRAGON2_INTEREST[10]], lair: 'пещера'
-    };
-    const sizeRoll = species === 'random' ? roll(6) : null;
-    const great = species === 'great' || sizeRoll === 6;
-    const ageRoll = rollDiceExpr2(2, 6);
-    const age = rangeOf(DRAGON2_AGES, ageRoll.sum);
-    const ageStep = age.steps[0] + roll(age.steps[1] - age.steps[0] + 1) - 1;
-    const headRoll = roll(6), scalesRoll = roll(6);
-    const wingsRoll = variant === 'бескрылый' ? null : roll(6);
-    const featureRoll = roll(6);
-    // Результаты 2 и 3 задают разные варианты передних лап.
-    const incompatibleFeature = { 2: 3, 3: 2 }[featureRoll];
-    let secondFeatureRoll = roll(6);
-    while (secondFeatureRoll === featureRoll || secondFeatureRoll === incompatibleFeature) {
-        secondFeatureRoll = roll(6);
+    const age = rangeOf(DRAGON2_AGES, rollSum(2, 6));
+    const great = DRAGON2_SIZES[3];
+    const size = species === 'great' ? great : rangeOf(DRAGON2_SIZES, rollSum(2, 6));
+    const column = DRAGON2_SIZES.indexOf(size);
+    const female = roll(6) <= 2;
+    const headRoll = dragonAppearanceRoll2(), scalesRoll = dragonAppearanceRoll2();
+    let featureRoll;
+    do { featureRoll = rollSum(2, 6); } while (variant === 'бескрылый' && featureRoll >= 6);
+    const wings = featureRoll >= 6;
+    const features = wings ? DRAGON2_WINGED[featureRoll] : [featureRoll];
+    const [ground, flight] = age.speed[column];
+
+    const mind = [7, 7, 8, 8, 9, 9, 9, 10, 10, 11, 12][rollSum(2, 6) - 2];
+    const ego = rangeOf(DRAGON2_EGO, rollSum(2, 6));
+    const greed = rangeOf(DRAGON2_GREED, rollSum(2, 6));
+    const temper = [];
+    while (temper.length < 3) {
+        const row = DRAGON2_TEMPER[rollSum(2, 6)];
+        const trait = row.length === 2 && roll(6) >= 4 ? row[1] : row[0];
+        if (!temper.includes(trait)) temper.push(trait);
     }
-    const giftRoll = roll(6), sexRoll = roll(6);
-    const temperRolls = [];
-    while (temperRolls.length < 3) {
-        const n = rollSum(2, 6);
-        if (!temperRolls.includes(n)) temperRolls.push(n);
-    }
-    const greedRoll = rollSum(2, 6), helpRoll = rollSum(2, 6);
+    const score = temper.reduce((sum, trait) => sum + trait[1], ego.mod + greed.mod);
+    const side = score < 0 ? 'Свет' : score <= 1 ? 'Нейтралитет' : 'Тьма';
+    const spells = { Свет: 'Чары Света', Нейтралитет: 'Особые Чары', Тьма: 'Чары Тьмы' };
+
     const interestRoll = rollSum(2, 6);
     const interests = [];
     if (interestRoll === 2 || interestRoll === 12) {
@@ -5371,17 +5406,34 @@ function genDragon2(species, variant) {
     const lairRoll = rollSum(2, 6);
     const pairPresent = interests.includes(DRAGON2_INTEREST[11]) && rollSum(2, 6) <= 3;
     return {
-        species: great ? 'great' : 'wyrm', sizeRoll, ageRoll, age, ageStep,
-        wounds: great ? age.great : age.wyrm, attacks: age.attacks, cone: Math.round((27 + 3 * ageStep) / 5) * 5,
-        fatal: great ? 7 : age.fatal, morale: '0', headRoll, head: DRAGON2_HEAD[headRoll - 1],
-        scalesRoll, scales: DRAGON2_SCALES[scalesRoll - 1], protection: scalesRoll === 2 || scalesRoll >= 5 ? 5 : 4,
-        featureRolls: [featureRoll, secondFeatureRoll], features: [DRAGON2_FEATURE[featureRoll - 1], DRAGON2_FEATURE[secondFeatureRoll - 1]],
-        wingsRoll, wings: wingsRoll >= 3, giftRoll, gift: giftRoll <= 2, sexRoll, female: sexRoll <= 2,
-        temperRolls, temper: temperRolls.map(n => DRAGON2_TEMPER[n]),
-        greedRoll, greed: rangeOf(DRAGON2_GREED, greedRoll).txt,
-        helpRoll, help: rangeOf(DRAGON2_HELP, helpRoll).txt,
+        species: size === great ? 'great' : 'wyrm', age, ageStep: null,
+        size: size.name, female, factor: size.base + (female ? size.base / 5 : 0),
+        wounds: age.wounds[column], attacks: age.attacks, morale: 0, ground, flight: wings ? flight : 0,
+        head: DRAGON2_HEAD[headRoll - 1], scales: DRAGON2_SCALES[scalesRoll - 1],
+        protection: [3, 4, 5, 9, 10].includes(scalesRoll) ? 5 : 4,
+        wings, features: features.map(n => DRAGON2_FEATURE[n]), belly: features.includes(2),
+        mind, ego, greed, temper, score, side, spells: mind >= 10 ? spells[side] : null,
+        magicInterest: interests.includes(DRAGON2_INTEREST[6]),
         interestRoll, interests, lairRoll, lair: rangeOf(DRAGON2_LAIR, lairRoll).txt,
         pairDays: pairPresent ? roll(50) : 0
+    };
+}
+
+function dragonFatal2(strength) {
+    const band = [5, 12, 22, 34, 49, 65, 77, 87, 94, 99].findIndex(max => strength <= max);
+    if (band < 0) return 'автоматически';
+    return (band === 0 ? 'на 2' : 'на 2–' + (band + 2)) + ' (2к6)';
+}
+
+function dragonStepStats2(d) {
+    const step = d.ageStep;
+    if (!step) return null;
+    const actual = d.factor * step;
+    const strength = Math.floor(actual / 10);
+    const reserve = step * 15;
+    return {
+        actual, strength, fatal: dragonFatal2(strength), cone: Math.round((27 + 3 * step) / 5) * 5,
+        reserve, limit: Math.ceil(reserve * (d.magicInterest ? 20 : 5) / 100)
     };
 }
 
@@ -6333,13 +6385,12 @@ function resolveCell2(colId, sum, time) {
 
 function inhabitantInfo2(name) {
     const species = {
-        'Дракон': 'random',
+        'Дракон': 'wyrm',
         'Дракон (вирм)': 'wyrm',
         'Дракон (Вирм)': 'wyrm',
         'Дракон (вурм)': 'wyrm',
         'Дракон (великий вирм)': 'great',
-        'Дракон (бескрылый вирм)': 'wyrm',
-        'Ско’ла': 'skola'
+        'Дракон (бескрылый вирм)': 'wyrm'
     }[name];
     if (typeof species === 'string') return { kind: 'dragon', species: species, variant: name === 'Дракон (бескрылый вирм)' ? 'бескрылый' : null, display: name };
     if (ENC2_ALIAS[name]) {
@@ -6514,26 +6565,50 @@ function ledgerHtml2(L, showSale = true, title = 'Итог по всем тай�
     return lines.join('<br>');
 }
 
+function dragonStepHtml2(d) {
+    const stats = dragonStepStats2(d);
+    if (!stats) return '<span class="hint">Выберите ступень для расчёта величины, дыхания и запаса магической силы.</span>';
+    return 'Фактическая величина: <b>' + stats.actual + '</b> · Дальность дыхания: <b>' + stats.cone +
+        ' м</b> · Сила: <b>' + stats.strength + '</b><br>Мгновенная гибель: <b>' + stats.fatal +
+        '</b><br>Запас магической силы: <b>' + stats.reserve + '</b> · Предел Напряжения: <b>' + stats.limit + '</b>';
+}
+
+function enc2DragonStep(step) {
+    const d = enc2State.dragon;
+    if (!Number.isInteger(step) || step < d.age.steps[0] || step > d.age.steps[1]) return;
+    d.ageStep = step;
+    enc2El('encDragonStats').innerHTML = dragonStepHtml2(d);
+}
+
 function dragonCard2(d) {
     const lines = [];
-    lines.push('<b>' + DRAGON2_NAMES[d.species] + '</b> · Мораль ' + d.morale);
-    lines.push('Возраст: <b>' + d.age.name + '</b>, ' + d.ageStep + '-я ступень (' + (d.ageStep * 30) + ' лет).');
-    lines.push('Ранения: <b>' + d.wounds + '</b> · Атаки: <b>' + d.attacks + '</b> · БЗ: <b>+' + d.protection + '</b>.');
-    lines.push('Дыхание: конус 45°, <b>' + d.cone + ' м</b>, три полных раунда между выдохами. Попавший в конус рискует погибнуть сразу на 2–' + d.fatal + ', затем делает спасбросок: 2–5 — гибель, 6–8 — два ранения, 9+ — цел. Огнестойкость или «Защита от драконов» отменяет первый бросок, полная огнестойкость спасает целиком.');
-    lines.push('Облик: <b>' + d.head + '</b> голова, чешуя <b>' + d.scales + '</b>. Приметы: ' + d.features.join(', ') + '.');
-    lines.push(d.features.includes('Панцирь на брюхе') ? 'Брюхо защищено чешуёй и панцирем.' : 'Добравшись до брюха, можно ранить в обход чешуи.');
-    if (d.age.name === 'древний') lines.push('Древнего ранят только магия или зачарованное оружие.');
-    if (d.sexRoll) lines.push('Пол: ' + (d.female ? 'самка (примерно на пятую часть крупнее самца)' : 'самец') + '.');
-    lines.push('Крылья: ' + (d.wings ? '<b>летает</b>' : '<b>бескрыл</b>') + '.');
-    lines.push('Магический дар: ' + (d.gift ? '<b>открыт</b>. Чары до ' + d.age.circle + ' круга, спасбросок от прямых чар +' + d.age.attacks + ', предел истощения 4 (6 у посвятившего себя магии)' : 'ещё не открыт') + '.');
-    lines.push('Нрав: ' + d.temper.map((t) => '<b>' + t + '</b>').join(', ') + '. Сторону определяет Рефери' + (d.species === 'skola' ? ' (Ско’ла принадлежит свету)' : '') + '.');
-    lines.push('Алчность: ' + d.greed + '.');
-    lines.push('Сговорчивость: ' + d.help + '.');
-    if (d.helpRoll && d.helpRoll <= 9) lines.push('Условия похода: клад от 1 000 золотых, четыре магических предмета или вещь его интереса.');
-    lines.push('Интерес: <b>' + d.interests.map(i => i.name).join(', ') + '</b>.');
-    lines.push('Логово: <b>' + d.lair + '</b>. Не меньше четырёх пятых клада в главном зале, до остального дракон добирается за два хода.');
+    const options = ['<option value="" disabled' + (d.ageStep === null ? ' selected' : '') + '>Выберите ступень</option>'];
+    for (let n = d.age.steps[0]; n <= d.age.steps[1]; n++) {
+        options.push('<option value="' + n + '"' + (n === d.ageStep ? ' selected' : '') + '>' + n + '-я · ' + (n * 30) + ' лет</option>');
+    }
+    lines.push('<b>' + DRAGON2_NAMES[d.species] + '</b> · Возраст: ' + d.age.name + ' · Пол: ' + (d.female ? 'самка' : 'самец'));
+    lines.push('Величина: <b>' + d.size + '</b> · Показатель размера: <b>' + d.factor + '</b>');
+    lines.push('<label>Возрастная ступень <select id="encDragonStep" onchange="enc2DragonStep(Number(this.value))">' +
+        options.join('') + '</select></label><span id="encDragonStats" aria-live="polite">' + dragonStepHtml2(d) + '</span>');
+    lines.push('Ранения: <b>' + d.wounds + '</b> · Атаки: <b>' + d.attacks + '</b> (когти, укус) · Мораль: <b>' + d.morale + '</b> · БЗ: <b>+' + d.protection + '</b>');
+    if (d.age.name === 'древний') lines.push('Древнего вирма ранит только магия или зачарованное оружие.');
+    const distance = n => '<b>' + String(n).replace('.', ',') + ' м</b> (ускоренно ' + n * 2 + ' м)';
+    lines.push('Скорость за раунд: по земле ' + distance(d.ground) + (d.wings ? ', в полёте ' + distance(d.flight) : ''));
+    lines.push('Огненное дыхание: конус 45°, фаза дальнего боя. Перерыв — три следующих раунда.');
+    lines.push('Голова: <b>' + d.head + '</b> · Чешуя: <b>' + d.scales + '</b>');
+    lines.push('Признаки: ' + (d.wings ? 'крылья, ' : 'бескрылый, ') + d.features.join(', ') + '.');
+    lines.push(d.belly ? 'Брюхо защищено как остальное тело.' : 'Брюхо можно атаковать в обход чешуи.');
+    const mod = n => '(' + (n > 0 ? '+' : '') + String(n).replace('-', '−') + ')';
+    lines.push('Ум: <b>' + d.mind + '</b> · Принадлежность: <b>' + d.side + '</b> ' + mod(d.score));
+    lines.push('Врождённая магия: ' + (d.spells ? 'все ' + d.spells + ' по базовой стоимости' : 'дар есть, применять Чары не может') + '.');
+    lines.push('Магические спасброски: <b>+' + d.age.save + '</b> · Восстановление запаса: <b>' + (d.magicInterest ? 14 : 30) + ' суток</b>');
+    lines.push('Интересы: <b>' + d.interests.map(i => i.name).join(', ') + '</b>');
+    lines.push('Нрав: ' + d.temper.map(([name, value]) => name + ' ' + mod(value)).join(', '));
+    lines.push('Эгоизм ' + mod(d.ego.mod) + ': ' + d.ego.txt + '.');
+    if (d.ego.mod <= 0) lines.push('Обычно до 15 гексов от логова. Условия: клад от 1 000 золотых, от четырёх магических предметов, вещь по интересу.');
+    lines.push('Алчность ' + mod(d.greed.mod) + ': ' + d.greed.txt + '. Вещи по интересам оговариваются до раздела.');
+    lines.push('Логово: <b>' + d.lair + '</b>.');
     if (d.pairDays) lines.push('В этом году пара проводит в логове ' + d.pairDays + ' дн. Оба вирма нападают на приблизившихся на 60 м.');
-    lines.push('<label>Цель дракона: <input type="text" id="encDragonGoal" style="width:260px;" value="' + esc2(d.goal || '') + '" onchange="enc2DragonNote(\'goal\', this.value)"></label> <label>Уступка, на которую готов: <input type="text" id="encDragonConcession" style="width:260px;" value="' + esc2(d.concession || '') + '" onchange="enc2DragonNote(\'concession\', this.value)"></label>');
     return lines.join('<br>');
 }
 
@@ -7411,7 +7486,6 @@ function enc2ConfigureStep2() {
     opts.push(['cache', 'Обычный тайник (приложение IV)']);
     opts.push(['young', 'Клад юного дракона (джинн, нага, ракшас)']);
     if (info.kind === 'dragon') opts.push(['dragon', 'Клад дракона по возрасту']);
-    if (info.kind === 'dragon' && info.species === 'skola') opts.push(['skola', 'Клад Ско’лы (фиксированный)']);
     opts.push(['human', 'Что при человеке (приложение IV)']);
     const e = info.kind === 'creature' ? BESTIARY2[info.key] : (info.kind === 'human' ? HUMAN2[info.key] : null);
     const tr = e ? e.tr : null;
@@ -7421,7 +7495,7 @@ function enc2ConfigureStep2() {
     opts.push(['referee', 'Решает Рефери (бросок не назначен)']);
     basisEl.innerHTML = opts.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
     let preselect = 'referee';
-    if (info.kind === 'dragon') preselect = info.species === 'skola' ? 'skola' : 'dragon';
+    if (info.kind === 'dragon') preselect = 'dragon';
     else if (info.kind === 'manual') preselect = 'referee';
     else if (tr) {
         if (tr.k === 'none') preselect = 'none';
@@ -7576,10 +7650,7 @@ function enc2Finalize() {
             return;
         }
     }
-    if (st.info.kind === 'dragon') {
-        st.dragon = genDragon2(st.info.species, st.info.variant);
-        st.dragon.goal = ''; st.dragon.concession = '';
-    } else st.dragon = null;
+    st.dragon = st.info.kind === 'dragon' ? genDragon2(st.info.species, st.info.variant) : null;
     if (creature) {
         if (st.info.key === 'Единорог' && !st.info.variant) {
             st.info.variant = 'Конеподобный';
@@ -7641,8 +7712,6 @@ function enc2SubToggle(on) {
     st.context = null;
     enc2Finalize();
 }
-
-function enc2DragonNote(field, val) { if (enc2State && enc2State.dragon) enc2State.dragon[field] = val; }
 
 function enc2Run() {
     const col = enc2El('encTerrain').value;
@@ -8078,11 +8147,6 @@ function enc2Continue() {
     st.continued = true;
     enc2RenderStep1();
     enc2El('encOutput').innerHTML = (st.step1snapshot || '') + st.step2html;
-    if (st.dragon) {
-        const g = enc2El('encDragonGoal'), c = enc2El('encDragonConcession');
-        if (g) g.value = st.dragon.goal || '';
-        if (c) c.value = st.dragon.concession || '';
-    }
 }
 
 function enc2Sale(id) {
