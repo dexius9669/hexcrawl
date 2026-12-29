@@ -123,7 +123,12 @@ and agree on substantial UI changes with the author first.
   Preserve each chick’s sex, size and wounds. A lone adult has no discovered
   nest. Only patrols get tengu reinforcements. Use one multiplier for the
   captive ifrit. Keep naga stats separate from the legacy stone appraisal.
-- **Travel, remaining lair rules and treasure** still use the book
+- **Caches, gems, ordinary items and magical finds** — «Поиски Славы и Удачи»
+  3.3.24 XIX, Appendix III, «Что лежит в логове», «Монеты, камни и продажа»,
+  «Прочие сокровища» and «Волшебные находки». Use «Оружие» for weapon prices.
+  Column 6, rows 2 and 3 of `THING2_TABLE` stay unchanged until documents
+  and books in 7.2. The «П» result still uses the previous procedure.
+- **Travel, remaining lair and treasure rules** still use the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
   Местности" (pp. 35–36). The source ODT lives **outside**
@@ -185,9 +190,14 @@ Hardcoded JS data tables (Russian names):
   Mind gates spell use at 10. The magic interest affects recovery and the
   daily limit even when it is the second or third interest.
 - `TRAVEL2` / `PASS2` — daily movement and encounter thresholds (pp. 35–36).
-- Treasure (Appendix IV): `CACHE2` (6×6 cache table), `GEM2_TYPES`,
-  `THING2_TABLE` / `THING2_BASE` / `BARREL2`, `MAGIC2_CATS`, `INCOME2`,
-  `BUYERS2`.
+- Treasure: `CACHE2` (6×6 cache table), `GEM2_TYPES`, `THING2_TABLE`,
+  `THING2_BASE`, `THING2_WEAPONS`, `BARREL2`, `MAGIC2_CATS`, `INCOME2`, `BUYERS2`.
+  `rollBasePrice2` returns bronze (2d6, extra d6 on 12). Tusks and barrels
+  skip this roll. Decorated weapons add half the base to the weapon price
+  (d3 for dagger, one-handed sword or battle axe at 2, 7 or 3 silver).
+  Keep the item's `magicNote` for both the card and the ledger. Check the
+  ordinary price in silver before sale. An unaffiliated statue affects
+  nobody. Use `rollStatueEffect2` only on request after a failed save.
 
 Flow: `enc2Run` → `resolveCell2` → `inhabitantInfo2` → `enc2Finalize`
 (`numPrefill2`, immediate count) → `enc2Continue` (treasure basis, `ledger2`).
@@ -239,7 +249,7 @@ separate from rendering so they can be tested with forced dice.
   Encounter corrections do not recalculate treasure.
 - Imported AiF bestiary prices use the silver standard: AiF gold amounts are
   expressed in silver, AiF silver amounts in bronze. Creature hoards and their
-  ledger entries use the same units. Keep the book’s Appendix IV cache as written.
+  ledger entries use the same units. Keep the XIX Appendix III cache as written.
 - Dragon hoards still use `age.mult` (×1/×3/×6) and the original interest
   objects, even before the referee selects a step. Roll visit state only
   on demand. «Ско’ла» is an ordinary manual name. The legacy fixed hoard
@@ -252,9 +262,10 @@ separate from rendering so they can be tested with forced dice.
   a repeated "Ещё" in a child means a looted cache; at most three additional
   caches per original roll. Keep both letters of mixed cells and the child
   history visible. Zero coins do not cancel non-coin results.
-- Ledger: whole bronze (1 gold = 100 silver = 10 000 bronze); appraisal of
-  items is separate from coins; unpriced items show a count and a note. Sale
-  (½ / ¾ / full) floors to whole bronze; changing the buyer or re-expanding
+- Ledger: keep coins whole (1 gold = 100 silver = 10 000 bronze). Preserve
+  half a bronze in item prices, group subtotals and total appraisal, separate
+  from coins. Floor only after applying the buyer’s share (½ / ¾ / full).
+  Unpriced items show a count and a note. Changing the buyer or re-expanding
   results must not reroll the treasure.
 - City and open ocean have no Appendix I column — the encounter is entered
   manually. For an ambiguous hex (canyon, open water, forest density) the

@@ -2059,7 +2059,7 @@ div.enc-cache {
             </div>
             <div class="controls" data-treasure-for="sale" hidden>
                 <label>Оценка в бронзовых
-                    <input id="treasureAppraisal" type="number" min="0" step="1" value="0" required>
+                    <input id="treasureAppraisal" type="number" min="0" step="0.5" value="0" required>
                 </label>
                 <label>Покупатель
                     <select id="treasureBuyer"></select>
@@ -2081,7 +2081,7 @@ div.enc-cache {
             </details>
         </form>
         <div id="treasureResult" class="enc-output" aria-live="polite"></div>
-        <p class="hint">«Поиски Славы и Удачи», приложение IV «О сокровищах и артефактах».</p>
+        <p class="hint">Тайники, самоцветы, обычные вещи и волшебные находки — «Поиски Славы и Удачи» 3.3.24, приложение III. Остальные таблицы — версия 2.0, приложение IV.</p>
     </div>
 </section>
 
@@ -4745,7 +4745,7 @@ function encAdd(label, html) {
 }
 
 /* ================= ENCOUNTER GENERATOR 2.0 ================= */
-// Путешествия, логова (кроме гоблинов, свартальвов, дварфов и троллей) и добыча — «Поиски Славы и Удачи» 2.0:
+// Путешествия, логова (кроме гоблинов, свартальвов, дварфов и троллей) и часть добычи — «Поиски Славы и Удачи» 2.0:
 // приложение II (обитатели, с. 38–63), приложение IV (сокровища, с. 118–124),
 // «Исследование Дикой Местности» (с. 35–36).
 
@@ -5538,8 +5538,9 @@ function dragonVisit2() {
     return { roll: r, txt: r.sum <= 8 ? 'вирм спит' : 'вирм бодрствует' };
 }
 
-/* ================= TREASURE 2.0 (приложение IV, с. 118–124) ================= */
-// Все расчёты — в целой бронзе: 1 зол. = 100 сер. = 10 000 бронз.
+/* ================= СОКРОВИЩА ================= */
+// Тайники, камни и обычные вещи — 3.3.24 XIX, приложение III.
+// 1 зол. = 100 сер. = 10 000 бронз. Оценка может включать половину бронзовой.
 
 const CACHE2 = [
     ['Б', 'Б', 'Б', 'Б', 'Б + С', 'Б'],
@@ -5603,6 +5604,11 @@ const THING2_TABLE = [
 ];
 const THING2_BASE = { 2: 1, 3: 5, 4: 10, 5: 25, 6: 50, 7: 100, 8: 500, 9: 1000, 10: 2500, 11: 5000 };
 const THING2_LOAD = { 'Гобелен': 2, 'Скульптура': 4, 'Одежда': 1, 'Бочонок': 2, 'Картина': 2, 'Седло': 2, 'Утварь': 1, 'Мебель': 4, 'Оружие': 1, 'Бивень': 3 };
+const THING2_WEAPONS = [
+    { name: 'кинжал', silver: 2 },
+    { name: 'одноручный меч', silver: 7 },
+    { name: 'боевой топор', silver: 3 }
+];
 const BARREL2 = [
     { r: [2, 2], txt: 'духи', silver: null, dice: [2, 6, 5] },
     { r: [3, 3], txt: 'амбра', silver: 200 },
@@ -5623,6 +5629,13 @@ function rollBarrel2() {
     return { goods: goods.txt, dice: dice, price: price, bronze: bronze };
 }
 
+function rollBasePrice2() {
+    const sum = rollSum(2, 6);
+    if (sum !== 12) return THING2_BASE[sum];
+    const r = roll(6);
+    return (r <= 3 ? 100 : r <= 5 ? 200 : 500) * 100;
+}
+
 function rollThing2() {
     const cr = roll(6), rr = d3_2();
     const kind = THING2_TABLE[rr - 1][cr - 1];
@@ -5640,14 +5653,7 @@ function rollThing2() {
         t.finalBronze = t.bronze;
         return t;
     }
-    const bs = rollSum(2, 6);
-    let base;
-    if (bs === 12) {
-        const r = roll(6);
-        base = (r <= 3 ? 100 : (r <= 5 ? 200 : 500)) * 100;
-    } else {
-        base = THING2_BASE[bs];
-    }
+    const base = rollBasePrice2();
     t.baseBronze = base;
     t.bronze = base;
     if (kind === 'Гобелен' || kind === 'Скульптура') {
@@ -5667,23 +5673,28 @@ function rollThing2() {
         const mult = r <= 2 ? 1 : (r <= 4 ? 2 : (r === 5 ? 3 : 4));
         t.mult = mult;
     } else if (kind === 'Оружие') {
-        const r = d3_2();
-        t.weapon = r === 1 ? 'кинжал' : (r === 2 ? 'меч' : 'топор');
+        const weapon = THING2_WEAPONS[d3_2() - 1];
+        t.weapon = weapon.name;
         t.mult = 0.5;
+        t.finalBronze = weapon.silver * 100 + base * t.mult;
+        return t;
     } else {
         t.mult = 1;
     }
-    t.finalBronze = Math.round(t.baseBronze * t.mult);
-    // Волшебные находки (порог в серебряных).
+    t.finalBronze = base * t.mult;
     const silver = t.finalBronze / 100;
-    if (kind === 'Гобелен' && silver >= 5000) t.magicNote = 'Волшебный гобелен: остаётся чёрным, пока свёрнут; повешенный в доме показывает, что случится с хозяином через час.';
-    if (kind === 'Картина' && silver >= 9000) t.magicNote = 'Картина с проходом в изображённый мир (видит Заклинатель; прочие — спасбросок от чар, провал: исчезает в картине). Рефери заранее решает, куда ведёт проход и откуда можно вернуться.';
-    if (kind === 'Скульптура' && silver >= 4500) {
-        const cr2 = roll(6);
-        const cult = cr2 <= 2 ? '«светлый» культ' : (cr2 === 3 ? 'нейтральная сила' : (cr2 === 4 ? 'нет отношения к силам' : '«тёмный» культ'));
-        const deity = silver >= 5000;
-        t.magicNote = 'Статуя ' + (deity ? 'божества' : 'малой силы') + ' (' + cult +
-            '). Спасбросок от ' + (deity ? 'великих' : 'сильных') + ' чар делает тот, кто приблизился на 3 м и не принадлежит её стороне; статуя без отношения действует на всех. При провале примените «Действие статуи».';
+    if (kind === 'Гобелен' && silver === 5000) {
+        t.magicNote = 'Пока гобелен не повешен, он остаётся чёрным. Показывает, что произойдёт с хозяином жилища через час.';
+    } else if (kind === 'Картина' && silver >= 9000) {
+        t.magicNote = 'Заклинатель распознаёт проход в изображённый мир. Остальные зрители делают спасбросок 10+ и при провале исчезают в картине. Место назначения и возможность возвращения определяет Рефери.';
+    } else if (kind === 'Скульптура' && (silver === 4500 || silver === 5000)) {
+        const side = ['Свет', 'Свет', 'нейтральная', 'без принадлежности', 'Тьма', 'Тьма'][roll(6) - 1];
+        const deity = silver === 5000;
+        t.magicNote = 'Статуя ' + (deity ? 'божества' : 'малой силы') + ' (' + side + '). ';
+        t.magicNote += side === 'без принадлежности'
+            ? 'Ни на кого не действует.'
+            : 'В пределах 3 м существа иной принадлежности делают спасбросок ' + (deity ? '10+' : '9+') +
+              '. При провале бросьте на действие статуи.';
     }
     return t;
 }
@@ -5987,17 +5998,20 @@ function rollStatueEffect2() {
     const face = roll(6);
     const lines = [];
     if (face <= 4) {
-        const turns = d3_2();
-        lines.push('Оглушение на ' + turns + (turns === 1 ? ' ход.' : ' хода.'));
-        if (face >= 3) lines.push('Одна рана.');
+        const stun = d3_2();
+        lines.push('Оглушение на ' + stun + (stun === 1 ? ' раунд.' : ' раунда.'));
+        if (face >= 3) lines.push('Одно ранение.');
         if (face === 4) {
             const duration = d3_2();
-            lines.push('Паралич на ' + duration + (duration === 1 ? ' ход.' : ' хода.'));
+            lines.push('Паралич на ' + duration + (duration === 1 ? ' раунд.' : ' раунда.'));
         }
     } else if (face === 5) {
         lines.push('Персонаж погибает.');
     } else {
-        lines.push('Статуя отпускает персонажа любого призвания, кроме Служителя. Служитель снова спасается от тех же чар. При провале он принимает новую веру и лишается прежних даров. При частичной защите сохраняет веру, но на к6 часов теряет возможность призывать Чудеса. При успехе прежняя сила забирает его.');
+        lines.push('Смена принадлежности. Только Заклинатель, связанный соглашением с покровителем, делает второй спасбросок по особой таблице защиты предметов. На остальных результат не действует.',
+            'Полное действие — Заклинатель принимает новую присягу и теряет помощь прежнего покровителя. Доступ к Чарам зависит от нового соглашения.',
+            'Частичная защита — сохраняет присягу, но не может творить Чары к6 часов.',
+            'Полная защита — прежний покровитель забирает Заклинателя.');
     }
     return { title: 'Действие статуи', lines: lines };
 }
@@ -6506,7 +6520,7 @@ function fmtBronze2(n) {
     const parts = [];
     if (g) parts.push(fmtNum(g) + ' зол.');
     if (s) parts.push(fmtNum(s) + ' сер.');
-    if (b || !parts.length) parts.push(fmtNum(b) + ' бронз.');
+    if (b || !parts.length) parts.push(String(b).replace('.', ',') + ' бронз.');
     return parts.join(' ');
 }
 function esc2(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -7741,7 +7755,7 @@ function enc2ConfigureStep2() {
     const basisEl = enc2El('encTreasureBasis');
     const opts = [];
     opts.push(['none', 'Сокровищ нет']);
-    opts.push(['cache', 'Обычный тайник (приложение IV)']);
+    opts.push(['cache', 'Обычный тайник (приложение III)']);
     opts.push(['young', 'Клад юного дракона (джинн, нага, ракшас)']);
     if (info.kind === 'dragon') opts.push(['dragon', 'Клад дракона по возрасту']);
     opts.push(['human', 'Что при человеке (приложение IV)']);
@@ -8745,7 +8759,7 @@ function updateLairAppraisal2(input) {
     let priced = total > 0;
     for (const field of section.querySelectorAll('[data-jewelry-base]')) {
         const subtotal = Math.round(field.valueAsNumber * 100) * Number(field.dataset.jewelryBase);
-        const valid = field.validity.valid && Number.isSafeInteger(subtotal) && Number.isSafeInteger(total + subtotal);
+        const valid = field.validity.valid && Number.isSafeInteger(subtotal) && Number.isSafeInteger((total + subtotal) * 2);
         if (valid) {
             priced = true;
             total += subtotal;
