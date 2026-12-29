@@ -4749,7 +4749,7 @@ function encAdd(label, html) {
 }
 
 /* ================= ENCOUNTER GENERATOR 2.0 ================= */
-// Путешествия, логова (кроме гоблинов, свартальвов и дварфов) и добыча — «Поиски Славы и Удачи» 2.0:
+// Путешествия, логова (кроме гоблинов, свартальвов, дварфов и троллей) и добыча — «Поиски Славы и Удачи» 2.0:
 // приложение II (обитатели, с. 38–63), приложение IV (сокровища, с. 118–124),
 // «Исследование Дикой Местности» (с. 35–36).
 
@@ -6850,7 +6850,7 @@ function rollTrollRaid2(band, lair, readyLarge = false) {
         }
         details.push('Владыки · ' + lords.value + '. По 20 троллей на владыку.');
     } else if (band === 'Королевское войско') {
-        const lords = lair ? rollDiceExpr2(2, 6, 1, 1) : rollDiceExpr2(1, 12, 1, 1);
+        const lords = rollDiceExpr2(1, 12, 1, 1);
         members['владыки'] = lords.value;
         members['тролли'] = 50 * lords.value;
         if (!lair) {
@@ -7005,7 +7005,7 @@ function faeParty2(key) {
 }
 
 /* ================= FAERIE CAVE COMPLEXES ================= */
-// Гоблины, свартальвы и дварфы — приложение I, 3.3.24 XIX. Тролли — приложение II, 2.0.
+// 3.3.24 XIX. Пещерные комплексы фэйри — приложение I, охранные узоры — приложение II.
 
 const LAIR_PEOPLES2 = {
     'Гоблин': 'Комплекс гоблинов',
@@ -8537,7 +8537,7 @@ function lairMainHtml2(complex, showPlan = true) {
         lines.unshift(access);
         lines.push(main.post ? lairPostHtml2(main.post) : 'Стражу определяет Рефери.');
     }
-    if (main.runeCount) lines.push('Постоянные руны · ' + fmtRoll2(main.runeCount) + ' → ' + main.runes.map(lairRuneHtml2).join(', ') + '.');
+    if (main.runeCount) lines.push('Охранные Руны · ' + fmtRoll2(main.runeCount) + ' → ' + main.runes.map(lairRuneHtml2).join(', ') + '.');
     return lines.join('<br>');
 }
 
@@ -8556,6 +8556,21 @@ function lairSidesHtml2(complex) {
     return 'Число входов · ' + fmtRoll2(complex.sidesCount) + '.<ol class="lair-rooms">' + entries.join('') + '</ol>';
 }
 
+function trollVisitHtml2({ dice, count }) {
+    return dice
+        ? ' Бросок · ' + fmtRoll2(dice) + ' → троллей в пещере: <b>' + count + '</b>.'
+        : ' Пещера пуста.';
+}
+
+function inspectTrollHall2(event, complex) {
+    const button = event.target.closest('button[data-lair-hall]');
+    if (!button || button.disabled) return;
+    const room = complex.rooms.get(button.dataset.lairHall);
+    button.nextElementSibling.innerHTML = trollVisitHtml2(discoverTrollHall2(complex, room));
+    event.currentTarget.querySelector('[data-lair-reserve]').textContent = fmtNum(complex.available['тролли']);
+    button.disabled = true;
+}
+
 function lairRoomHtml2(room) {
     const lines = ['<b>' + room.name + '</b> · ' + room.code];
     if (room.wall) lines.push('Длинная стена в эскизе · ' + room.wall + ' м.');
@@ -8570,8 +8585,9 @@ function lairRoomHtml2(room) {
     if (room.note) lines.push(room.note);
     if (room.door) lines.push('Проверка входа · ' + lairRuneSiteHtml2(room.door) + '.');
     if (room.common) {
-        lines.push('Вместимость до 100 троллей. <button type="button" data-lair-hall="' + room.code +
-            '">Проверить, кто внутри</button><span role="status"></span>');
+        lines.push('Вместимость до 100 троллей. <button type="button" data-lair-hall="' + room.code + '"' +
+            (room.visit ? ' disabled' : '') + '>Проверить, кто внутри</button><span role="status">' +
+            (room.visit ? trollVisitHtml2(room.visit) : '') + '</span>');
     }
     return '<li>' + lines.join('<br>') + '</li>';
 }
@@ -8621,7 +8637,7 @@ function lairOverviewHtml2(complex, options = {}) {
     }
     const reserve = lairMembersHtml2(complex.available);
     if (key === 'Тролль') {
-        size += '<div role="status">Рядовых троллей для встреч в общих пещерах · <b id="lairReserve">' +
+        size += '<div role="status">Рядовых троллей для встреч в общих пещерах · <b data-lair-reserve>' +
             fmtNum(complex.available['тролли']) + '</b>.</div>';
     } else if (reserve) {
         size += '<div>За пределами размещённых постов и помещений · ' + reserve +
@@ -8629,12 +8645,16 @@ function lairOverviewHtml2(complex, options = {}) {
     }
     html += encAdd('План по уровням', '<div>' + size + '</div>' + levels.map(level => lairLevelHtml2(level, levels.length)).join(''));
     if (key === 'Дварф' || key === 'Тролль') {
-        html += encAdd('Охранные руны', 'Постоянная руна срабатывает на врага с враждебным намерением. Знаток рун возобновляет её на месте, бросая 2к6 с истощением. Эффекты рун — в приложении III.');
+        html += encAdd('Охранные Руны', 'Распределите заряженные узоры между хранителями с учётом предела фокусов и узоров. Отметьте разряженные узоры. При срабатывании заряд расходуется. ' +
+            'Создатель или обученный хранитель может возобновить его за 1 раунд и 1 Напряжение, если в пределе хватает места для полной стоимости. Разрушенный или рассеянный узор создают заново.<br>' +
+            'Кроме Руны Ловушек, охранные Руны срабатывают на чужаков с враждебным намерением, даже если оно возникло уже внутри. Для Руны Мощи укажите защитника. ' +
+            'Для Руны Ловушек подготовьте механизм и безопасный путь. Механизм может сработать и на обитателя.');
     }
     if (key === 'Дварф') {
         html += encAdd('Снаряжение', 'Рядовые вооружены металлом. Мастер рун носит зачарованный доспех. У владыки и короля зачарованы доспех и оружие. Руны и песни определяются по статье «Дварф».');
     } else if (key === 'Тролль') {
-        html += encAdd('Владыки', 'Рядовые тролли без предводителя дерутся насмерть и не проверяют Мораль. Владыки могут возобновлять охранные руны своего логова на месте.');
+        html += encAdd('Владыки', 'Рядовые тролли без предводителя дерутся насмерть и не проверяют Мораль. Если способности владыки или короля неизвестны, он владеет искусством фэйри на 9+ по 2к6. ' +
+            'Обученный владыка может заряжать существующие узоры, включая Руны Ловушек и Миража. Создавать новые узоры он может только с известными ему Рунами.');
     } else if (key === 'Гоблин') {
         html += goblinKingHtml2();
     } else if (key === 'Чёрный эльф') {
@@ -9859,6 +9879,7 @@ function initLairs2() {
     result.addEventListener('input', event => {
         if (event.target.hasAttribute('data-jewelry-base')) updateLairAppraisal2(event.target);
     });
+    enc2El('encOutput').addEventListener('click', event => inspectTrollHall2(event, enc2State?.inlineLair));
     result.addEventListener('click', event => {
         const button = event.target.closest('button');
         if (!button || !current) return;
@@ -9870,15 +9891,8 @@ function initLairs2() {
             if (current.kind !== 'card') return;
             document.getElementById('lairLootResult').innerHTML = rollLairCardLoot2(current.data);
             button.disabled = true;
-        } else if (button.dataset.lairHall) {
-            if (current.kind !== 'complex') return;
-            const room = current.data.rooms.get(button.dataset.lairHall);
-            const { dice, count } = discoverTrollHall2(current.data, room);
-            button.nextElementSibling.innerHTML = dice
-                ? ' Бросок · ' + fmtRoll2(dice) + ' → троллей в пещере: <b>' + count + '</b>.'
-                : ' Пещера пуста.';
-            document.getElementById('lairReserve').textContent = fmtNum(current.data.available['тролли']);
-            button.disabled = true;
+        } else if (button.dataset.lairHall && current.kind === 'complex') {
+            inspectTrollHall2(event, current.data);
         }
     });
     const randomButton = document.getElementById('randomLairPlaceButton');

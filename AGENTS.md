@@ -103,7 +103,16 @@ and agree on substantial UI changes with the author first.
   entrance. Otherwise check once for an unknown entrance (1 on d6).
   Both tabs roll a tribe. Count the encountered guard once, as one of
   the tribe’s squads and part of the main post. Include the throne room
-  in the upper level’s 21–30 rooms. Rune generation is unchanged.
+  in the upper level’s 21–30 rooms.
+- **Troll complexes** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
+  «Тролль» and «Пещерные комплексы фэйри». Both tabs use `rollTrollRaid2`
+  (1+d12 lords for the royal army). Count levels before assigning guards.
+  Keep each tab’s remaining trolls and common hall visits in its own
+  complex. Restore `room.visit` on redraw, including empty halls.
+- **Dwarf and troll guard runes** — 3.3.24 XIX, Appendix I, «Пещерные
+  комплексы фэйри» and «Тролль», Appendix II, «Независимость и пределы
+  изготовления» and «Охранные узоры». The referee assigns keepers and
+  targets and tracks charges.
 - **Travel, other lairs and treasure** still use the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
