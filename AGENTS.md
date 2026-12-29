@@ -140,6 +140,20 @@ and agree on substantial UI changes with the author first.
   afresh for each generation. Always roll column then row, even if all
   entries are unavailable. Show a named trace without an item, price, load
   or spirit roll. Custom relic forms and item effects are separate.
+- **Magic item properties** — 3.3.24 XIX, Appendix III, «Как читать свойства»,
+  «Мечи», «Доспехи и щиты», «Амулеты и талисманы» and «Готовый перечень».
+  Keep effects on the existing cards. The referee handles saves, vows,
+  resource use and ongoing effects. Character inheritance is out of scope.
+  Keep all 13 gifts and the found sword’s separate first reaction on d6.
+  For restriction 9 at Б = 0 reroll only the restriction with its modifier.
+  For 11 roll the target before any random allegiance, then ignore a conflict
+  with the final allegiance. Even М = 0 allows defense against special
+  penetration unless the hit is critical. Use the better М, never the sum.
+- **Noble elf and anakim gear** — Appendix I, «Эльф» and «Анаким».
+  Use `rollSword2({ nonferrous: true })` and body armor for each prince and
+  master. The referee chooses the master's two extra items. Check anakim
+  weapon and armor enchantments separately. Keep gear out of cache rolls
+  and the ledger.
 - **Books, documents and maps** — 3.3.24 XIX, Appendix III, «Книги и рукописи»,
   «Карты» and «Документы». Column 6 of `THING2_TABLE` gives a document on
   row 2 and a book on row 3. Keep the wyrm’s separate book count unchanged.
