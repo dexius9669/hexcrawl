@@ -98,6 +98,12 @@ and agree on substantial UI changes with the author first.
   «Пещерные комплексы фэйри». Both tabs use the same population roll.
   Count the goblin king separately from the d6×30 goblins. Use caves
   in the mountains and underground. Elsewhere the referee chooses camp or cave.
+- **Dwarf complexes** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
+  «Дварф» and «Пещерные комплексы фэйри». Guards (8–9) reveal the main
+  entrance. Otherwise check once for an unknown entrance (1 on d6).
+  Both tabs roll a tribe. Count the encountered guard once, as one of
+  the tribe’s squads and part of the main post. Include the throne room
+  in the upper level’s 21–30 rooms. Rune generation is unchanged.
 - **Travel, other lairs and treasure** still use the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
@@ -196,9 +202,10 @@ separate from rendering so they can be tested with forced dice.
   The asrai castle depends on the original 12, never an edited number.
 - An explicit oryx or wingless lindwurm result fixes that form. Swamp 6
   is always goblins.
-- Inline lairs take the population from the encounter and must not repeat the
-  "Броски населения и спутников" block or roll their own treasure check (dryad,
-  nymph, sphinx); the encounter's "Добыча" step is the single treasure source.
+- Except for dwarf tribes, inline lairs take the population from the encounter.
+  Do not repeat the "Броски населения и спутников" block or roll a separate
+  treasure check (dryad, nymph, sphinx). The encounter’s "Добыча" step
+  is the single treasure source.
   The "Логова" tab keeps the full roll log. Reuse the same inline lair until
   the inhabitant or encounter changes. Refresh it on count or king edits
   without rerolling. Recalculate unambiguous counts, hide incompatible

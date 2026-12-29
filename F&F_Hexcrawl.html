@@ -1954,14 +1954,6 @@ div.enc-cache {
                     </label>
                     <label class="check"><input type="checkbox" id="lairTrollKing"> В крупном племени есть король</label>
                 </div>
-                <div class="controls" id="lairDwarfOptions" hidden>
-                    <label>Размер комплекса
-                        <select id="lairDwarfSize">
-                            <option value="outpost">Аванпост (один отряд стражи)</option>
-                            <option value="tribe">Племя (главный вход)</option>
-                        </select>
-                    </label>
-                </div>
                 <div class="controls" id="lairVariantOptions" hidden>
                     <label>Вид
                         <select id="lairVariant"></select>
@@ -4757,7 +4749,7 @@ function encAdd(label, html) {
 }
 
 /* ================= ENCOUNTER GENERATOR 2.0 ================= */
-// Путешествия, логова (кроме гоблинов и свартальвов) и добыча — «Поиски Славы и Удачи» 2.0:
+// Путешествия, логова (кроме гоблинов, свартальвов и дварфов) и добыча — «Поиски Славы и Удачи» 2.0:
 // приложение II (обитатели, с. 38–63), приложение IV (сокровища, с. 118–124),
 // «Исследование Дикой Местности» (с. 35–36).
 
@@ -6898,10 +6890,11 @@ function faeParty2(key) {
     const sum = rollSum(2, 6);
     let title = '';
     let lair = false;
+    let lairContext = null;
     let mayHaveKing = false;
     const members = {};
     if (key === 'Дварф') {
-        lair = Boolean(enc2State.context);
+        let guard = null;
         if (sum <= 4) {
             title = 'Охота';
             members['дварфы'] = roll(6);
@@ -6911,11 +6904,17 @@ function faeParty2(key) {
             members['мастер рун'] = 1;
         } else if (sum <= 9) {
             title = 'Стража';
-            Object.assign(members, rollDwarfGuard2().members);
+            guard = rollDwarfGuard2();
+            Object.assign(members, guard.members);
         } else {
             title = sum === 12 ? 'Великое войско' : 'Войско';
             Object.assign(members, rollDwarfHost2(sum === 12).members);
         }
+        const check = guard ? null : roll(6);
+        lair = guard !== null || check === 1;
+        title += guard ? '. Главный вход обнаружен.' :
+            '. Если положение входа неизвестно, к6 = ' + check + ' → вход ' + (lair ? 'обнаружен.' : 'не обнаружен.');
+        if (lair) lairContext = { kind: 'complex', key, guard };
     } else if (key === 'Тролль') {
         lair = roll(6) === 1;
         const bandRoll = (lair ? sum === 7 : sum >= 11) ? roll(6) : null;
@@ -6979,17 +6978,7 @@ function faeParty2(key) {
         };
     }
     const groups = Object.entries(members).filter(entry => entry[1] > 0);
-    let lairContext = null;
-    if (lair && key === 'Дварф') {
-        const contextMembers = { ...members };
-        if (contextMembers['мастер рун']) {
-            contextMembers['мастера рун'] = (contextMembers['мастера рун'] || 0) + contextMembers['мастер рун'];
-            delete contextMembers['мастер рун'];
-        }
-        const dwarfSize = (contextMembers['дварфы'] || 0) >= 100 ||
-            contextMembers['король'] || contextMembers['владыки рун'] ? 'tribe' : 'outpost';
-        lairContext = { kind: 'complex', key: 'Дварф', members: contextMembers, options: { dwarfSize } };
-    } else if (lair && key === 'Тролль') {
+    if (lair && key === 'Тролль') {
         lairContext = { kind: 'complex', key: 'Тролль', members: { ...members } };
     }
     const value = groups.reduce((n, entry) => n + entry[1], 0);
@@ -7016,7 +7005,7 @@ function faeParty2(key) {
 }
 
 /* ================= FAERIE CAVE COMPLEXES ================= */
-// Гоблины и свартальвы — приложение I, 3.3.24 XIX. Дварфы и тролли — приложение II, 2.0.
+// Гоблины, свартальвы и дварфы — приложение I, 3.3.24 XIX. Тролли — приложение II, 2.0.
 
 const LAIR_PEOPLES2 = {
     'Гоблин': 'Комплекс гоблинов',
@@ -7025,7 +7014,6 @@ const LAIR_PEOPLES2 = {
     'Чёрный эльф': 'Комплекс свартальвов'
 };
 const LAIR_DWARF_GUARD2 = { 'мастера рун': 6, 'дварфы': 30 };
-const LAIR_DWARF_OUTPOST2 = { 'мастера рун': 1, 'дварфы': 5 };
 const LAIR_DWARF_THRONE2 = { 'мастера рун': 12, 'дварфы': 60 };
 
 function goblinLairMembers2(count) {
@@ -7050,7 +7038,7 @@ function lairTotal2(members) {
     return Object.values(members).reduce((total, n) => total + n, 0);
 }
 
-function rollLairPopulation2(key, options) {
+function rollLairPopulation2(key, options = {}) {
     const details = [];
     const members = {};
     if (key === 'Гоблин' || key === 'Чёрный эльф') {
@@ -7065,24 +7053,18 @@ function rollLairPopulation2(key, options) {
             details.push('Десятая часть в кольчугах (+2 к БЗ), остальные в кожаных доспехах (+1 к БЗ). Свартальвы видят в темноте и магией не владеют.');
         }
     } else if (key === 'Дварф') {
-        if ((options.dwarfSize || 'outpost') === 'outpost') {
-            const squad = rollDwarfGuard2();
-            Object.assign(members, squad.members);
-            details.push('Аванпост · один отряд стражи. Мастера рун · ' + fmtRoll2(squad.dice) +
-                '; дварфы · ' + (5 * squad.dice.value) + '.');
-        } else {
-            const guards = rollDiceExpr2(1, 6);
-            const squads = Array.from({ length: guards.value }, rollDwarfGuard2);
-            const host = rollDwarfHost2(true);
-            Object.assign(members, host.members);
-            for (const squad of squads) {
-                members['мастера рун'] += squad.members['мастера рун'];
-                members['дварфы'] += squad.members['дварфы'];
-            }
-            details.push('Отряды стражи · ' + fmtRoll2(guards) + '. Мастеров рун в отрядах по броскам к6 · ' +
-                squads.map(squad => squad.dice.value).join(', ') + '. При каждом по пять дварфов.');
-            details.push('Великое войско · ' + fmtRoll2(host.dice) + ' владык рун. При каждом по 200 дварфов и одному мастеру рун. Один король.');
+        const guards = rollDiceExpr2(1, 6);
+        const squads = options.guard ? [options.guard] : [];
+        while (squads.length < guards.value) squads.push(rollDwarfGuard2());
+        const host = rollDwarfHost2(true);
+        Object.assign(members, host.members);
+        for (const squad of squads) {
+            members['мастера рун'] += squad.members['мастера рун'];
+            members['дварфы'] += squad.members['дварфы'];
         }
+        details.push('Отряды стражи · ' + fmtRoll2(guards) + '. Мастеров рун в отрядах по броскам к6 · ' +
+            squads.map(squad => squad.dice.value).join(', ') + '. При каждом по пять дварфов.');
+        details.push('Великое войско · ' + fmtRoll2(host.dice) + ' владык рун. При каждом по 200 дварфов и одному мастеру рун. Один король.');
     } else {
         let band = 'Большой набег';
         if (options.readyLarge) {
@@ -7134,8 +7116,8 @@ function takeLairPost2(available, needed) {
     return { members, needed, short };
 }
 
-function rollLairMainPost2(key, available, outpost) {
-    if (key === 'Дварф') return takeLairPost2(available, outpost ? LAIR_DWARF_OUTPOST2 : LAIR_DWARF_GUARD2);
+function rollLairMainPost2(key, available) {
+    if (key === 'Дварф') return takeLairPost2(available, LAIR_DWARF_GUARD2);
     if (key === 'Тролль') {
         const lords = rollDiceExpr2(1, 6);
         const trolls = rollDiceExpr2(1, 10, 1, 20);
@@ -7205,17 +7187,14 @@ function arrangeGoblinCaves2(key, population, available, level) {
     return { length, ordinaryRooms };
 }
 
-function arrangeDwarfCaves2(available, levels, throne, outpost) {
-    const top = levels[0];
-    top.rooms.push({
-        name: outpost ? 'Зал стражи' : 'Тронный зал',
-        dimensions: outpost ? 'не менее 10 × 20 м' : 'не менее 30 × 60 м',
-        post: throne
+function arrangeDwarfCaves2(available, levels, throne) {
+    levels[0].rooms.push({
+        name: 'Тронный зал', dimensions: 'не менее 30 × 60 м', post: throne
     });
     for (const level of levels) {
-        const dice = outpost ? rollDiceExpr2(1, 6, 1, 4) : rollDiceExpr2(1, 10, 1, 20);
-        level.roomCount = dice;
-        for (let i = 0; i < dice.value; i++) {
+        level.roomCount = rollDiceExpr2(1, 10, 1, 20);
+        const ordinaryRooms = level.roomCount.value - level.rooms.length;
+        for (let i = 0; i < ordinaryRooms; i++) {
             const capacity = rollDiceExpr2(1, 10);
             const name = level.number === 1 ? 'Помещение ' : i % 2 ? 'Шахтное помещение ' : 'Жилище ';
             level.rooms.push({ name: name + (i + 1), capacity, members: {} });
@@ -7287,12 +7266,11 @@ function rollLairComplex2(key, options = {}) {
     const levelCount = key === 'Дварф' ? Math.ceil(members['дварфы'] / 100)
         : key === 'Тролль' ? Math.ceil(members['тролли'] / 300) : 1;
     const levels = Array.from({ length: levelCount }, (_, i) => ({ number: i + 1, rooms: [] }));
-    const dwarfOutpost = key === 'Дварф' && (options.dwarfSize || 'outpost') === 'outpost';
     const main = {
         width: rollDiceExpr2(1, 6, 1, 3), height: rollDiceExpr2(1, 6, 1, 3),
-        post: rollLairMainPost2(key, available, dwarfOutpost), runes: []
+        post: rollLairMainPost2(key, available), runes: []
     };
-    const throne = key === 'Дварф' && !dwarfOutpost ? takeLairPost2(available, LAIR_DWARF_THRONE2) : null;
+    const throne = key === 'Дварф' ? takeLairPost2(available, LAIR_DWARF_THRONE2) : null;
     if (runic) {
         main.runeCount = rollDiceExpr2(1, 3);
         main.runes = Array.from({ length: main.runeCount.value }, () => rollLairRune2(key));
@@ -7300,7 +7278,7 @@ function rollLairComplex2(key, options = {}) {
     const sidesCount = rollDiceExpr2(1, 3);
     const sides = Array.from({ length: sidesCount.value }, () => rollLairSide2(key, available, levelCount));
     let caveSize = null;
-    if (key === 'Дварф') arrangeDwarfCaves2(available, levels, throne, dwarfOutpost);
+    if (key === 'Дварф') arrangeDwarfCaves2(available, levels, throne);
     else if (key === 'Тролль') arrangeTrollCaves2(members, available, levels);
     else caveSize = arrangeGoblinCaves2(key, members, available, levels[0]);
 
@@ -7319,7 +7297,7 @@ function rollLairComplex2(key, options = {}) {
         const targets = level.rooms.filter(room => room !== levels[0].rooms[0]);
         side.target = targets.length ? targets[roll(targets.length) - 1] : null;
     }
-    return { key, population, available, main, sidesCount, sides, levels, rooms, caveSize, dwarfOutpost };
+    return { key, population, available, main, sidesCount, sides, levels, rooms, caveSize };
 }
 
 function discoverTrollHall2(complex, room) {
@@ -7926,7 +7904,6 @@ function enc2Finalize() {
     if (creature && st.context == null) {
         const questions = {
             'Эльф': 'С путниками есть Заклинатель?',
-            'Дварф': 'Встреча происходит в дварфском комплексе?',
             'Анаким': 'Анаким в замке?',
             'Нага': 'Это берег тихого озера или бухты?',
             'Нимфа': st.info.variant === 'нереида' ? 'Нереида в подводном замке?' : null,
@@ -8177,8 +8154,9 @@ function encounterLair2(p) {
         return { title, lines: lines.filter(Boolean), populationLines };
     }
 
+    if (ctx.key === 'Дварф') return rollLairComplex2(ctx.key, { guard: ctx.guard });
     const complex = rollLairComplex2(ctx.key, {
-        ...ctx.options, population: { members: ctx.members, details: [] }
+        population: { members: ctx.members, details: [] }
     });
     if (p.mayHaveKing) {
         // Отметка короля не меняет уже выпавшие входы, посты и прочие помещения.
@@ -8203,8 +8181,8 @@ function enc2LairInlineHtml2(st, n) {
             '<div>' + lines.join('<br>') + '</div></details>';
     }
     let html;
-    if (!original) {
-        // Размещение постов и комнат относится к исходному составу.
+    // Из встреченных дварфов только стража входит в состав племени.
+    if (!original && (ctx.key !== 'Дварф' || ctx.guard)) {
         html = encAdd('Главный вход', lairMainHtml2(lair, false)) +
             encAdd('Потайные боковые входы', 'Число входов · ' + fmtRoll2(lair.sidesCount) + '.');
     } else {
@@ -8217,7 +8195,7 @@ function enc2LairInlineHtml2(st, n) {
             levels.push({ ...last, rooms: [...rooms, lair.kingRoom] });
             complex = { ...lair, levels };
         }
-        html = lairOverviewHtml2(complex, { loot: false, inline: true });
+        html = lairOverviewHtml2(complex, { loot: false, inline: true, guard: ctx.guard });
     }
     return '<details class="enc-cache"><summary>' + LAIR_PEOPLES2[ctx.key] + '</summary>' + html + '</details>';
 }
@@ -8606,7 +8584,7 @@ function lairLevelHtml2(level, levelCount) {
         ? 'От главного входа пройдите через ' + level.rooms[0].code + ' к перекрёстку. Из него идут ходы к остальным помещениям уровня.'
         : 'От перекрёстка идут ходы к перечисленным помещениям.';
     const check = level.junction ? 'Проверка перекрёстка · ' + lairRuneSiteHtml2(level.junction) + '.' : '';
-    const roomCount = level.roomCount ? 'Обычные помещения · ' + fmtRoll2(level.roomCount) + '.' : '';
+    const roomCount = level.roomCount ? 'Всего помещений · ' + fmtRoll2(level.roomCount) + '.' : '';
     const lines = [connections, routes, check, roomCount].filter(Boolean).join('<br>');
     return '<details class="enc-cache"' + (level.number === 1 ? ' open' : '') + '><summary>Уровень ' + level.number +
         ' · помещений ' + level.rooms.length + '</summary><div>' + lines + '</div><ol class="lair-rooms">' +
@@ -8619,10 +8597,16 @@ function goblinKingHtml2() {
 
 function lairOverviewHtml2(complex, options = {}) {
     const { key, population, levels, caveSize } = complex;
-    const total = caveSize ? 'Всего — <b>' + lairTotal2(population.members) + '</b> · ' : '';
-    let html = options.inline ? '' : encAdd(LAIR_PEOPLES2[key], total + lairMembersHtml2(population.members) + '.' +
-        '<details class="enc-cache"><summary>Броски населения</summary><div>' + population.details.join('<br>') + '</div></details>');
-    html += encAdd('Главный вход', lairMainHtml2(complex));
+    let html = '';
+    if (!options.inline || key === 'Дварф') {
+        const total = caveSize || key === 'Дварф' ? 'Всего — <b>' + lairTotal2(population.members) + '</b> · ' : '';
+        const rolls = options.inline ? '' : '<details class="enc-cache"><summary>Броски населения</summary><div>' +
+            population.details.join('<br>') + '</div></details>';
+        html += encAdd(options.inline ? 'Население племени' : LAIR_PEOPLES2[key],
+            total + lairMembersHtml2(population.members) + '.' + rolls);
+    }
+    html += encAdd('Главный вход', lairMainHtml2(complex) +
+        (options.guard ? '<br>Встреченный отряд уже учтён в составе поста и племени.' : ''));
     html += encAdd('Потайные боковые входы', lairSidesHtml2(complex));
 
     let size;
@@ -8632,7 +8616,8 @@ function lairOverviewHtml2(complex, options = {}) {
             ' м</b> (0,6 м на ' + resident + '). Сумма длиннейших стен помещений — не более ' + caveSize.length + ' м.';
     } else {
         size = 'Уровней · <b>' + levels.length + '</b>. По одному уровню на каждые начатые ' +
-            (key === 'Дварф' ? '100 рядовых дварфов. ' + (complex.dwarfOutpost ? 'Зал стражи и подходы богато украшены.' : 'Тронный зал и подходы богато украшены.') : '300 рядовых троллей.');
+            (key === 'Дварф' ? '100 рядовых дварфов. На верхнем уровне — главные коридоры и богато украшенный тронный зал.'
+                : '300 рядовых троллей.');
     }
     const reserve = lairMembersHtml2(complex.available);
     if (key === 'Тролль') {
@@ -9835,7 +9820,6 @@ function initLairs2() {
     const form = document.getElementById('lairForm');
     const people = document.getElementById('lairPeople');
     const trollOptions = document.getElementById('lairTrollOptions');
-    const dwarfOptions = document.getElementById('lairDwarfOptions');
     const variantOptions = document.getElementById('lairVariantOptions');
     const variant = document.getElementById('lairVariant');
     const result = document.getElementById('lairResult');
@@ -9850,7 +9834,6 @@ function initLairs2() {
     }
     people.addEventListener('change', () => {
         trollOptions.hidden = people.value !== 'Тролль';
-        dwarfOptions.hidden = people.value !== 'Дварф';
         syncLairVariants2();
     });
     syncLairVariants2();
@@ -9867,8 +9850,7 @@ function initLairs2() {
                 kind: 'complex',
                 data: rollLairComplex2(people.value, {
                     readyLarge: document.getElementById('lairTrollSize').value === 'large',
-                    king: document.getElementById('lairTrollKing').checked,
-                    dwarfSize: document.getElementById('lairDwarfSize').value
+                    king: document.getElementById('lairTrollKing').checked
                 })
             };
             result.innerHTML = lairOverviewHtml2(current.data);
