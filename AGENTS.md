@@ -90,7 +90,7 @@ and agree on substantial UI changes with the author first.
 - **Dragon profiles, lairs and pairing** — «Поиски Славы и Удачи» 3.3.24 XIX,
   Appendix I, «Драконы» → «Дракон (Вирм)», including «Возраст и величина»,
   «Любовь», «Потомство» and «Логово». Verify the edition on the title page.
-  Dragon hoards still use the previous 2.0 procedure.
+  Dragon hoard counts still use the previous 2.0 procedure.
 - **Human encounters** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
   «Люди». Use the five articles, direct civilian names, wilderness occupations
   and the manual «Воинский отряд» (city). Settlement encounters remain manual.
@@ -130,6 +130,12 @@ and agree on substantial UI changes with the author first.
 - **Books, documents and maps** — 3.3.24 XIX, Appendix III, «Книги и рукописи»,
   «Карты» and «Документы». Column 6 of `THING2_TABLE` gives a document on
   row 2 and a book on row 3. Keep the wyrm’s separate book count unchanged.
+- **Jewelry** — 3.3.24 XIX, Appendix III, «Украшения», «Прочие сокровища»
+  and «Монеты, камни и продажа», Appendix I, «Гоблин», «Дварф», «Тролль».
+  Roll each piece once with `rollJewelry2` after determining the count.
+  Apply the article multiplier to the whole piece including its stones.
+  Keep flawed stones visible. Never count mounted stones as loose gems.
+  Load depends on size. Keep sale controls out of «Логова».
 - **Travel, remaining lair and treasure rules** still use the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
@@ -204,7 +210,7 @@ Hardcoded JS data tables (Russian names):
 Flow: `enc2Run` → `resolveCell2` → `inhabitantInfo2` → `enc2Finalize`
 (`numPrefill2`, immediate count) → `enc2Continue` (treasure basis, `ledger2`).
 Pure calculation functions (`parseCache2`, `cacheCoins2`, `rollCache2`,
-`rollGem2`, `rollThing2`, `rollDragonHoard2`, `skolaHoard2`, `humanMoney2`,
+`rollGem2`, `rollJewelry2`, `rollThing2`, `rollDragonHoard2`, `skolaHoard2`, `humanMoney2`,
 `humanMagic2`, `saleBronze2`, `ledger2`, `genDragon2`, `travelSpeed2`) are kept
 separate from rendering so they can be tested with forced dice.
 
@@ -243,7 +249,9 @@ separate from rendering so they can be tested with forced dice.
 - Except for dwarf tribes, inline lairs take the population from the encounter.
   Do not repeat the "Броски населения и спутников" block or roll a separate
   treasure check (dryad, nymph). The encounter’s "Добыча" step
-  is the single treasure source.
+  is the single treasure source. Skip derived dragon hoards in inline
+  lair descriptions. Reuse the rolled pieces in cards, grouped details
+  and the combined troll ledger. Group by type and article multiplier.
   The "Логова" tab keeps the full roll log. Reuse the same inline lair until
   the inhabitant or encounter changes. Refresh it on count or king edits
   without rerolling. Recalculate unambiguous counts, hide incompatible
