@@ -194,8 +194,11 @@ separate from rendering so they can be tested with forced dice.
 - Inline lairs take the population from the encounter and must not repeat the
   "Броски населения и спутников" block or roll their own treasure check (dryad,
   nymph, sphinx); the encounter's "Добыча" step is the single treasure source.
-  The "Логова" tab keeps the full roll log. Encounter corrections do not
-  guarantee recalculation of lair populations or treasure.
+  The "Логова" tab keeps the full roll log. Reuse the same inline lair until
+  the inhabitant or encounter changes. Refresh it on count or king edits
+  without rerolling. Recalculate unambiguous counts, hide incompatible
+  details and plans, and restore them on return to the original count.
+  Encounter corrections do not recalculate treasure.
 - Imported AiF bestiary prices use the silver standard: AiF gold amounts are
   expressed in silver, AiF silver amounts in bronze. Creature hoards and their
   ledger entries use the same units. Keep the book’s Appendix IV cache as written.
