@@ -2079,7 +2079,7 @@ div.enc-cache {
             </details>
         </form>
         <div id="treasureResult" class="enc-output" aria-live="polite"></div>
-        <p class="hint">Тайники, самоцветы, обычные вещи и волшебные находки — «Поиски Славы и Удачи» 3.3.24, приложение III. Остальные таблицы — версия 2.0, приложение IV.</p>
+        <p class="hint">Тайники, самоцветы, обычные вещи, волшебные находки, природные материалы и доступность артефактов — «Поиски Славы и Удачи» 3.3.24, приложение III. Остальные таблицы — версия 2.0, приложение IV.</p>
     </div>
 </section>
 
@@ -5811,11 +5811,60 @@ function rollThing2() {
     return t;
 }
 
-// «П»: к6 — категория магического предмета; продолжение — в своём разделе приложения IV.
+// Прямое назначение магического предмета — сразу к6 категории.
 const MAGIC2_CATS = ['Меч', 'Меч', 'Доспех или щит', 'Амулет', 'Талисман', 'Артефакт кампании'];
 function rollMagic2() {
     const r = roll(6);
     return { roll: r, cat: MAGIC2_CATS[r - 1] };
+}
+
+// Приложение III. Строки 2–12, столбцы к3.
+const MATERIAL2_TABLE = [
+    ['Белена', 'Волчья шкура', 'Лазурит'],
+    ['Белена', 'Волчья шкура', 'Гагат'],
+    ['Химедон', 'Сердце чибиса', 'Лазурит'],
+    ['Лунная трава', 'Лисья шкура', 'Бирюза'],
+    ['Корень кадиши', 'Пух птенца рух', 'Бирюза'],
+    ['Корень кадиши', 'Шкура беитира', 'Бирюза'],
+    ['Рябина', 'Лисья шкура', 'Бирюза'],
+    ['Рябина', 'Яд гигантского паука', 'Белый кремень'],
+    ['Портулак', 'Безоар', 'Белый кремень'],
+    ['Лунная роза', 'Яд гигантского паука', 'Белый кремень'],
+    ['Лунная роза', 'Беитириус', 'Белый кремень']
+];
+
+const MATERIAL2_AMOUNTS = {
+    'Лунная роза': '1 цветок (2 плода, 4 лепестка и 8 шипов).',
+    'Волчья шкура': '1 шкура.',
+    'Лисья шкура': '1 шкура. Для пробуждения пригодна только шкура с головы лисицы.',
+    'Сердце чибиса': '1 сердце.',
+    'Шкура беитира': '1 шкура на один комплект одежды.',
+    'Пух птенца рух': 'Число доз определяет Рефери по размеру птенца. Пригоден только пух, собранный вручную с ещё не летавшего птенца.',
+    'Безоар': '1 камень.',
+    'Беитириус': '1 самоцвет.'
+};
+
+function rollMaterial2() {
+    const col = d3_2();
+    const title = MATERIAL2_TABLE[rollSum(2, 6) - 2][col - 1];
+    let amount = col === 3 ? '1 экземпляр.' : MATERIAL2_AMOUNTS[title];
+    if (!amount) {
+        // Растения и жидкости в тайнике, включая уже собранный яд.
+        const n = rollSum(2, 6);
+        const units = title === 'Лунная трава'
+            ? ['пригодный лист', 'пригодных листа', 'пригодных листьев']
+            : ['доза', 'дозы', 'доз'];
+        amount = n + ' ' + plural(n, units) + '.';
+    }
+    const innate = ['Белена', 'Лунная роза', 'Пух птенца рух'].includes(title);
+    const state = innate ? 'Пробуждение не требуется.'
+        : roll(6) === 6 ? 'Свойства пробуждены.' : 'Свойства не пробуждены.';
+    return { cat: 'Природный материал', detail: { title, lines: [amount, state, 'Цену определяет Рефери.'] } };
+}
+
+// Только «П» и команда «Случайный магический предмет».
+function rollMagicFind2(magicRoll = rollMagic2) {
+    return rollSum(2, 6) >= 11 ? rollMaterial2() : magicRoll();
 }
 
 // Один тайник. depth 0 — исходный; дочерние «Ещё» означают разграбленный тайник.
@@ -5831,7 +5880,7 @@ function rollCache2(depth, magicRoll = rollMagic2) {
     res.coins = cacheCoins2(col, row, parsed);
     if (parsed.gems) res.gems = rollGemHandful2();
     if (parsed.thing) res.things.push(rollThing2());
-    if (parsed.magic) res.magic.push(magicRoll());
+    if (parsed.magic) res.magic.push(rollMagicFind2(magicRoll));
     if (parsed.more > 0) {
         for (let i = 0; i < parsed.more; i++) res.children.push(rollCache2(res.depth + 1, magicRoll));
     }
@@ -5952,8 +6001,16 @@ function summarizeJewelry2(items) {
     return { count: items.length, bronze, groups };
 }
 
+function magicSummary2() {
+    return { count: 0, cats: {}, materials: [], traces: [] };
+}
+
 function addMagic2(summary, item) {
-    if (item.detail?.missing) return;
+    if (item.detail?.missing) {
+        summary.traces.push(item.detail.title);
+        return;
+    }
+    if (item.cat === 'Природный материал') summary.materials.push(item);
     summary.count++;
     summary.cats[item.cat] = (summary.cats[item.cat] || 0) + 1;
 }
@@ -5962,7 +6019,7 @@ function ledger2(parts) {
     const L = {
         bronze: 0, silver: 0, gold: 0,
         things: { count: 0, bronze: 0, unpriced: 0, load: 0, byVolume: 0, groups: new Map() },
-        magic: { count: 0, cats: {} }, books: 0,
+        magic: magicSummary2(), books: 0,
         valuables: [], unpriced: [], appraisedBronze: 0
     };
     const gems = [], jewelry = [];
@@ -6280,19 +6337,18 @@ function rollRelicForm2() {
     return { title: title, lines: [] };
 }
 
-function rollArtifact2(unavailable = new Set()) {
-    if (unavailable.size === ARTIFACTS2.length) {
-        return { title: 'Артефакта нет', lines: ['Местный перечень исчерпан.'], missing: true };
-    }
+function rollArtifact2(remaining = new Map()) {
     const col = roll(6), row = roll(6);
     const id = ARTIFACT2_TABLE[row - 1][col - 1];
     const [title, effect, limit] = ARTIFACTS2[id - 1];
     const lines = [];
     if (limit) lines.push(limit === 1 ? 'Единственный экземпляр.' : 'В мире два экземпляра.');
-    if (unavailable.has(id)) {
+    const left = remaining.get(id) ?? limit;
+    if (left === 0) {
         lines.push('В кампании этот экземпляр недоступен. Остаётся след, например пустой футляр, расписка или свидетель.');
-        return { title: 'След артефакта «' + title + '»', lines: lines, missing: true };
+        return { title: 'След артефакта „' + title + '“', lines, missing: true };
     }
+    if (limit) remaining.set(id, left - 1);
     lines.push(effect);
     if (id === 24) {
         lines.push('Сторона духа: <b>' + TREASURE2_SIDES[d3_2() - 1] + '</b>.');
@@ -6306,10 +6362,10 @@ const TREASURE2_MAGIC_GENERATORS = {
     'Амулет': function () { return rollCharm2(true); },
     'Талисман': function () { return rollCharm2(false); }
 };
-function rollFullMagic2(artifactMode, unavailable) {
+function rollFullMagic2(artifactMode, remaining) {
     const item = rollMagic2();
     const generate = TREASURE2_MAGIC_GENERATORS[item.cat];
-    item.detail = generate ? generate() : artifactMode === 'relic' ? rollRelicForm2() : rollArtifact2(unavailable);
+    item.detail = generate ? generate() : artifactMode === 'relic' ? rollRelicForm2() : rollArtifact2(remaining);
     return item;
 }
 
@@ -6441,20 +6497,22 @@ function initTreasure2() {
 
     function generate() {
         const kind = el('Kind').value;
-        const unavailable = new Set(Array.from(inventory.querySelectorAll('input:checked, select')).filter(function (input) {
-            return input.checked || input.value === '0';
-        }).map(function (input) { return Number(input.dataset.unavailable || input.dataset.remaining); }));
-        const magic = function () { return rollFullMagic2(el('ArtifactMode').value, unavailable); };
+        // Остаток общий для этой партии, включая дочерние тайники. Настройки формы сохраняются.
+        const remaining = new Map();
+        inventory.querySelectorAll('input:checked').forEach(input => remaining.set(Number(input.dataset.unavailable), 0));
+        inventory.querySelectorAll('select').forEach(input => remaining.set(Number(input.dataset.remaining), Number(input.value)));
+        const magic = function () { return rollFullMagic2(el('ArtifactMode').value, remaining); };
         switch (kind) {
         case 'cache': {
             const count = el('CacheCount').valueAsNumber;
             const caches = Array.from({ length: count }, function () { return rollCache2(0, magic); });
             const ledger = ledger2(caches.map(function (cache) { return { kind: 'cache', data: cache }; }));
-            const hasChildren = caches.some(function (cache) { return cache.children.length; });
-            const detail = (count === 1 && !hasChildren)
-                ? ''
-                : caches.map(function (cache, i) { return cacheHtml2(cache, i + 1, fullMagicHtml2, false); }).join('');
-            return '<div class="enc-step"><div class="enc-val">' + ledgerHtml2(ledger, false) + '</div></div>' + detail +
+            const single = count === 1 && !caches[0].children.length;
+            const detail = single ? '' : caches.map(function (cache, i) { return cacheHtml2(cache, i + 1, fullMagicHtml2); }).join('');
+            const summary = single && caches[0].magic.length
+                ? ledgerHtml2(ledger, false, 'Тайник', caches[0].magic[0])
+                : ledgerHtml2(ledger, false);
+            return '<div class="enc-step"><div class="enc-val">' + summary + '</div></div>' + detail +
                 treasureSaleHtml2(ledger.appraisedBronze);
         }
         case 'gems': {
@@ -6493,14 +6551,14 @@ function initTreasure2() {
             const buyer = BUYERS2.find(function (b) { return b.id === el('Buyer').value; });
             return treasureCard2({ title: 'Выручка от продажи', lines: [treasureSaleAmount2(el('Appraisal').valueAsNumber, buyer)] });
         }
-        case 'magic': return fullMagicHtml2(magic());
+        case 'magic': return fullMagicHtml2(rollMagicFind2(magic));
         case 'sword': return treasureCard2(rollSword2());
         case 'swordOwner': return treasureCard2(rollSwordOwner2());
         case 'armor': return treasureCard2(rollArmor2());
         case 'amulet': return treasureCard2(rollCharm2(true));
         case 'talisman': return treasureCard2(rollCharm2(false));
         case 'relic': return treasureCard2(rollRelicForm2());
-        case 'artifact': return treasureCard2(rollArtifact2(unavailable));
+        case 'artifact': return treasureCard2(rollArtifact2(remaining));
         }
     }
 
@@ -6722,13 +6780,18 @@ function treasureLoad2(count) {
     return count + ' ' + unit;
 }
 
-function magicLine2(m) { return '<b>' + m.cat + '</b>'; }
+function magicLine2(m) {
+    if (m.detail?.missing) return m.detail.title;
+    if (m.cat === 'Природный материал') return '<b>' + m.detail.title + '</b> — ' + m.detail.lines.join(' ');
+    return '<b>' + m.cat + '</b>';
+}
 
 function magicSummaryHtml2(summary) {
-    if (!summary.count) return '';
+    const lines = [];
     const cats = Object.entries(summary.cats).sort(([a], [b]) => a.localeCompare(b, 'ru'))
         .map(([name, count]) => name + ' (' + fmtNum(count) + ')');
-    return 'Магические предметы: <b>' + fmtNum(summary.count) + '</b> · ' + cats.join(', ') + ' (без оценки).';
+    if (summary.count) lines.push('Магические предметы: <b>' + fmtNum(summary.count) + '</b> · ' + cats.join(', ') + ' (без оценки).');
+    return lines.concat(summary.materials.map(magicLine2), summary.traces).join('<br>');
 }
 
 function cacheHtml2(c, idx, renderMagic = magicLine2, expand = false) {
@@ -6739,7 +6802,7 @@ function cacheHtml2(c, idx, renderMagic = magicLine2, expand = false) {
     if (coins.length) lines.push('Монеты: <b>' + coins.join(', ') + '</b>.');
     if (c.gems.length) lines.push(gemSummaryHtml2(summarizeGems2(c.gems)));
     c.things.forEach(function (thing) { lines.push(thingLine2(thing)); });
-    c.magic.forEach(function (item) { lines.push('Магический предмет: ' + renderMagic(item)); });
+    c.magic.forEach(function (item) { lines.push(renderMagic(item)); });
     if (!lines.length && !c.children.length) return '<div class="enc-cache">' + title + ' — пуст</div>';
     const contents = lines.length ? '<div>' + lines.join('<br>') + '</div>' : '';
     const children = c.children.map(function (child, i) { return cacheHtml2(child, idx + '.' + (i + 1), renderMagic, expand); }).join('');
@@ -6763,7 +6826,7 @@ function hoardHtml2(h, title) {
     if (h.jewelry) lines.push(jewelryHtml2(summarizeJewelry2(h.jewelryItems)));
     if (h.things) lines.push('Прочие ценности: <b>' + h.things + '</b> (без оценки).');
     if (h.magic.length) {
-        const summary = { count: 0, cats: {} };
+        const summary = magicSummary2();
         h.magic.forEach(item => addMagic2(summary, item));
         if (summary.count) lines.push(magicSummaryHtml2(summary));
     }
@@ -6775,7 +6838,8 @@ function humanHtml2(m, magic, tier, renderMagic = magicLine2) {
     const lines = [tier.who + '. Месячный доход: <b>' + fmtNum(m.monthly) + ' сер.</b>'];
     if (m.home != null) lines.push('Имущество дома: <b>' + fmtNum(m.homeAfter ?? m.home) + ' сер.</b>');
     if (m.travel != null) lines.push('При себе: <b>' + fmtNum(m.travel) + ' сер.</b>');
-    if (magic) lines.push('Магический предмет: ' + (magic.ok ? renderMagic(magic.item) : 'нет.'));
+    if (magic?.item?.detail?.missing) lines.push(renderMagic(magic.item));
+    else if (magic) lines.push('Магический предмет: ' + (magic.ok ? renderMagic(magic.item) : 'нет.'));
     return lines.join('<br>');
 }
 
@@ -6793,7 +6857,7 @@ function jewelryHtml2(summary) {
         '<ul class="thing-groups">' + rows.join('') + '</ul></details>';
 }
 
-function ledgerHtml2(L, showSale = true, title = 'Итог по всем тайникам') {
+function ledgerHtml2(L, showSale = true, title = 'Итог по всем тайникам', singleMagic) {
     const lines = ['<b>' + title + '</b>'];
     const coins = coinList2(L);
     if (coins.length) lines.push('Монеты: <b>' + coins.join(', ') + '</b>');
@@ -6807,7 +6871,8 @@ function ledgerHtml2(L, showSale = true, title = 'Итог по всем тай�
         if (things.byVolume) summary += (things.load ? ' + ' : ', ') + 'нагрузка по объёму документов (' + things.byVolume + ')';
         lines.push(summary, thingGroupsHtml2(things.groups));
     }
-    if (L.magic.count) lines.push(magicSummaryHtml2(L.magic));
+    if (singleMagic) lines.push(fullMagicHtml2(singleMagic));
+    else if (L.magic.count || L.magic.traces.length) lines.push(magicSummaryHtml2(L.magic));
     if (L.jewelry.count) lines.push(jewelryHtml2(L.jewelry));
     if (L.books) lines.push('Книги: <b>' + L.books + '</b>');
     L.valuables.forEach(function (v) { lines.push('Ценность по статье: <b>' + v.txt + '</b> — ' + fmtBronze2(v.bronze)); });

@@ -126,7 +126,20 @@ and agree on substantial UI changes with the author first.
 - **Caches, gems, ordinary items and magical finds** — «Поиски Славы и Удачи»
   3.3.24 XIX, Appendix III, «Что лежит в логове», «Монеты, камни и продажа»,
   «Прочие сокровища» and «Волшебные находки». Use «Оружие» for weapon prices.
-  The «П» result still uses the previous procedure.
+- **«П», natural materials and artifact availability** — 3.3.24 XIX,
+  Appendix III, «Магические предметы», «Природные магические материалы»
+  and «Артефакты кампании». Use `rollMagicFind2` once per «П» in every
+  cache and for «Случайный магический предмет». On 11–12 skip the category
+  die and roll d3 for the column, then 2d6 for the row. Direct awards
+  (including people and wyrms) keep their own procedure. Pass the category
+  roller unchanged to child caches.
+  Count one material find regardless of dose count. Preserve its amount
+  and awakening state in the ledger, outside loose gems and sale appraisal.
+  Keep category-only rolls short. When rolling a named artifact, share
+  remaining copies across the batch, including child caches. Read the form
+  afresh for each generation. Always roll column then row, even if all
+  entries are unavailable. Show a named trace without an item, price, load
+  or spirit roll. Custom relic forms and item effects are separate.
 - **Books, documents and maps** — 3.3.24 XIX, Appendix III, «Книги и рукописи»,
   «Карты» and «Документы». Column 6 of `THING2_TABLE` gives a document on
   row 2 and a book on row 3. Keep the wyrm’s separate book count unchanged.
