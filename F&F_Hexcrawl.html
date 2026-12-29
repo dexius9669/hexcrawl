@@ -5599,11 +5599,11 @@ function rollGemHandful2() {
 // Прочие сокровища: к6 на столбец, к3 на строку (повторяющиеся клетки сохранены).
 const THING2_TABLE = [
     ['Гобелен', 'Бочонок', 'Утварь', 'Оружие', 'Седло', 'Одежда'],
-    ['Скульптура', 'Картина', 'Мебель', 'Бивень', 'Бочонок', 'Утварь'],
-    ['Одежда', 'Седло', 'Гобелен', 'Скульптура', 'Картина', 'Мебель']
+    ['Скульптура', 'Картина', 'Мебель', 'Бивень', 'Бочонок', 'Документ'],
+    ['Одежда', 'Седло', 'Гобелен', 'Скульптура', 'Картина', 'Книга']
 ];
 const THING2_BASE = { 2: 1, 3: 5, 4: 10, 5: 25, 6: 50, 7: 100, 8: 500, 9: 1000, 10: 2500, 11: 5000 };
-const THING2_LOAD = { 'Гобелен': 2, 'Скульптура': 4, 'Одежда': 1, 'Бочонок': 2, 'Картина': 2, 'Седло': 2, 'Утварь': 1, 'Мебель': 4, 'Оружие': 1, 'Бивень': 3 };
+const THING2_LOAD = { 'Гобелен': 2, 'Скульптура': 4, 'Одежда': 1, 'Бочонок': 2, 'Картина': 2, 'Седло': 2, 'Утварь': 1, 'Мебель': 4, 'Оружие': 1, 'Бивень': 3, 'Книга': 1, 'Документ': null };
 const THING2_WEAPONS = [
     { name: 'кинжал', silver: 2 },
     { name: 'одноручный меч', silver: 7 },
@@ -5636,10 +5636,106 @@ function rollBasePrice2() {
     return (r <= 3 ? 100 : r <= 5 ? 200 : 500) * 100;
 }
 
+// Содержание и цена в бронзовых. Указанный в документе клад не входит в оценку.
+const BOOK2 = {
+    2: ['Магический журнал', 15000],
+    3: ['Философский трактат', 20000],
+    4: ['Правовой трактат', 2000],
+    5: ['Обычаи и культура народа', 5000],
+    6: ['Общая история', 1000],
+    7: ['Обычный текст', 300],
+    8: ['Художественная литература', 1000],
+    9: ['История определённого народа, места или события', 3000],
+    10: ['Путевой журнал', 6000],
+    11: ['Биография или автобиография', 3000]
+};
+const DOCUMENT2 = {
+    3: ['Ценный указ или грамота', 10000],
+    4: ['Медицинский рецепт', 7000],
+    5: ['Старое письмо или послание', null],
+    6: ['Опись имущества', 30],
+    7: ['Обычное письмо или послание', null],
+    8: ['Старый указ или грамота', 300],
+    9: ['Ремесленный или алхимический рецепт', 3000],
+    10: ['Ценное письмо или послание', 1000],
+    11: ['Магический рецепт', 30000],
+    12: ['Сведения о местонахождении сокровищ', null]
+};
+const GEOGRAPHIC_MAP2 = {
+    2: ['Карта метафизического мира', 600000],
+    3: ['Карта Иномирья', 100000],
+    4: ['Карта мира', 20000],
+    5: ['Карта континента', 3000],
+    6: ['Карта государства', 300],
+    7: ['Карта области', 700],
+    8: ['Карта провинции', 70],
+    9: ['Карта поселения', 30] // 9–12
+};
+
+function rollBook2(t) {
+    let sum = rollSum(2, 6);
+    if (sum === 12) {
+        const quality = roll(6);
+        if (quality === 6) {
+            t.content = 'Магический том';
+            t.finalBronze = 500000;
+            return t;
+        }
+        if (quality >= 4) {
+            t.content = quality === 4 ? 'Малая книга Чар' : 'Большая книга Чар';
+            t.formulas = quality === 4 ? d3_2() : roll(6);
+            t.finalBronze = quality === 4 ? 50000 : 150000;
+            t.note = 'Традицию и формулы выбирает Рефери.';
+            return t;
+        }
+        do { sum = rollSum(2, 6); } while (sum === 12);
+        t.mult = roll(6) + 1;
+    } else {
+        t.mult = 1;
+    }
+    [t.content, t.bronze] = BOOK2[sum];
+    t.finalBronze = t.bronze * t.mult;
+    return t;
+}
+
+function rollTreasureInfo2() {
+    const gold = [10, 20, 40, 80, 160, 320, 500, 750, 1000, 1500, null][rollSum(2, 6) - 2];
+    return gold == null ? 'стоимость клада без установленного верхнего предела' : 'клад на ' + fmtNum(gold) + ' золотых';
+}
+
+function rollDocument2(t) {
+    if (rollSum(2, 6) >= 9) {
+        if (roll(6) === 1) {
+            [t.content, t.finalBronze] = GEOGRAPHIC_MAP2[Math.min(9, rollSum(2, 6))];
+        } else {
+            t.content = 'Карта сокровищ';
+            t.treasureInfo = rollTreasureInfo2();
+            t.finalBronze = null;
+            t.note = 'О цене самой карты договариваются продавец и покупатель.';
+        }
+        return t;
+    }
+    let sum = rollSum(2, 6);
+    while (sum === 2) {
+        t.encrypted = true;
+        sum = rollSum(2, 6);
+    }
+    [t.content, t.finalBronze] = DOCUMENT2[sum];
+    if (sum === 5) t.historical = rollSum(2, 6) >= 9;
+    if (sum === 12) t.treasureInfo = rollTreasureInfo2();
+    if (t.encrypted) {
+        t.note = 'Для покупателя, способного расшифровать документ или заинтересованного в его содержании, цена удваивается' +
+            (t.finalBronze == null ? '.' : ' до ' + fmtBronze2(t.finalBronze * 2) + ' за документ.');
+    }
+    return t;
+}
+
 function rollThing2() {
     const cr = roll(6), rr = d3_2();
     const kind = THING2_TABLE[rr - 1][cr - 1];
     const t = { kind: kind, colRoll: cr, rowRoll: rr, load: THING2_LOAD[kind], rolls: [] };
+    if (kind === 'Книга') return rollBook2(t);
+    if (kind === 'Документ') return rollDocument2(t);
     if (kind === 'Бивень') {
         const r = roll(6);
         t.bronze = r * 10 * 10000;
@@ -5832,7 +5928,12 @@ function addMagic2(summary, item) {
 }
 
 function ledger2(parts) {
-    const L = { bronze: 0, silver: 0, gold: 0, things: { count: 0, bronze: 0, load: 0, groups: new Map() }, magic: { count: 0, cats: {} }, jewelry: 0, jewelryGroups: {}, books: 0, valuables: [], unpriced: [], appraisedBronze: 0 };
+    const L = {
+        bronze: 0, silver: 0, gold: 0,
+        things: { count: 0, bronze: 0, unpriced: 0, load: 0, byVolume: 0, groups: new Map() },
+        magic: { count: 0, cats: {} }, jewelry: 0, jewelryGroups: {}, books: 0,
+        valuables: [], unpriced: [], appraisedBronze: 0
+    };
     const gems = [];
     function addCoins(c) { L.bronze += c.bronze; L.silver += c.silver; L.gold += c.gold; }
     function addJewelry(count, multiplier) {
@@ -5842,22 +5943,27 @@ function ledger2(parts) {
     }
     function addThing(t) {
         L.things.count++;
-        if (t.finalBronze == null) {
-            L.unpriced.push(t.txt || 'вещь');
-            return;
-        }
-        const load = t.load || 0;
-        L.things.bronze += t.finalBronze;
-        L.things.load += load;
         const name = thingName2(t);
         let group = L.things.groups.get(name);
         if (!group) {
-            group = { count: 0, bronze: 0, load: 0, kind: t.kind, notes: new Map() };
+            group = { count: 0, bronze: 0, load: 0, kind: t.kind, note: t.note, notes: new Map() };
             L.things.groups.set(name, group);
         }
         group.count++;
-        group.bronze += t.finalBronze;
-        group.load += load;
+        if (t.finalBronze == null) {
+            L.things.unpriced++;
+            group.bronze = null;
+        } else {
+            L.things.bronze += t.finalBronze;
+            group.bronze += t.finalBronze;
+        }
+        if (t.load == null) {
+            L.things.byVolume++;
+            group.load = null;
+        } else {
+            L.things.load += t.load;
+            group.load += t.load;
+        }
         if (t.magicNote) group.notes.set(t.magicNote, (group.notes.get(t.magicNote) || 0) + 1);
     }
     function walkCache(c) {
@@ -6255,6 +6361,7 @@ function treasureBuyerOptions2() {
     return BUYERS2.map(function (b) { return '<option value="' + b.id + '">' + b.name + '</option>'; }).join('');
 }
 function treasureSaleHtml2(bronze) {
+    if (bronze == null || bronze === 0) return '';
     return '<div class="enc-step"><label>Покупатель <select data-treasure-price="' + bronze + '">' +
         '<option value="">Выберите покупателя</option>' + treasureBuyerOptions2() + '</select></label>' +
         ' <span class="muted" aria-live="polite"></span></div>';
@@ -6321,7 +6428,7 @@ function initTreasure2() {
                 ? ''
                 : caches.map(function (cache, i) { return cacheHtml2(cache, i + 1, fullMagicHtml2, false); }).join('');
             return '<div class="enc-step"><div class="enc-val">' + ledgerHtml2(ledger, false) + '</div></div>' + detail +
-                (ledger.gems.count || ledger.things.count ? treasureSaleHtml2(ledger.appraisedBronze) : '');
+                treasureSaleHtml2(ledger.appraisedBronze);
         }
         case 'gems': {
             const handful = el('GemCount').value === 'handful';
@@ -6542,14 +6649,23 @@ function gemSummaryHtml2(summary, label = 'Самоцветы') {
 }
 
 function thingName2(t) {
+    if (t.content) {
+        let name = t.encrypted ? 'Зашифрованный документ (' + t.content + ')' : t.content;
+        if (t.mult) name = 'Книга (' + name + ')' + (t.mult > 1 ? ' в драгоценном переплёте' : '');
+        if (t.formulas) name += ' (' + t.formulas + ' ' + plural(t.formulas, ['формула', 'формулы', 'формул']) + ' одной традиции)';
+        if (t.historical) name += ' (историческая ценность)';
+        if (t.treasureInfo) name += ' (' + t.treasureInfo + ')';
+        return name;
+    }
     const detail = t.weapon || t.goods;
     return t.kind + (detail ? ' (' + detail + ')' : '');
 }
 
 function thingLine2(t) {
-    let html = '<b>' + thingName2(t) + '</b>, <b>' + fmtBronze2(t.finalBronze) +
+    const price = t.finalBronze == null ? 'цена не определена' : fmtBronze2(t.finalBronze);
+    let html = '<b>' + thingName2(t) + '</b>, <b>' + price +
         '</b> (' + treasureLoad2(t.load) + (t.kind === 'Мебель' ? ', несут вдвоём' : '') + ').';
-    if (t.magicNote) html += '<br><span class="muted">' + t.magicNote + '</span>';
+    if (t.note || t.magicNote) html += '<br><span class="muted">' + (t.note || t.magicNote) + '</span>';
     return html;
 }
 
@@ -6557,15 +6673,18 @@ function thingGroupsHtml2(groups) {
     const rows = Array.from(groups).sort(([a], [b]) => a.localeCompare(b, 'ru')).map(function ([name, group]) {
         const notes = Array.from(group.notes, ([note, count]) =>
             '<br><span class="muted">С этим свойством — ' + fmtNum(count) + '. ' + note + '</span>').join('');
-        return '<li><b>' + name + ' — ' + fmtNum(group.count) + '</b>, всего ' + fmtBronze2(group.bronze) +
+        const price = group.bronze == null ? 'цена не определена' : 'всего ' + fmtBronze2(group.bronze);
+        return '<li><b>' + name + ' — ' + fmtNum(group.count) + '</b>, ' + price +
             ' (' + treasureLoad2(group.load) + (group.kind === 'Мебель' ? ', каждую вещь несут вдвоём' : '') + ')' +
-            '.' + notes + '</li>';
+            '.' + (group.note ? '<br><span class="muted">' + group.note + '</span>' : '') + notes + '</li>';
     });
-    return '<details class="enc-cache"><summary>Вещи по видам</summary><ul class="thing-groups">' +
+    const open = Array.from(groups.values()).some(g => g.kind === 'Книга' || g.kind === 'Документ') ? ' open' : '';
+    return '<details class="enc-cache"' + open + '><summary>Вещи по видам</summary><ul class="thing-groups">' +
         rows.join('') + '</ul></details>';
 }
 
 function treasureLoad2(count) {
+    if (count == null) return 'нагрузка по объёму';
     const tens = count % 100;
     const ones = count % 10;
     let unit;
@@ -6651,9 +6770,15 @@ function ledgerHtml2(L, showSale = true, title = 'Итог по всем тай�
     const coins = coinList2(L);
     if (coins.length) lines.push('Монеты: <b>' + coins.join(', ') + '</b>');
     if (L.gems.count) lines.push(gemSummaryHtml2(L.gems));
-    if (L.things.count) lines.push('Прочие вещи: <b>' + L.things.count + '</b>, оценка ' +
-        fmtBronze2(L.things.bronze) + ', ' + treasureLoad2(L.things.load));
-    if (L.things.groups.size) lines.push(thingGroupsHtml2(L.things.groups));
+    const things = L.things;
+    if (things.count) {
+        let summary = 'Прочие вещи: <b>' + things.count + '</b>';
+        if (things.count > things.unpriced) summary += ', оценка ' + fmtBronze2(things.bronze);
+        if (things.unpriced) summary += ', без оценки — ' + things.unpriced;
+        if (things.load) summary += ', ' + treasureLoad2(things.load);
+        if (things.byVolume) summary += (things.load ? ' + ' : ', ') + 'нагрузка по объёму документов (' + things.byVolume + ')';
+        lines.push(summary, thingGroupsHtml2(things.groups));
+    }
     if (L.magic.count) lines.push(magicSummaryHtml2(L.magic));
     if (L.jewelry) {
         const groups = Object.entries(L.jewelryGroups).map(function ([multiplier, count]) {
@@ -6670,7 +6795,7 @@ function ledgerHtml2(L, showSale = true, title = 'Итог по всем тай�
             '>Оценка ценностей: <b>' + fmtBronze2(L.appraisedBronze) + '</b></span>');
     }
     if (lines.length === 1) lines.push('Добычи нет.');
-    if (showSale && (L.gems.count || L.things.count || L.valuables.length)) lines.push('<label>Продажа: <select id="encBuyer" onchange="enc2Sale(this.value)">' +
+    if (showSale && L.appraisedBronze > 0) lines.push('<label>Продажа: <select id="encBuyer" onchange="enc2Sale(this.value)">' +
         '<option value="">Выберите покупателя</option>' + treasureBuyerOptions2() + '</select></label> <span id="encSaleOut"></span>');
     return lines.join('<br>');
 }

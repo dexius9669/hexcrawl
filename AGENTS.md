@@ -126,8 +126,10 @@ and agree on substantial UI changes with the author first.
 - **Caches, gems, ordinary items and magical finds** — «Поиски Славы и Удачи»
   3.3.24 XIX, Appendix III, «Что лежит в логове», «Монеты, камни и продажа»,
   «Прочие сокровища» and «Волшебные находки». Use «Оружие» for weapon prices.
-  Column 6, rows 2 and 3 of `THING2_TABLE` stay unchanged until documents
-  and books in 7.2. The «П» result still uses the previous procedure.
+  The «П» result still uses the previous procedure.
+- **Books, documents and maps** — 3.3.24 XIX, Appendix III, «Книги и рукописи»,
+  «Карты» and «Документы». Column 6 of `THING2_TABLE` gives a document on
+  row 2 and a book on row 3. Keep the wyrm’s separate book count unchanged.
 - **Travel, remaining lair and treasure rules** still use the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
@@ -192,8 +194,8 @@ Hardcoded JS data tables (Russian names):
 - `TRAVEL2` / `PASS2` — daily movement and encounter thresholds (pp. 35–36).
 - Treasure: `CACHE2` (6×6 cache table), `GEM2_TYPES`, `THING2_TABLE`,
   `THING2_BASE`, `THING2_WEAPONS`, `BARREL2`, `MAGIC2_CATS`, `INCOME2`, `BUYERS2`.
-  `rollBasePrice2` returns bronze (2d6, extra d6 on 12). Tusks and barrels
-  skip this roll. Decorated weapons add half the base to the weapon price
+  `rollBasePrice2` returns bronze (2d6, extra d6 on 12). Tusks, barrels,
+  books and documents skip this roll. Decorated weapons add half the base to the weapon price
   (d3 for dagger, one-handed sword or battle axe at 2, 7 or 3 silver).
   Keep the item's `magicNote` for both the card and the ledger. Check the
   ordinary price in silver before sale. An unaffiliated statue affects
@@ -265,8 +267,11 @@ separate from rendering so they can be tested with forced dice.
 - Ledger: keep coins whole (1 gold = 100 silver = 10 000 bronze). Preserve
   half a bronze in item prices, group subtotals and total appraisal, separate
   from coins. Floor only after applying the buyer’s share (½ / ¾ / full).
-  Unpriced items show a count and a note. Changing the buyer or re-expanding
-  results must not reroll the treasure.
+  Keep unpriced items in their groups and show document load by volume
+  alongside known loads. Offer sale only for a positive appraisal. Neither
+  the value of a referenced hoard nor a conditional cipher premium enters
+  that appraisal. Changing the buyer or re-expanding results must not
+  reroll the treasure.
 - City and open ocean have no Appendix I column — the encounter is entered
   manually. For an ambiguous hex (canyon, open water, forest density) the
   referee picks the inhabitant column and the day's passability; the tab works
