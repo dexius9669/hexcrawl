@@ -87,9 +87,10 @@ and agree on substantial UI changes with the author first.
   Verify the title page. Use only explicit counts, dice and ranges. Leave
   missing numbers to the referee, even in singular prose. Never infer a
   count from wounds. Only the initial encounter is covered here.
-- **Dragon profiles** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
-  «Драконы» → «Дракон (Вирм)». Verify the edition on the title page.
-  Lairs, pairing and hoards still use their previous procedures.
+- **Dragon profiles, lairs and pairing** — «Поиски Славы и Удачи» 3.3.24 XIX,
+  Appendix I, «Драконы» → «Дракон (Вирм)», including «Возраст и величина»,
+  «Любовь», «Потомство» and «Логово». Verify the edition on the title page.
+  Dragon hoards still use the previous 2.0 procedure.
 - **Human encounters** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
   «Люди». Use the five articles, direct civilian names, wilderness occupations
   and the manual «Воинский отряд» (city). Settlement encounters remain manual.
@@ -169,8 +170,15 @@ Hardcoded JS data tables (Russian names):
   only. Wounds and speed use the original age row and size column.
 - `dragonCard2` starts with an empty age-step selection. The referee picks
   a step from the rolled age band. `enc2DragonStep` updates only the derived
-  values via `dragonStepStats2`. Never reroll or rebuild the encounter, lair,
-  visit, pair or treasure when the step changes. Keep the selection on continue.
+  values via `dragonStepStats2` and the pairing text via `dragonPairHtml2`.
+  Never reroll or rebuild the encounter, lair, visit, pair or treasure
+  when the step changes. Keep the selection on continue.
+- Roll the lair type once per wyrm. An encounter does not reveal its location.
+  Keep the annual `pairDays` roll for «Любовь» in any interest slot. Show it
+  for females only at steps 10–29, with a 25–29 caveat for an ancient female
+  before selection. The referee decides whether the pair is present. Check
+  an unknown host only on request and preserve the visit (including minutes
+  until return) for that wyrm.
 - Keep both foreleg descriptions on 8 and 12. Only the manual wingless alias
   restricts features to sums 2–5. Pick one trait per roll and reroll exact
   duplicates. Add all three modifiers to egoism and greed for alignment.

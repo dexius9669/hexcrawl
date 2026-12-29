@@ -5531,8 +5531,9 @@ function dragonStepStats2(d) {
 function dragonVisit2() {
     const r = rollDiceExpr2(2, 6);
     if (r.sum <= 3) {
-        const turns = roll(6);
-        return { roll: r, txt: 'вирм вернётся через ' + turns + ' ходов (к6 = ' + turns + ')' };
+        const minutes = roll(6);
+        return { roll: r, txt: 'вирм отсутствует, вернётся через ' + minutes + ' ' +
+            plural(minutes, ['минуту', 'минуты', 'минут']) + ' (к6 = ' + minutes + ')' };
     }
     return { roll: r, txt: r.sum <= 8 ? 'вирм спит' : 'вирм бодрствует' };
 }
@@ -6668,11 +6669,21 @@ function dragonStepHtml2(d) {
         '</b><br>Запас магической силы: <b>' + stats.reserve + '</b> · Предел Напряжения: <b>' + stats.limit + '</b>';
 }
 
+function dragonPairHtml2(d) {
+    if (!d.pairDays || (d.female && (d.age.steps[1] < 10 || d.ageStep >= 30))) return '';
+    const condition = d.female && d.ageStep === null && d.age.steps[0] === 25
+        ? ' (только для ступеней 25–29)' : '';
+    return '<br>В этом году второй вирм приходит в логово на ' + d.pairDays + ' ' +
+        plural(d.pairDays, ['день', 'дня', 'дней']) + condition + '. В период спаривания оба нападают на всякого, ' +
+        'кто приблизится к логову на 60 м. Совпадает ли визит отряда с этим периодом, решает Рефери.';
+}
+
 function enc2DragonStep(step) {
     const d = enc2State.dragon;
     if (!Number.isInteger(step) || step < d.age.steps[0] || step > d.age.steps[1]) return;
     d.ageStep = step;
     enc2El('encDragonStats').innerHTML = dragonStepHtml2(d);
+    enc2El('encDragonPair').innerHTML = dragonPairHtml2(d);
 }
 
 function dragonCard2(d) {
@@ -6702,8 +6713,7 @@ function dragonCard2(d) {
     lines.push('Эгоизм ' + mod(d.ego.mod) + ': ' + d.ego.txt + '.');
     if (d.ego.mod <= 0) lines.push('Обычно до 15 гексов от логова. Условия: клад от 1 000 золотых, от четырёх магических предметов, вещь по интересу.');
     lines.push('Алчность ' + mod(d.greed.mod) + ': ' + d.greed.txt + '. Вещи по интересам оговариваются до раздела.');
-    lines.push('Логово: <b>' + d.lair + '</b>.');
-    if (d.pairDays) lines.push('В этом году пара проводит в логове ' + d.pairDays + ' дн. Оба вирма нападают на приблизившихся на 60 м.');
+    lines.push('Логово: <b>' + d.lair + '</b>.<span id="encDragonPair" aria-live="polite">' + dragonPairHtml2(d) + '</span>');
     return lines.join('<br>');
 }
 
@@ -8266,9 +8276,13 @@ function enc2Continue() {
         steps.push('<div id="encLair">' + inlineLair + '</div>');
     } else if (st.info.kind === 'dragon') {
         const d = st.dragon;
-        let lairHtml = 'Тип логова: <b>' + d.lair + '</b>.';
-        if (d.wings) lairHtml += ' Крылатому нужен выход, через который он может вылететь.';
-        lairHtml += ' Не меньше четырёх пятых клада лежит в главном зале, до остального дракон добирается за два хода. Земли на несколько дней пути вокруг он считает своими.<br><button class="tool-btn" onclick="enc2Visit()">Отряд пришёл в логово</button> <span id="encVisitOut" class="muted">' + (d.visit ? d.visit.txt + '.' : 'состояние определяется только при появлении отряда') + '</span>';
+        let lairHtml = 'Встреча с вирмом не означает, что отряд нашёл его логово. ' +
+            'Вирм считает своими земли в пределах 30 гексов от логова. Обычно между логовами не менее 30 гексов.<br>' +
+            'Главный вход ведёт в просторный зал. Ширина входа от 15 м, высота от 6 м. При необходимости увеличьте размеры.';
+        if (d.wings) lairHtml += ' Есть выход для вылета.';
+        lairHtml += '<br>Не меньше четырёх пятых клада лежит в главном зале, до остального дракон добирается за две минуты.' +
+            '<br><button class="tool-btn" onclick="enc2Visit()">Отряд пришёл в логово</button> <span id="encVisitOut" class="muted">' +
+            (d.visit ? d.visit.txt + '.' : 'Бросок нужен, только если Рефери неизвестно, где хозяин и чем он занят.') + '</span>';
         steps.push(encAdd('Логово дракона', lairHtml));
     } else if (st.info.key === 'Гидра') {
         steps.push(encAdd('Логово гидры', 'Гидра нападает на всякого, кто приблизится к логову на 30 м.'));
