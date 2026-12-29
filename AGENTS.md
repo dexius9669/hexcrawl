@@ -113,7 +113,16 @@ and agree on substantial UI changes with the author first.
   комплексы фэйри» and «Тролль», Appendix II, «Независимость и пределы
   изготовления» and «Охранные узоры». The referee assigns keepers and
   targets and tracks charges.
-- **Travel, other lairs and treasure** still use the book
+- **Creature lair cards and linked encounters** — «Поиски Славы и Удачи»
+  3.3.24 XIX, Appendix I, individual articles. The 20 choices cover places
+  and the highland roc encounter. Keep hippogriffs, sphinxes, aitvaras and
+  undines in encounters only. Skip discovery for a known place. Check mines
+  only in the mountains and give a conditional hint without terrain.
+  Use `rollCompanions2` per dryad or nymph and `rollRukh2` for both tabs.
+  Preserve each chick’s sex, size and wounds. A lone adult has no discovered
+  nest. Only patrols get tengu reinforcements. Use one multiplier for the
+  captive ifrit. Keep naga stats separate from the legacy stone appraisal.
+- **Travel, remaining lair rules and treasure** still use the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
   Местности" (pp. 35–36). The source ODT lives **outside**
@@ -213,7 +222,7 @@ separate from rendering so they can be tested with forced dice.
   is always goblins.
 - Except for dwarf tribes, inline lairs take the population from the encounter.
   Do not repeat the "Броски населения и спутников" block or roll a separate
-  treasure check (dryad, nymph, sphinx). The encounter’s "Добыча" step
+  treasure check (dryad, nymph). The encounter’s "Добыча" step
   is the single treasure source.
   The "Логова" tab keeps the full roll log. Reuse the same inline lair until
   the inhabitant or encounter changes. Refresh it on count or king edits

@@ -1916,19 +1916,18 @@ div.enc-cache {
                         <optgroup label="Логова существ">
                             <option value="Анаким">Анаким — замок</option>
                             <option value="Кентавр">Кентавр — стойбище</option>
-                            <option value="Огр">Огр — пещера</option>
-                            <option value="Гуль">Гуль — нора</option>
+                            <option value="Огр">Огр — логово</option>
+                            <option value="Гуль">Гуль — пещера или нора</option>
                             <option value="Ликантроп">Ликантроп — логово</option>
                             <option value="Ракшас">Ракшас — логово</option>
                             <option value="Нага">Нага — подводный дворец</option>
                             <option value="Циклоп">Циклоп — пещера</option>
                             <option value="Минотавр">Минотавр — лабиринт</option>
                             <option value="Грифон">Грифон — гнездо</option>
-                            <option value="Рух">Рух — гнездо</option>
+                            <option value="Рух">Рух — встреча в горах или на высоком пустынном плато</option>
                             <option value="Тэнгу">Тэнгу — город на деревьях</option>
-                            <option value="Нимфа">Нимфа — логово</option>
+                            <option value="Нимфа">Нимфа — владения или замок</option>
                             <option value="Дриада">Дриада — роща</option>
-                            <option value="Сфинкс">Сфинкс — проход</option>
                             <option value="Трау">Трау — пещера</option>
                             <option value="Ифрит">Ифрит — пещера</option>
                             <option value="Джинн">Джинн — пещера или замок</option>
@@ -1938,10 +1937,7 @@ div.enc-cache {
                         </optgroup>
                         <optgroup label="Справочные карточки">
                             <option value="Гидра">Гидра — логово</option>
-                            <option value="Гиппогриф">Гиппогриф — гнездо</option>
                             <option value="Гамадриада">Гамадриада — роща</option>
-                            <option value="Ундина">Ундина — подводное жилище</option>
-                            <option value="Айтварас">Айтварас — дом</option>
                         </optgroup>
                     </select>
                 </label>
@@ -4984,7 +4980,7 @@ const BESTIARY2 = {
     'Ал': { w: '3', a: '1', m: '0', speed: '12 м (24 м)',
         num: { k: 'dice', n: 1, d: 6 }, lair: null, tr: { k: 'none' } },
     'Айтварас': { w: '3', a: '1 (клюв)', m: '−2', speed: 'по земле 6 м (12 м), полёт 60 м (120 м)',
-        num: { k: 'manual' }, lair: 'Дом хозяина.', tr: { k: 'referee' } },
+        num: { k: 'manual', note: 'На 4–5 (2к6) у айтвараса нет хозяина.' }, lair: null, tr: { k: 'referee' } },
     'Багбир': { w: '4', a: '2', m: '−1', speed: '15 м (30 м)',
         num: { k: 'dice', n: 2, d: 6 },
         lair: 'В гоблинском логове не меньше пятнадцати багбиров.',
@@ -5001,9 +4997,9 @@ const BESTIARY2 = {
     'Гамадриада': { w: '— (жизнь заключена в дубе)', a: '—', m: 'не проверяет', speed: '12 м (24 м)',
         num: { k: 'dice', n: 1, d: 6, note: 'дубы в роще' }, lair: 'Роща.', tr: { k: 'none' } },
     'Гидра': { w: '1 за голову, 2 за центральную', a: 'по числу голов, один БА на цель', m: 'не проверяет', speed: '12 м (24 м)',
-        num: { k: 'manual' }, lair: 'Логово; нападает при приближении на 30 м.', tr: { k: 'referee' } },
+        num: { k: 'manual', note: 'Всегда в логове.' }, lair: 'Логово; нападает при приближении на 30 м.', tr: { k: 'referee' } },
     'Гиппогриф': { w: '5', a: '2 (клюв и копыта)', m: '0', speed: 'по земле 18 м (36 м), полёт 27 м (54 м)',
-        num: { k: 'dice', n: 1, d: 6 }, lair: 'Гнездо; сокровищ в гнезде нет.', tr: { k: 'none' } },
+        num: { k: 'dice', n: 1, d: 6 }, lair: null, tr: { k: 'none' } },
     'Гиппокамп': { w: '6', a: '2 (передние копыта)', m: '0', speed: 'ползком по земле 1,5 м (3 м), вплавь 36 м (72 м)',
         num: { k: 'range', min: 2, max: 20, note: 'морской табун' }, lair: null, tr: { k: 'none' } },
     'Гоблин': { w: '1–2', a: '1', m: '−1', speed: '9 м (18 м)',
@@ -5013,7 +5009,7 @@ const BESTIARY2 = {
         lair: 'Гнездо в лесу или горах; на открытой равнине не гнездятся.', tr: { k: 'referee' } },
     'Гуль': { w: '3', a: '4 (когти)', m: '−1', speed: '12 м (24 м)',
         num: { k: 'party' },
-        lair: 'Засада или логово: 20–120 гулей; иногда ими командует ифрит.', tr: { k: 'referee' } },
+        lair: 'В пустыне в пещере или норе живут 20–120 гулей.', tr: { k: 'referee' } },
     'Дварф': { w: '3', a: '1 (по оружию)', m: '0', speed: '9 м (18 м)',
         num: { k: 'party' }, lair: null, tr: { k: 'referee' } },
     'Ифрит': { w: '9', a: '6', m: 'не проверяет', speed: 'по земле 21 м (42 м), полёт 72 м (144 м)',
@@ -5021,7 +5017,7 @@ const BESTIARY2 = {
         lair: 'Пещера только в пустыне; вход защищают 5–10 постоянных чар.', tr: { k: 'referee' } },
     'Джинн': { w: '5', a: '2 (оружие или вихрь)', m: 'не проверяет', speed: 'по земле 15 м (30 м), полёт 48 м (96 м)',
         num: { k: 'party' },
-        lair: 'В городе обычно встречается один. Жилище в лесу, пустыне или на болоте. В пещере живёт джинн; в волшебном замке — джинны и повелитель (12–14 одновременных ранений, 4 атаки); ворота охраняет ветер.',
+        lair: 'В лесу или на болоте — пещера или волшебный замок.',
         tr: { k: 'djinn' } },
     'Дриада': { w: '3', a: '—', m: '0', speed: '12 м (24 м)',
         num: { k: 'party' }, lair: 'Роща; в ней лежат вещи тех, кто служил прежде.', tr: { k: 'chanceCache', on: [8, 12], count: 2 } },
@@ -5071,7 +5067,7 @@ const BESTIARY2 = {
         nv: { 'с поклажей': { k: 'manual' } }, lair: null, tr: { k: 'referee' } },
     'Нага': { w: '5', a: '4 (укусы)', m: 'не проверяет', speed: 'по земле 9 м (18 м), вплавь 12 м (24 м)',
         num: { k: 'party' },
-        lair: 'Под водой у тихого берега — дворец с нагами.',
+        lair: 'Подводный дворец у берега тихого озера или бухты.',
         tr: { k: 'naga' } },
     'Немейский лев': { w: '6', a: '3 (укус и два когтя)', m: 'не проверяет', speed: '21 м (42 м)',
         num: { k: 'fix', v: 1 }, lair: null, tr: { k: 'nemean' } },
@@ -5094,7 +5090,7 @@ const BESTIARY2 = {
         num: { k: 'dice', n: 1, d: 3 }, lair: null, tr: { k: 'none' } },
     'Ракшас': { w: '3', a: '2 (ядовитые ногти)', m: '−1', speed: '12 м (24 м)',
         num: { k: 'party' },
-        lair: 'В логове втрое больше; хозяин логова вдвое крупнее остальных.',
+        lair: 'В логове втрое больше; один из ракшасов вдвое крупнее остальных (6 ранений).',
         tr: { k: 'djinn' } },
     'Рух': { w: '15 (самка), 18 (самец)', a: '3 (клюв и два когтя)', m: '0', speed: 'по земле 6 м (12 м), полёт 120 м (240 м)',
         num: { k: 'party' },
@@ -5105,7 +5101,7 @@ const BESTIARY2 = {
     'Сфинкс': { w: '3', a: '3 (укус и два когтя)', m: '0', speed: '18 м (36 м)',
         forms: { 'со звериной головой': { w: '4' } },
         num: { k: 'party' },
-        lair: 'Проход в пустыне или горах.', tr: { k: 'chanceCache', on: [4, 5], count: 1 } },
+        lair: null, tr: { k: 'chanceCache', on: [4, 5], count: 1 } },
     'Стимфалийская птица': { w: '2', a: '1 (перо-дротик)', m: '−1', speed: 'по земле и вплавь 6 м (12 м), полёт 42 м (84 м)',
         num: { k: 'dice', n: 1, d: 6, mult: 10, note: 'стая' }, lair: null, tr: { k: 'none' } },
     'Тигбануа': { w: '3', a: '2 (когти)', m: '+1', speed: '15 м (30 м)',
@@ -5154,7 +5150,7 @@ const BESTIARY2 = {
     'Громовая птица': { w: '6', a: 'бурей', m: 'не проверяет', speed: 'полёт 36 м (72 м)',
         num: { k: 'manual' }, lair: null, tr: { k: 'none' } },
     'Ундина': { w: '3', a: '2 (удары)', m: 'не проверяет', speed: 'по земле и вплавь 12 м (24 м)',
-        num: { k: 'manual' }, lair: 'Под водой, в море.', tr: { k: 'none' } },
+        num: { k: 'manual', note: 'Живут в домах под водой.' }, lair: 'Подводные дома.', tr: { k: 'none' } },
     'Кин-мирмид': { w: '6', a: 'водой в радиусе 6 м', m: 'не проверяет', speed: 'по земле и вплавь 15 м (30 м)',
         num: { k: 'manual' }, lair: null, tr: { k: 'none' } },
     'Гном': { w: '3 (9 в облике огра)', a: '2', m: 'не проверяет', speed: 'по земле и сквозь землю 9 м (18 м), в облике огра 15 м (30 м)',
@@ -6736,6 +6732,7 @@ function creatureCard2(info) {
         speed = 'человек ' + e.speed + ', зверь ' + e.forms['волк'].speed;
     }
     lines.push('Скорость за раунд: ' + speed);
+    if (info.key === 'Нага') lines.push('У каждой наги 3 дозы яда.');
     return lines.join('<br>');
 }
 
@@ -7342,6 +7339,71 @@ function monkeys2(count) {
     };
 }
 
+function rollCompanions2(count, kind) {
+    const dryad = kind === 'дриада';
+    let warriors = 0, satyrs = 0;
+    for (let i = 0; i < count; i++) {
+        const warrior = rollSum(2, 6);
+        if (dryad ? [4, 5].includes(warrior) : warrior >= 11) warriors++;
+        if (kind === 'нереида') continue;
+        const guests = rollSum(2, 6);
+        if (dryad ? guests <= 7 : guests >= 8) satyrs += roll(6);
+    }
+    return { warriors, satyrs };
+}
+
+function anakimMind2(mind) {
+    return 'Ум — ' + mind + '. ' + (mind >= 10
+        ? 'Предел Напряжения — 18. Чары Тьмы выбирает Рефери.'
+        : 'Врождённая магия недоступна.');
+}
+
+function tenguSide2(side) {
+    return 'Если принадлежность неизвестна, к6 = ' + side + ' → ' +
+        (side === 1 ? 'Свет' : side === 6 ? 'Тьма' : 'нейтралитет') + '.';
+}
+
+function djinnSpells2(count) {
+    return Array.from({ length: count }, () => roll(6) <= 4 ? 'Ветер' : 'Вдохновение');
+}
+
+// Строки от 10% до 100% величины взрослого руха. Столбцы — самка и самец.
+const RUKH_WOUNDS2 = [
+    [2, 2], [3, 4], [5, 6], [6, 7], [8, 9],
+    [9, 11], [10, 12], [12, 14], [13, 16], [15, 18]
+];
+
+function rollRukh2(highlands) {
+    const stageRoll = highlands ? rollDiceExpr2(2, 6) : null;
+    const r = stageRoll?.value ?? 0;
+    const sex = () => roll(6) <= 2 ? 'самец' : 'самка';
+    if (r <= 7) return { stageRoll, count: 1, composition: 'Взрослая птица — ' + sex() + '.' };
+
+    const parents = r === 12 ? 0 : 2;
+    const eggs = r <= 9 ? d3_2() : 0;
+    const young = eggs ? 0 : Math.ceil(roll(6) / 3);
+    const stage = eggs ? 'яйца' : r === 10 ? 'новорождённые птенцы' : r === 11 ? 'оперившиеся птенцы' : 'подросшие птенцы';
+    const chicks = [];
+    for (let i = 1; i <= young; i++) {
+        const bird = sex();
+        let size;
+        if (r === 12) size = 7 + d3_2();
+        else {
+            do { size = roll(6); } while (size > 4);
+            if (r === 11) size += 4;
+        }
+        const wounds = RUKH_WOUNDS2[size - 1][bird === 'самец' ? 1 : 0];
+        chicks.push('Птенец ' + i + ' — ' + bird + ', ' + size * 10 + '%, ' + wounds + ' ' +
+            plural(wounds, ['ранение', 'ранения', 'ранений']) + '.');
+    }
+    const family = parents ? 'Две взрослые птицы' : 'Без родителей';
+    const composition = eggs ? family + '. В кладке ' + eggs + ' ' + plural(eggs, ['яйцо', 'яйца', 'яиц']) + '.' :
+        family + ', ' + stage + ' — ' + young + '.<br>' + chicks.join('<br>');
+    const care = eggs ? 'Один родитель остаётся с кладкой, второй охотится в пределах шести минут полёта.' :
+        parents ? 'Оба родителя охотятся в пределах четырёх минут полёта.' : '';
+    return { stageRoll, stage, parents, eggs, young, count: parents + young, composition, care };
+}
+
 function articleEncounter2(info, terrain) {
     const key = info.key;
     const inWoods = ['forest', 'thickets', 'jungle', 'woodedHills'].includes(terrain);
@@ -7422,7 +7484,7 @@ function articleEncounter2(info, terrain) {
         return {
             ...group(total, (nest ? 'В гнезде число удваивается.' : 'Вне гнезда.'), nest ? 'cache' : 'none', nest ? roll(6) : 0),
             lair: nest,
-            lairContext: nest ? { kind: 'card', key: 'Грифон', count: total } : null
+            lairContext: nest ? { kind: 'card', key: 'Грифон', count: total, inMountains } : null
         };
     }
     case 'Кентавр': {
@@ -7453,7 +7515,7 @@ function articleEncounter2(info, terrain) {
         const city = [4, 5].includes(rollSum(2, 6));
         const count = city ? roll(10) * 40 : roll(10);
         if (city) return {
-            ...group(count, 'Город на деревьях, ориентир 40–400 воинов.'),
+            ...group(count, 'Город на деревьях, ориентир 40–400 воинов. ' + tenguSide2(roll(6))),
             lair: true,
             lairContext: { kind: 'card', key: 'Тэнгу', count }
         };
@@ -7461,8 +7523,7 @@ function articleEncounter2(info, terrain) {
         const side = roll(6);
         return {
             ...group(count, 'Дозор, ориентир 1–10 воинов. Подкрепления каждые три минуты — ' +
-                reinforcements.join(', ') + '. Если принадлежность неизвестна — ' +
-                (side === 1 ? 'Свет' : side === 6 ? 'Тьма' : 'нейтралитет') + '.'),
+                reinforcements.join(', ') + '. ' + tenguSide2(side)),
             lair: false
         };
     }
@@ -7483,16 +7544,20 @@ function articleEncounter2(info, terrain) {
     case 'Ракшас': {
         const count = roll(6), lair = rollSum(2, 6) >= 11;
         const total = lair ? 3 * count : count;
-        const bigWounds = lair ? 9 + d3_2() : 0;
         return {
-            ...group(total, lair ? 'В логове втрое больше, хозяин вдвое крупнее (' + bigWounds + ' ранений).' : 'Вне логова.', lair ? 'young' : 'none'),
+            ...group(total, lair ? 'В логове. Один из ракшасов вдвое крупнее обычного (6 ранений).' : 'Вне логова.', lair ? 'young' : 'none'),
             lair,
-            lairContext: lair ? { kind: 'card', key: 'Ракшас', count: total, bigWounds } : null
+            lairContext: lair ? { kind: 'card', key: 'Ракшас', count: total } : null
         };
     }
     case 'Джинн': {
         const lair = (inWoods || terrain === 'swamp') && [4, 5].includes(rollSum(2, 6));
-        if (!lair) return { ...group(roll(6) === 1 ? roll(6) : 1, 'Вне логова.', 'none'), lair: false };
+        if (!lair) {
+            const count = roll(6) === 1 ? roll(6) : 1;
+            const party = { ...group(count, 'Вне логова.', 'none'), lair: false };
+            if (count === 1) party.composition = rollSum(2, 6) >= 7 ? 'Джинн заточён в сосуде.' : 'Джинн свободен.';
+            return party;
+        }
         const castle = [4, 5].includes(rollSum(2, 6));
         if (!castle) {
             const count = d3_2();
@@ -7503,23 +7568,22 @@ function articleEncounter2(info, terrain) {
             };
         }
         const regular = roll(10);
-        const spells = roll(6);
+        const spellTypes = djinnSpells2(roll(6));
         return {
             ...group(regular + 1, 'Волшебный замок.', 'young', regular),
             composition: n => n > 1 ? 'Джинны — ' + (n - 1) + ' и повелитель.' : null,
             lordHoard: true,
             lair: true,
-            lairContext: { kind: 'card', key: 'Джинн', castle: true, count: regular + 1, regularCount: regular, spells }
+            lairContext: { kind: 'card', key: 'Джинн', castle: true, count: regular + 1, regularCount: regular, spellTypes }
         };
     }
     case 'Гуль': {
         const lair = terrain === 'desert' && [4, 5].includes(rollSum(2, 6));
         const count = lair ? rollSum(2, 6) * 10 : 1;
-        const ifrit = lair ? roll(6) === 1 : false;
         return {
             lair,
-            ...group(count, lair ? 'Логово. В норе клад джинна.' + (ifrit ? ' Ифрит командует.' : '') : 'Вне логова.', lair ? 'party' : 'none'),
-            lairContext: lair ? { kind: 'card', key: 'Гуль', count, ifrit } : null
+            ...group(count, lair ? 'Пещера или нора в пустыне.' : 'Вне логова.', lair ? 'party' : 'none'),
+            lairContext: lair ? { kind: 'card', key: 'Гуль', count } : null
         };
     }
     case 'Нага': {
@@ -7534,13 +7598,15 @@ function articleEncounter2(info, terrain) {
     }
     case 'Ифрит': {
         const lair = terrain === 'desert' && [7, 8].includes(rollSum(2, 6));
-        if (!lair) return { ...group(1, 'Странствующий ифрит.', 'none'), lair: false };
+        if (!lair) return { ...group(1, 'Странствующий ифрит. Предел Напряжения — 40.', 'none'), lair: false };
         const captive = rollSum(2, 6) >= 8;
         const mult = captive ? roll(6) : 1;
         const spells = rollDiceExpr2(1, 6, 1, 4);
         if (captive) info.wounds = 9 * mult;
         return {
-            ...group(1, 'Пещера в пустыне. Постоянных чар: ' + spells.value + '.' + (captive ? ' Ифрит заточён в пещере. Предел ранений, Предел Напряжения и клад ×' + mult + '.' : ''), 'young', 1),
+            ...group(1, 'Пещера в пустыне. Постоянных Чар — ' + spells.value + '. ' +
+                (captive ? 'Ифрит заточён. Клад ×' + mult + '. ' : 'Ифрит свободен. ') +
+                'Предел Напряжения — ' + 40 * mult + '.', 'young', 1),
             hoardMult: mult,
             lair: true,
             lairContext: { kind: 'card', key: 'Ифрит', count: 1, captive, mult, spells: spells.value }
@@ -7552,46 +7618,34 @@ function articleEncounter2(info, terrain) {
         return {
             ...group(count, '1–20 взрослых' + (lair ? ', найдено логово.' : ', вне логова.'), lair ? 'article' : 'none'),
             lair,
-            lairContext: lair ? { kind: 'card', key: 'Ликантроп', count } : null
+            lairContext: lair ? { kind: 'card', key: 'Ликантроп', count, variant: info.variant } : null
         };
     }
     case 'Минотавр':
         return group(1, 'В логове нападает всегда, вне логова — на 7+ (2к6). В логове при обыске есть сокровища на 4–5.', 'referee');
     case 'Рух': {
-        const sex = () => roll(6) <= 2 ? 'самец' : 'самка';
-        const plateau = info.variant === 'высокое плато' || (terrain === 'desert' && enc2State.context);
-        const r = inMountains || plateau ? rollSum(2, 6) : 0;
-        if (r <= 7) return { value: 1, composition: 'Взрослая птица — ' + sex() + '.', lair: false };
-        const stage = r <= 9 ? 'яйца' : r === 10 ? 'новорождённые птенцы' : r === 11 ? 'оперившиеся птенцы' : 'подросшие птенцы';
-        const parents = r === 12 ? 0 : 2;
-        const eggs = r <= 9 ? d3_2() : 0;
-        const young = r <= 9 ? 0 : Math.ceil(roll(6) / 3);
-        const count = parents + young;
+        const birds = rollRukh2(inMountains || info.variant === 'высокое плато');
+        if (!birds.stage) return { value: 1, composition: birds.composition, hint: 'Гнездо не обнаружено.', lair: false };
         const gemsRoll = rollSum(2, 6);
         const gems = gemsRoll <= 5 ? 0 : gemsRoll <= 8 ? roll(6) : rollSum(2, 6);
         return {
-            ...group(count, eggs ? 'В кладке ' + eggs + ' ' + plural(eggs, ['яйцо', 'яйца', 'яиц']) + '.' : 'Гнездо.', 'party'),
-            composition: (parents ? 'Две взрослые птицы' : 'Без родителей') +
-                (young ? ', ' + stage + ' — ' + young + ' (' + Array.from({ length: young }, sex).join(', ') + ')' : '') + '.',
+            ...group(birds.count, 'Гнездо.', 'party'),
+            composition: birds.composition,
             gems,
             lair: true,
-            lairContext: { kind: 'card', key: 'Рух', count, stage, parents, eggs, young, gemCount: gems }
+            lairContext: { kind: 'card', key, ...birds, gemCount: gems }
         };
     }
     case 'Нимфа': {
         const variant = info.variant;
         if (!variant) return group('', 'Уточните вид в названии — «Нимфа (наяда)», «Нимфа (ореада)» или «Нимфа (нереида)».');
         if (variant === 'нереида' && !enc2State.context) {
-            return { value: 1, hint: 'Вне замка.', composition: 'Без спутников.', lair: false };
+            return { value: 1, hint: 'Вне замка. Подводный замок можно обнаружить только магией.', composition: 'Без спутников.', lair: false };
         }
         const count = d3_2();
-        let warriors = 0, satyrs = 0;
-        for (let i = 0; i < count; i++) {
-            if (rollSum(2, 6) >= 11) warriors++;
-            if (variant !== 'нереида' && rollSum(2, 6) >= 8) satyrs += roll(6);
-        }
+        const { warriors, satyrs } = rollCompanions2(count, variant);
         return {
-            value: count, hint: 'Во владениях нимф.',
+            value: count, hint: variant === 'нереида' ? 'В подводном замке.' : 'Во владениях нимф.',
             composition: 'Спутники — воинов ' + warriors + (variant === 'нереида' ? '' : ', сатиров ' + satyrs) + '.',
             lair: true,
             lairContext: { kind: 'card', key: 'Нимфа', count, variant, warriors, satyrs }
@@ -7601,7 +7655,7 @@ function articleEncounter2(info, terrain) {
         const castle = Boolean(enc2State.context);
         if (!castle) {
             const n = d3_2();
-            return { ...group('', 'Сопровождение — ' + n + ' ' + plural(n, ['грифон', 'грифона', 'грифонов']) + '.', 'article'), lair: false };
+            return { ...group('', anakimMind2(rollSum(2, 6)) + ' Сопровождение — ' + n + ' ' + plural(n, ['грифон', 'грифона', 'грифонов']) + '.', 'article'), lair: false };
         }
         return {
             ...group('', 'В замке.', 'article'),
@@ -7613,12 +7667,7 @@ function articleEncounter2(info, terrain) {
         return group(1, 'Стадо — ' + roll(10) * 10 + ' овец. Вне логова пасутся в пределах 90 м от хозяина.', 'cache', 2);
     case 'Дриада': {
         const count = roll(6);
-        let warriors = 0, satyrs = 0;
-        for (let i = 0; i < count; i++) {
-            if ([4, 5].includes(rollSum(2, 6))) warriors++;
-            const satyrRoll = rollSum(2, 6);
-            if (satyrRoll >= 2 && satyrRoll <= 7) satyrs += roll(6);
-        }
+        const { warriors, satyrs } = rollCompanions2(count, 'дриада');
         return {
             value: count, hint: 'В роще.',
             composition: 'Воинов-защитников — ' + warriors + ', сатиров — ' + satyrs + '.',
@@ -7713,7 +7762,7 @@ function enc2ConfigureStep2() {
     if (tr && tr.k === 'anakim') {
         art.innerHTML = '<label>Самоцветов при нём (1–10): <input type="number" id="encArtGems" min="1" max="10"></label> <label>Серебряных при нём (10–100): <input type="number" id="encArtCash" min="10" max="100"></label> <label><input type="checkbox" id="encArtCastle"> В замке (казна взрослого вирма, 2к6 грифонов, к6 чар)</label>';
     } else if (tr && tr.k === 'naga') {
-        art.innerHTML = '<label><input type="checkbox" id="encArtPalace"> Дворец наг (к6 наг, на каждую — клад джинна)</label> <label>Ранения наги (7–8), если одна: <input type="number" id="encArtWounds" min="7" max="8"></label> <span class="muted">Камень во лбу: 1000 сер. за каждое ранение.</span>';
+        art.innerHTML = '<label><input type="checkbox" id="encArtPalace"> Дворец наг (к6 наг, на каждую — клад джинна)</label> <label>Оценка камня одиночной наги (7–8 тыс. сер.): <input type="number" id="encArtWounds" min="7" max="8"></label>';
     } else if (tr && tr.k === 'lycan') {
         art.innerHTML = '<label>Бронзы на каждого в логове (10–100): <input type="number" id="encArtBronze" min="10" max="100"></label> <span class="muted">Умножается на численность; при себе сокровищ нет.</span>';
     } else if (tr && (tr.k === 'unicorn' || tr.k === 'hind' || tr.k === 'nemean')) {
@@ -7906,7 +7955,7 @@ function enc2Finalize() {
             'Эльф': 'С путниками есть Заклинатель?',
             'Анаким': 'Анаким в замке?',
             'Нага': 'Это берег тихого озера или бухты?',
-            'Нимфа': st.info.variant === 'нереида' ? 'Нереида в подводном замке?' : null,
+            'Нимфа': st.info.variant === 'нереида' ? 'Нереида в подводном замке? Обнаружить его можно только магией.' : null,
             'Сфинкс': st.info.variant ? null : 'У сфинкса звериная голова?'
         };
         st.contextQuestion = questions[st.info.key];
@@ -8224,7 +8273,7 @@ function enc2Continue() {
     } else if (st.info.key === 'Гидра') {
         steps.push(encAdd('Логово гидры', 'Гидра нападает на всякого, кто приблизится к логову на 30 м.'));
     } else if (st.info.key === 'Гамадриада') {
-        steps.push(encAdd('Роща гамадриад', 'Дубы растут в пределах 30 м от центра рощи. В каждом живёт гамадриада.'));
+        steps.push(encAdd('Роща гамадриад', 'Каждый дуб расположен случайно в пределах 30 м от центра рощи. В каждом живёт гамадриада.'));
     }
     if ((st.info.kind === 'creature' || st.info.kind === 'human') && RANDOM_LAIR_BUTTON_KEYS2.includes(st.info.key)) {
         steps.push(encAdd('Случайное место для логова',
@@ -8320,7 +8369,7 @@ function enc2Continue() {
                 }
             } else {
                 const w = parseInt(enc2El('encArtWounds').value);
-                if (!w || w < 7 || w > 8) { alert('Укажите ранения наги (7–8) или отметьте дворец.'); return; }
+                if (!w || w < 7 || w > 8) { alert('Укажите оценку камня (7–8 тыс. сер.) или отметьте дворец.'); return; }
                 parts.push({ kind: 'coins', data: { bronze: 0, silver: w * 1000, gold: 0 } });
                 treasureHtml = 'Камень во лбу наги: <b>' + fmtNum(w * 1000) + ' серебряных</b>.';
             }
@@ -8854,9 +8903,9 @@ function lairCacheParts2(count) {
     return Array.from({ length: count }, () => ({ kind: 'cache', data: rollCache2(0) }));
 }
 
-function rollAnakimLair2() {
+function rollAnakimLair2(context) {
     const wizardRoll = rollDiceExpr2(2, 6);
-    const wizard = wizardRoll.value >= 7;
+    const wizard = wizardRoll.value >= 10;
     const weaponRoll = rollDiceExpr2(2, 6);
     const armorRoll = rollDiceExpr2(2, 6);
     const weaponEnchanted = weaponRoll.value >= (wizard ? 9 : 11);
@@ -8896,22 +8945,21 @@ function rollAnakimLair2() {
             (armorBonus === 0 ? '; даже +0 означает зачарование' : '') + '.'
         : 'Без зачарования.';
     const lines = [
+        ...(context?.inline ? [] : ['Число анакимов определяет Рефери.']),
         'Оружие: <b>' + weapon + '</b> (тяжёлое, подходящее великану; вид можно заменить). ' + weaponText,
         'Доспех: <b>' + armor.name + '</b> (БЗ +' + armor.bz + '). ' + armorText,
-        wizard ? 'Анаким-колдун: чары тьмы из приложения III; колдует на 2к6 с истощением.'
-            : 'Анаким не колдун.',
-        'В замке живут ' + fmtRoll2(griffons) + ' грифонов. Подступы охраняют ' + fmtRoll2(spells) +
-            ' постоянных чар тьмы; чары выбирает Рефери по приложению III.',
-        prisoners ? 'В замке держат ' + fmtRoll2(prisoners) + ' человеческих пленниц (' + fmtRoll2(prisonerRoll) + ').'
+        anakimMind2(wizardRoll.value),
+        'Грифоны в замке · ' + fmtRoll2(griffons) + '. Постоянные зачарования Чар Тьмы · ' + fmtRoll2(spells) + '.',
+        prisoners ? 'Пленницы · ' + fmtRoll2(prisoners) + ' (проверка ' + fmtRoll2(prisonerRoll) + ').'
             : 'Пленниц нет (' + fmtRoll2(prisonerRoll) + ').'
     ];
     const hoard = rollDragonHoard2(3, [DRAGON2_INTEREST[11]]);
     return lairCard2({
         key: 'Анаким',
         title: 'Замок анакима',
-        members: { 'анаким': 1, 'грифоны': griffons.value },
+        members: { 'грифоны': griffons.value },
         rolls: [
-            'Колдун · ' + fmtRoll2(wizardRoll) + ' → ' + (wizard ? 'да' : 'нет'),
+            'Ум · ' + fmtRoll2(wizardRoll) + ' → ' + (wizard ? 'владеет магией' : 'без магии'),
             'Оружие зачаровано · ' + fmtRoll2(weaponRoll) + ' → ' + (weaponEnchanted ? 'да' : 'нет'),
             'Доспех зачарован · ' + fmtRoll2(armorRoll) + ' → ' + (armorEnchanted ? 'да' : 'нет')
         ],
@@ -8947,7 +8995,7 @@ function rollCentaurLair2(context) {
     if (grove > 0) {
         members['гамадриады'] = grove;
         rolls.push('Роща гамадриад · ' + (groveRoll ? fmtRoll2(groveRoll) + ' → да' : 'из встречи') + ', дубов ' + grove);
-        if (!context?.inline) lines.push('Стойбище в роще гамадриад: ' + grove + ' дубов, по нимфе в каждом.');
+        if (!context?.inline) lines.push('Стойбище в роще гамадриад: ' + grove + ' дубов, по гамадриаде в каждом.');
     } else {
         rolls.push('Роща гамадриад · ' + (groveRoll ? fmtRoll2(groveRoll) + ' → нет' : 'из встречи → нет'));
     }
@@ -8965,9 +9013,8 @@ function rollCentaurLair2(context) {
     } else {
         rolls.push('Нимфы · ' + (nymphRoll ? fmtRoll2(nymphRoll) + ' → нет' : 'из встречи → нет'));
     }
-    const reaction = rollDiceExpr2(2, 6);
-    const normal = reaction.value <= 5 ? 'нападают' : reaction.value <= 8 ? 'пропускают путников' : 'шумно зовут в гости';
-    lines.push('Реакция · ' + fmtRoll2(reaction) + ' → ' + normal + '. Если среди путников есть человеческая женщина: 2–3 нападают, 4–6 пропускают, 7 — дополнительный к6 (1–3 нападают, 4–6 пропускают), 8–12 зовут в гости. Приглашение обязывает провести у них не меньше 24 часов.');
+    lines.push('Если намерения неясны, бросьте 2к6. На 2–5 кентавры нападают, на 6–8 пропускают, на 9–12 приглашают в гости.',
+        'Если среди путников есть человеческая женщина, на 2–3 нападают, на 4–6 пропускают, на 8–12 приглашают. На 7 бросьте к6. На 1–3 пропускают, на 4–6 приглашают.');
     const cache = rollCache2(0);
     return lairCard2({
         key: 'Кентавр',
@@ -9026,27 +9073,21 @@ function rollOgreLair2(context) {
 function rollGhoulLair2(context) {
     const countRoll = context && context.count != null ? null : rollDiceExpr2(2, 6);
     const count = context && context.count != null ? context.count : countRoll.value * 10;
-    const ifritRoll = context && context.ifrit != null ? null : rollDiceExpr2(1, 6);
-    const ifrit = context && context.ifrit != null ? context.ifrit : ifritRoll.value === 1;
     let bronze = 0;
     for (let i = 0; i < count; i++) bronze += rollDiceExpr2(1, 6).value;
     const hoard = rollDragonHoard2(1);
     const members = { 'гули': count };
-    if (ifrit) members['ифрит'] = 1;
     return lairCard2({
         key: 'Гуль',
-        title: 'Логово гулей',
+        title: 'Пещера или нора гулей в пустыне',
         members,
         rolls: [
             countRoll ? 'Численность · ' + fmtRoll2(countRoll) + '×10 = ' + count : 'Численность из встречи: <b>' + count + '</b>',
-            ifritRoll ? 'Ифрит · ' + fmtRoll2(ifritRoll) + ' → ' + (ifrit ? 'командует' : 'нет') : 'Ифрит из встречи: ' + (ifrit ? 'командует' : 'нет'),
             'Личная бронза · ' + fmtNum(bronze) + ' (по к6 за каждого)'
         ],
         lines: [
             (context?.inline ? '' : 'В пещере или норе живут ' + count + ' гулей. ') + 'У каждого 1–6 бронзовых монет.',
-            'В логове хранится один клад джинна, равный основному кладу юного вирма.',
-            context?.inline ? '' : ifrit ? 'Ифрит командует гулями.' : 'Командира-ифрита нет.',
-            'Соль убивает гуля без спасброска; железо и сталь наносят двойные ранения.'
+            'В логове хранится один клад джинна, равный основному кладу юного вирма.'
         ],
         lootTitle: 'Добыча логова гулей',
         loot: () => [
@@ -9069,11 +9110,8 @@ function rollLycanthropeLair2(context) {
             countRoll ? 'Взрослые · ' + fmtRoll2(countRoll) : 'Взрослые из встречи: <b>' + count + '</b>',
             'Бронза · ' + fmtNum(bronze) + ' (10–100 за каждого)'
         ],
-        lines: [
-            'В логове 1–20 взрослых; при себе они сокровищ не носят.',
-            'В человеческом облике — обычные ранения и атаки; в зверином — волк (1–2), медведь (3–4), лев (5–6).',
-            'Обычное оружие наносит половину урона; серебро — полную силу.'
-        ],
+        lines: [context?.variant ? 'Облик — ' + esc2(context.variant) + '.' : 'Облик определяет Рефери.',
+            'В логове 1–20 взрослых. При себе они сокровищ не носят.'],
         lootTitle: 'Добыча логова ликантропов',
         loot: () => [{ kind: 'coins', data: { bronze, silver: 0, gold: 0 } }]
     });
@@ -9082,20 +9120,17 @@ function rollLycanthropeLair2(context) {
 function rollRakshasaLair2(context) {
     const base = context && context.count != null ? null : rollDiceExpr2(1, 6);
     const count = context && context.count != null ? context.count : base.value * 3;
-    const bigWounds = context && context.bigWounds != null ? context.bigWounds : 9 + d3_2();
     const hoard = rollDragonHoard2(1);
     return lairCard2({
         key: 'Ракшас',
         title: 'Логово ракшасов',
         members: { 'ракшасы': count },
         rolls: [
-            base ? 'Обычная численность · ' + fmtRoll2(base) + ', в логове ×3 = ' + count : 'Численность из встречи: <b>' + count + '</b>',
-            'Крупный ракшас · ' + bigWounds + ' ранений' + (context && context.bigWounds != null ? ' (из встречи)' : '')
+            base ? 'Обычная численность · ' + fmtRoll2(base) + ', в логове ×3 = ' + count : 'Численность из встречи: <b>' + count + '</b>'
         ],
         lines: [
-            context?.inline ? '' : 'Один из ракшасов вдвое крупнее обычного и выдерживает ' + bigWounds + ' ранений.',
-            'В логове спрятан один клад джинна.',
-            'Ядовитые ногти: спасбросок от яда 2к6−1, при дневном свете +1.'
+            context?.inline ? '' : 'Один из ракшасов вдвое крупнее обычного и выдерживает 6 ранений.',
+            'В логове спрятан один клад джинна.'
         ],
         lootTitle: 'Клад джинна в логове ракшасов',
         loot: () => [{ kind: 'hoard', data: hoard }]
@@ -9109,14 +9144,14 @@ function rollNagaLair2(context) {
     const gems = [];
     const lines = [];
     for (let i = 0; i < count; i++) {
-        const wounds = 7 + roll(2) - 1;
-        const silver = wounds * 1000;
+        // До пересмотра оценки камня этот бросок не связан с ранениями наги.
+        const silver = (7 + roll(2) - 1) * 1000;
         gems.push({
             kind: 'valuable',
-            txt: 'камень наги №' + (i + 1) + ' (' + wounds + ' ранений)',
+            txt: 'камень наги №' + (i + 1),
             bronze: silver * 100
         });
-        lines.push('Нага №' + (i + 1) + ': ' + wounds + ' ранений, камень во лбу — ' + fmtNum(silver) + ' сер.');
+        lines.push('Камень наги №' + (i + 1) + ' — ' + fmtNum(silver) + ' сер.');
     }
     return lairCard2({
         key: 'Нага',
@@ -9124,10 +9159,9 @@ function rollNagaLair2(context) {
         members: { 'наги': count },
         rolls: [countRoll ? 'Численность · ' + fmtRoll2(countRoll) : 'Численность из встречи: <b>' + count + '</b>'],
         lines: [
-            context?.inline ? 'На каждую нагу приходится один клад джинна.' :
-                'В дворце живут ' + count + ' ' + plural(count, ['нага', 'наги', 'наг']) + '; на каждую приходится один клад джинна.',
-            ...(context?.inline ? [] : lines),
-            'Яд: 3–4 дозы; после укуса спасбросок от яда 2к6−1.'
+            ...(context?.inline ? [] : ['У каждой наги 5 ранений и 3 дозы яда.']),
+            'На каждую нагу приходится один клад джинна.',
+            ...(context?.inline ? [] : lines)
         ],
         populationLines: context?.inline ? lines : null,
         lootTitle: 'Сокровища подводного дворца',
@@ -9145,7 +9179,7 @@ function rollMinotaurLair2() {
         members: { 'минотавр': 1 },
         rolls: ['Обыск · ' + fmtRoll2(check) + ' → ' + (hasCache ? 'один бросок по таблице сокровищ' : 'ценностей нет')],
         lines: [
-            'В своём логове минотавр нападает сразу; вне логова на 7+ голоден.',
+            'В своём логове минотавр нападает всегда, вне логова — на 7+ (2к6).',
             'Ценности — случайные остатки пожитков жертв.'
         ],
         lootTitle: 'Остатки пожитков жертв',
@@ -9178,8 +9212,15 @@ function rollCyclopsLair2() {
 function rollGriffonLair2(context) {
     const base = context && context.count != null ? null : d3_2();
     const count = context && context.count != null ? context.count : base * 2;
-    const mineRoll = rollDiceExpr2(2, 6);
-    const mine = mineRoll.value === 4 || mineRoll.value === 5;
+    const lines = [];
+    if (context?.inMountains) {
+        const mine = rollDiceExpr2(2, 6);
+        lines.push('Рудник · ' + fmtRoll2(mine) + ([4, 5].includes(mine.value)
+            ? ' → гнездо у входа в рудник.' : ' → без рудника.'));
+    } else if (context?.inMountains == null) {
+        lines.push('В горах на 4–5 (2к6) гнездо расположено у входа в рудник.');
+    }
+    lines.push('Грифоны всегда нападают на конные отряды и тех, кто отказывается покинуть гнездо. В остальных случаях — на 7+ (2к6).');
     const cacheCount = rollDiceExpr2(1, 6);
     const caches = lairCacheParts2(cacheCount.value);
     return lairCard2({
@@ -9188,53 +9229,25 @@ function rollGriffonLair2(context) {
         members: { 'грифоны': count },
         rolls: [
             base ? 'к3 = ' + base + ', в гнезде ×2 = ' + count : 'Численность из встречи: <b>' + count + '</b>',
-            'Рудник · ' + fmtRoll2(mineRoll) + ' → ' + (mine ? 'гнездо у входа в рудник' : 'без рудника'),
             'Добыча · ' + fmtRoll2(cacheCount) + ' бросков'
         ],
-        lines: [
-            'Гнездо в лесу или горах; на открытой равнине грифоны не гнездятся.',
-            mine ? 'Гнездо устроено прямо у входа в рудник.' : 'Гнездо без рудника.',
-            'Заметив лошадей или приблизившись к гнезду, грифоны нападают сразу; иначе — на 7+ (2к6).'
-        ],
+        lines,
         lootTitle: 'Добыча гнезда грифонов',
         loot: () => caches
     });
 }
 
 function rollRukhLair2(context) {
-    let stageRoll = null;
-    let stage;
-    let parents;
-    let eggs = 0;
-    let young = 0;
-    if (context && context.stage) {
-        stage = context.stage;
-        parents = context.parents != null ? context.parents : 2;
-        eggs = context.eggs || 0;
-        young = context.young || 0;
-    } else {
-        stageRoll = rollDiceExpr2(2, 6);
-        if (stageRoll.value <= 7) {
-            stage = 'взрослая птица у гнезда';
-            parents = 1;
-        } else if (stageRoll.value <= 9) {
-            stage = 'яйца';
-            parents = 2;
-            eggs = d3_2();
-        } else if (stageRoll.value === 10) {
-            stage = 'новорождённые птенцы';
-            parents = 2;
-            young = 1 + roll(2) - 1;
-        } else if (stageRoll.value === 11) {
-            stage = 'оперившиеся птенцы';
-            parents = 2;
-            young = 1 + roll(2) - 1;
-        } else {
-            stage = 'подросшие птенцы';
-            parents = 0;
-            young = 1 + roll(2) - 1;
-        }
-    }
+    const birds = context ?? rollRukh2(true);
+    const { stageRoll, stage, count, composition, care } = birds;
+    if (!stage) return lairCard2({
+        key: 'Рух',
+        title: 'Встреча с рухом',
+        members: { 'птицы': count },
+        rolls: ['Встреча · ' + fmtRoll2(stageRoll)],
+        lines: [composition],
+        lootNote: 'Гнездо не обнаружено.'
+    });
     let gemRoll = null;
     let gemCount;
     if (context && context.gemCount != null) {
@@ -9246,14 +9259,9 @@ function rollRukhLair2(context) {
         else if (gemRoll.value >= 9) gemCount = rollSum(2, 6);
     }
     const gems = Array.from({ length: gemCount }, () => rollGem2());
-    const members = { 'рухи': parents };
-    if (eggs) members['яйца'] = eggs;
-    if (young) members['птенцы'] = young;
+    const members = { 'птицы': count };
     const lines = [
-        'Стадия гнезда: <b>' + stage + '</b>.',
-        !context?.inline && eggs ? 'В гнезде ' + eggs + ' яиц; одна птица сидит на кладке, другая охотится не дальше шести минут полёта.' : '',
-        !context?.inline && young ? 'В гнезде ' + young + ' птенцов.' : '',
-        !context?.inline && parents === 0 ? 'Родители улетели; птенцы уже предоставлены себе.' : '',
+        ...(context?.inline ? [] : [composition, care]),
         'Добыча в гнезде: ' + (gemRoll ? '2к6 = ' + gemRoll.value + ' → ' : 'из встречи → ') + (gemCount ? gemCount + ' самоцветов' : 'самоцветов нет') + '.'
     ].filter(Boolean);
     return lairCard2({
@@ -9265,7 +9273,7 @@ function rollRukhLair2(context) {
             gemRoll ? 'Клад · ' + fmtRoll2(gemRoll) : 'Клад из встречи: <b>' + gemCount + '</b>'
         ],
         lines,
-        populationLines: context?.inline && eggs ? ['Одна птица сидит на кладке, другая охотится не дальше шести минут полёта.'] : null,
+        populationLines: context?.inline && care ? [care] : null,
         lootTitle: 'Самоцветы в гнезде руха',
         loot: () => [{ kind: 'gems', data: gems }]
     });
@@ -9274,20 +9282,16 @@ function rollRukhLair2(context) {
 function rollTenguLair2(context) {
     const countRoll = context && context.count != null ? null : rollDiceExpr2(1, 10);
     const count = context && context.count != null ? context.count : countRoll.value * 40;
-    const squads = rollDiceExpr2(1, 6);
     return lairCard2({
         key: 'Тэнгу',
         title: 'Город тэнгу',
         members: { 'тэнгу-воины': count },
         rolls: [
-            countRoll ? 'Воины · ' + fmtRoll2(countRoll) + '×40 = ' + count : 'Воины из встречи: <b>' + count + '</b>',
-            'Отряды подкрепления · ' + fmtRoll2(squads)
+            countRoll ? 'Воины · ' + fmtRoll2(countRoll) + '×40 = ' + count : 'Воины из встречи: <b>' + count + '</b>'
         ],
         lines: [
             'Город на деревьях; дома на высоте 9–24 м. Гости поднимаются по лестнице или на подъёмнике.',
-            (context?.inline ? '' : 'В городе ' + count + ' воинов. ') + 'В начале встречи к6 = ' + squads.value +
-                ' отрядов подкрепления; первый прилетает через три минуты, следующие — каждые три минуты; в каждом 11–20 воинов.',
-            'Снаряжение: кожаный доспех (+1 к БЗ), копьё и лук (+1 к БА). С луком на месте тэнгу может выстрелить дважды за раунд.'
+            ...(context?.inline ? [] : [tenguSide2(roll(6))])
         ],
         lootNote: 'Сокровищ в статье нет; город на деревьях.'
     });
@@ -9310,41 +9314,11 @@ function rollNymphLair2(variant, context) {
     } else {
         lines.push(kind === 'ореада' ? 'Ореада живёт в горах.' : 'Наяда живёт в проточной воде рек и водопадов.');
     }
-    let warriors;
-    if (context && context.warriors != null) {
-        warriors = context.warriors;
-    } else {
-        warriors = 0;
-        for (let i = 0; i < count; i++) {
-            const check = rollDiceExpr2(2, 6);
-            if (check.value >= 11) warriors++;
-        }
-    }
-    if (warriors) {
-        members['человеческие воины'] = warriors;
-        if (!inline) lines.push('При нимфах человеческих воинов: ' + warriors + ' (по 11–12 на 2к6 за каждую).');
-    } else {
-        if (!inline) lines.push('Человеческих воинов при нимфах нет.');
-    }
-    let satyrRoll = null;
-    let satyrs;
-    if (context && context.satyrs != null) {
-        satyrs = context.satyrs;
-    } else if (kind !== 'нереида') {
-        satyrRoll = rollDiceExpr2(2, 6);
-        satyrs = satyrRoll.value >= 8 ? rollDiceExpr2(1, 6).value : 0;
-    } else {
-        satyrs = 0;
-    }
-    if (kind !== 'нереида') {
-        if (satyrs) {
-            members['сатиры'] = satyrs;
-            if (!inline) lines.push('У нимф гостят ' + satyrs + ' ' + plural(satyrs, ['сатир', 'сатира', 'сатиров']) + (satyrRoll ? ' (2к6 = ' + satyrRoll.value + ').' : ' (из встречи).'));
-        } else {
-            if (!inline) lines.push('Сатиров нет' + (satyrRoll ? ' (2к6 = ' + satyrRoll.value + ').' : ' (из встречи).'));
-        }
-        if (satyrRoll) rolls.push('Сатиры · ' + fmtRoll2(satyrRoll) + ' → ' + (satyrs ? 'да' : 'нет'));
-    }
+    const { warriors, satyrs } = context ?? rollCompanions2(count, kind);
+    if (warriors) members['человеческие воины'] = warriors;
+    if (satyrs) members['сатиры'] = satyrs;
+    rolls.push('Воины · ' + warriors + ' (11–12 на 2к6 за каждую)');
+    if (kind !== 'нереида') rolls.push('Сатиры · ' + satyrs + ' (8+ на 2к6 за каждую, затем к6)');
     let caches = [];
     if (!inline) {
         const lootRoll = rollDiceExpr2(2, 6);
@@ -9352,10 +9326,9 @@ function rollNymphLair2(variant, context) {
         caches = hasLoot ? lairCacheParts2(3) : [];
         lines.push('Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → три броска по таблице сокровищ.' : ' → добычи нет.'));
     }
-    lines.push('Зов: каждый смертный мужчина делает спасбросок от чар 2к6; на 8 и меньше остаётся у нимфы на к6 недель. Пленная нимфа: каждый день 2к6, на 11–12 она ускользает.');
     return lairCard2({
         key: 'Нимфа',
-        title: kind === 'нереида' ? 'Подводный замок нереид' : 'Логово нимф',
+        title: kind === 'нереида' ? 'Подводный замок нереид' : kind === 'ореада' ? 'Владения ореад' : 'Владения наяд',
         members,
         rolls,
         lines,
@@ -9370,30 +9343,12 @@ function rollDryadLair2(context) {
     const count = context && context.count != null ? context.count : countRoll.value;
     const members = { 'дриады': count };
     const rolls = [countRoll ? 'Численность · ' + fmtRoll2(countRoll) : 'Численность из встречи: <b>' + count + '</b>'];
-    let warriors;
-    let satyrs;
-    if (context && context.warriors != null && context.satyrs != null) {
-        warriors = context.warriors;
-        satyrs = context.satyrs;
-    } else {
-        warriors = 0;
-        satyrs = 0;
-        for (let i = 0; i < count; i++) {
-            const warriorRoll = rollDiceExpr2(2, 6);
-            if (warriorRoll.value === 4 || warriorRoll.value === 5) warriors++;
-            const satyrRoll = rollDiceExpr2(2, 6);
-            if (satyrRoll.value >= 2 && satyrRoll.value <= 7) satyrs += rollDiceExpr2(1, 6).value;
-        }
-    }
+    const { warriors, satyrs } = context ?? rollCompanions2(count, 'дриада');
     if (warriors) members['человеческие воины'] = warriors;
     if (satyrs) members['сатиры'] = satyrs;
     rolls.push('Воины-защитники · ' + warriors + (context && context.warriors != null ? ' (из встречи)' : ' (4–5 на 2к6 за каждую)'));
     rolls.push('Сатиры · ' + satyrs + (context && context.satyrs != null ? ' (из встречи)' : ' (2–7 на 2к6, затем к6)'));
-    const lines = [
-        inline ? '' : 'В роще живут ' + count + ' ' + plural(count, ['дриада', 'дриады', 'дриад']) + '. Для каждой отдельно проверяются воин-защитник и сатиры.',
-        'Очарование: каждый мужчина из людей делает спасбросок от чар 2к6; на 8 и меньше служит дриаде неделю за каждый пункт Внешности.',
-        inline ? '' : satyrs ? 'Вместе с дриадами пируют ' + satyrs + ' ' + plural(satyrs, ['сатир', 'сатира', 'сатиров']) + '.' : 'Сатиров при дриадах нет.'
-    ];
+    const lines = ['При встрече с дриадой каждый мужчина из людей делает спасбросок против Чар стоимостью 3.'];
     let caches = [];
     if (!inline) {
         const lootRoll = rollDiceExpr2(2, 6);
@@ -9410,60 +9365,6 @@ function rollDryadLair2(context) {
         lines,
         lootTitle: 'Добыча рощи дриад',
         loot: () => caches
-    });
-}
-
-function rollSphinxLair2(variant, context) {
-    const inline = context && context.inline;
-    const kind = (context && context.variant) || variant || 'человек';
-    let members;
-    let rolls;
-    let lines;
-    if (kind === 'зверь') {
-        const countRoll = context && context.count != null ? null : rollDiceExpr2(1, 6);
-        const count = context && context.count != null ? context.count : countRoll.value;
-        const headRoll = context && context.head ? null : rollDiceExpr2(1, 6);
-        const head = context && context.head ? context.head : (headRoll.value <= 3 ? 'барана' : 'ястреба');
-        members = { 'сфинксы': count };
-        rolls = [
-            'Вид · со звериной головой',
-            countRoll ? 'Численность · ' + fmtRoll2(countRoll) : 'Численность из встречи: <b>' + count + '</b>',
-            headRoll ? 'Голова · ' + fmtRoll2(headRoll) + ' → ' + head : 'Голова из встречи: ' + head
-        ];
-        lines = [
-            'Хищники с головой ' + head + '. Встречаются по к6 особей.',
-            'На нейтральный отряд и отряд света нападают сразу; на отряд тьмы — на 8+ (2к6).'
-        ];
-    } else {
-        const sexRoll = rollDiceExpr2(1, 6);
-        const sex = sexRoll.value <= 2 ? 'мужчина' : 'женщина';
-        members = { 'сфинкс': 1 };
-        rolls = [
-            'Вид · с человеческой головой',
-            'Пол · ' + fmtRoll2(sexRoll) + ' → ' + sex
-        ];
-        lines = [
-            'Умный страж прохода. В пределах 30 м загадывает одну загадку.',
-            'На ответ три минуты. Отгадчик бросает 2к6 (Заклинатель — 2к6−2); результат не выше Ума считается верным ответом.',
-            'Вмешавшийся до ответа делает спасбросок от чар 2к6−2; на 9+ может атаковать, на 8 и меньше погибает.'
-        ];
-    }
-    let hasLoot = false;
-    let cache = null;
-    if (!inline) {
-        const lootRoll = rollDiceExpr2(2, 6);
-        hasLoot = lootRoll.value === 4 || lootRoll.value === 5;
-        cache = hasLoot ? rollCache2(0) : null;
-        lines.push('Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → один бросок по таблице сокровищ.' : ' → добычи нет.'));
-    }
-    return lairCard2({
-        key: 'Сфинкс',
-        title: kind === 'зверь' ? 'Логово сфинксов' : 'Проход сфинкса',
-        members,
-        rolls,
-        lines,
-        lootTitle: 'Добыча сфинкса',
-        loot: () => hasLoot ? [{ kind: 'cache', data: cache }] : []
     });
 }
 
@@ -9490,8 +9391,8 @@ function rollTrauLair2(context) {
             'Самоцветы · ' + lucky + ' трау с добычей, всего ' + gems.length
         ],
         lines: [
-            count === 3 ? 'Два взрослых трау и детёныш (7 ранений).' : 'Взрослых трау: ' + count + '.',
-            'Трау живут в пещерах, обычно в горах или на морском берегу. Носит шкуры и вооружён в лучшем случае дубиной.',
+            count === 3 ? 'Два взрослых трау и детёныш (9 ранений).' : 'Взрослых трау: ' + count + '.',
+            'Трау живут в пещерах, обычно в горах или на морском берегу. Носят шкуры и вооружены в лучшем случае дубиной.',
             'У каждого трау на 11–12 (2к6) есть 1–3 самоцвета; выпало ' + gems.length + '.',
             'Анакимы люто ненавидят трау и нападают при встрече.'
         ],
@@ -9501,42 +9402,28 @@ function rollTrauLair2(context) {
 }
 
 function rollIfritLair2(context) {
-    const spells = context && context.spells != null ? { value: context.spells, roll: null } : rollDiceExpr2(1, 6, 1, 4);
-    let captiveRoll = null;
-    let captive;
-    let multRoll = null;
-    let mult;
-    if (context && context.captive != null) {
-        captive = context.captive;
-        mult = context.mult != null ? context.mult : 1;
-    } else {
-        captiveRoll = rollDiceExpr2(2, 6);
-        captive = captiveRoll.value >= 8;
-        if (captive) {
-            multRoll = rollDiceExpr2(1, 6);
-            mult = multRoll.value;
-        } else {
-            mult = 1;
-        }
-    }
+    const spellRoll = context?.spells != null ? null : rollDiceExpr2(1, 6, 1, 4);
+    const spells = context?.spells ?? spellRoll.value;
+    const captiveRoll = context?.captive != null ? null : rollDiceExpr2(2, 6);
+    const captive = context?.captive ?? (captiveRoll.value >= 8);
+    const mult = captive ? (context?.mult ?? roll(6)) : 1;
     const hoard = rollDragonHoard2(mult);
-    const rolls = [
-        spells.roll ? 'Постоянные чары · ' + fmtRoll2(spells.roll) : 'Постоянные чары из встречи: <b>' + spells.value + '</b>',
-        captiveRoll ? 'Заточение · ' + fmtRoll2(captiveRoll) + ' → ' + (captive ? 'да' : 'нет') : 'Заточение из встречи: ' + (captive ? 'да' : 'нет')
+    const rolls = context ? [] : [
+        'Постоянные Чары · ' + fmtRoll2(spellRoll),
+        'Заточение · ' + fmtRoll2(captiveRoll) + (captive ? ' → да, множитель к6 = ' + mult : ' → нет')
     ];
-    if (multRoll) rolls.push('Множитель · ' + fmtRoll2(multRoll));
     return lairCard2({
         key: 'Ифрит',
         title: 'Пещера ифрита',
         members: { 'ифрит': 1 },
         rolls,
         lines: [
-            'Пещера в пустыне. Вход защищают ' + spells.value + ' постоянных заклинаний; внутри хранится один клад джинна.',
-            captive
-                ? 'Ифрит заточён: ранения ' + (9 * mult) + '–' + (11 * mult) + ' (одновременные), предел истощения ' + (8 * mult) + ', сокровища ×' + mult + '. Дальность физической атаки — 3 м.'
-                : 'Ифрит не заточён: ранения 9–11 (одновременные), предел истощения 8.',
-            'Магия: «Ветер», «Вдохновение», «Смена облика»; колдует на 2к6 с истощением. Огонь его не ранит, железо и сталь наносят двойные ранения, соль убивает без спасброска.',
-            'Не меньше четырёх постоянных чар служат поручению, которое ифрит навязывает пришедшему. Определите поручение и места действия чар.'
+            ...(context?.inline ? [] : ['Пещера в пустыне. Постоянных Чар — ' + spells + '.',
+                (captive ? 'Ифрит заточён. Клад ×' + mult + '.' : 'Ифрит свободен.') +
+                ' Ранения — ' + 9 * mult + '. Предел Напряжения — ' + 40 * mult + '.']),
+            'В пещере хранится один клад джинна.',
+            ...(captive ? ['Ифрит не может покинуть пещеру, но может атаковать в пределах 3 м от входа.',
+                'Не менее четырёх постоянных Чар служат тому, чтобы принудить человека выполнить поручение и вернуться. Поручение определяет Рефери.'] : [])
         ],
         lootTitle: 'Клад джинна в пещере ифрита',
         loot: () => [{ kind: 'hoard', data: hoard }]
@@ -9558,19 +9445,14 @@ function rollDjinnLair2(context) {
         loot = Array.from({ length: count }, () => ({ kind: 'hoard', data: rollDragonHoard2(1) }));
         lines = [
             context?.inline ? 'На каждого джинна приходится один клад юного вирма.' :
-                'В пещере живут ' + count + ' ' + plural(count, ['джинн', 'джинна', 'джиннов']) + '; на каждого приходится один клад джинна, равный основному кладу юного вирма.',
-            'Джинн избегает колдовских поединков; заклинатель в пределах 3 м может принудить его к поединку насмерть.'
+                'В пещере живут ' + count + ' ' + plural(count, ['джинн', 'джинна', 'джиннов']) + '; на каждого приходится один клад джинна, равный основному кладу юного вирма.'
         ];
     } else {
         const countRoll = context && context.regularCount != null ? null : rollDiceExpr2(1, 10);
         const regular = context && context.regularCount != null ? context.regularCount : countRoll.value;
-        const spellsRoll = context && context.spells != null ? null : rollDiceExpr2(1, 6);
-        const spells = context && context.spells != null ? context.spells : spellsRoll.value;
-        const spellTypes = [];
-        for (let i = 0; i < spells; i++) {
-            const spellRoll = rollDiceExpr2(1, 6);
-            spellTypes.push(spellRoll.value <= 4 ? 'Ветер' : 'Вдохновение');
-        }
+        const spellsRoll = context?.spellTypes ? null : rollDiceExpr2(1, 6);
+        const spellTypes = context?.spellTypes ?? djinnSpells2(spellsRoll.value);
+        const spells = spellTypes.length;
         members = { [regular === 1 ? 'джинн' : 'джинны']: regular, 'повелитель': 1 };
         rolls.push(countRoll ? 'Джинны · ' + fmtRoll2(countRoll) : 'Джинны из встречи: <b>' + regular + '</b>');
         rolls.push(spellsRoll ? 'Чары замка · ' + fmtRoll2(spellsRoll) + ' → ' + spellTypes.join(', ') : 'Чары замка из встречи: <b>' + spells + '</b> → ' + spellTypes.join(', '));
@@ -9578,8 +9460,8 @@ function rollDjinnLair2(context) {
         loot.push({ kind: 'hoard', data: rollDragonHoard2(3, [], true) });
         lines = [
             context?.inline ? '' : 'В замке ' + regular + ' ' + plural(regular, ['джинн', 'джинна', 'джиннов']) + ' и один повелитель.',
-            'Повелитель: 12–14 одновременных ранений, четыре атаки, предел истощения 8; владеет теми же заклинаниями.',
-            'Постоянных чар: ' + spells + '; типы: ' + spellTypes.join(', ') + '. Укажите, где действует каждое.',
+            'У повелителя 9 ранений, 4 атаки и Предел Напряжения 40.',
+            'Постоянные Чары (' + spells + ') — ' + spellTypes.join(', ') + '. Места и условия действия определяет Рефери.',
             'Клад: по одному кладу юного вирма на каждого обычного джинна; повелителю — максимум каждой позиции основного клада, умноженный на три.'
         ];
     }
@@ -9683,34 +9565,8 @@ function rollHydraLair2() {
     return lairCard2({
         key: 'Гидра',
         title: 'Логово гидры',
-        members: { 'гидра': 1 },
-        rolls: [],
-        lines: [
-            'Одна гидра с девятью головами. Нападает на всякого, кто подходит к логову на 30 м.',
-            'Ранения: 3 за обычную голову, 6 за центральную; одновременные. Тело не ранить оружием или магией — только головы.',
-            'Отсечение: 3 ранения одной голове за раунд, 6 центральной. Через минуту на месте смертной головы вырастают две новые. Прижигание обрубка факелом мешает росту.',
-            'Ядовитое дыхание: после укуса 2к6 против Силы, затем спасбросок от яда; 9+ безвредно, 6–8 ещё ранение, 5 и меньше смерть.',
-            'Центральная голова бессмертна. Если её отсечь, тело гибнет через 2к6 дней, а из головы через 30 дней вырастет новая гидра, если её не закопать.'
-        ],
+        lines: ['Гидра встречается только в логове. Нападает на всякого, кто приблизится к нему на 30 м.'],
         lootNote: 'Сокровищ в статье нет.'
-    });
-}
-
-function rollHippogriffLair2() {
-    const countRoll = rollDiceExpr2(1, 6);
-    const count = countRoll.value;
-    return lairCard2({
-        key: 'Гиппогриф',
-        title: 'Гнездо гиппогрифов',
-        members: { 'гиппогрифы': count },
-        rolls: ['Численность · ' + fmtRoll2(countRoll)],
-        lines: [
-            'В лесах, горах и на равнинах встречаются к6 гиппогрифов.',
-            'Это плотоядный зверь тьмы, почти лишённый разума; в полёте движется в полтора раза быстрее, чем по земле.',
-            'Рух нападает на гиппогрифов при встрече.',
-            'Обученный гиппогриф несёт всадника по воздуху; на них может ездить не больше десятой части всей конницы страны.'
-        ],
-        lootNote: 'Сокровищ в гнезде нет.'
     });
 }
 
@@ -9722,45 +9578,8 @@ function rollHamadryadLair2() {
         title: 'Роща гамадриад',
         members: { 'гамадриады': count },
         rolls: ['Дубов · ' + fmtRoll2(countRoll)],
-        lines: [
-            'В роще к6 дубов; в каждом живёт гамадриада. Деревья располагаются в пределах 30 м от центра рощи.',
-            'Зов действует в пределах 18 м от дерева. Услышавший делает спасбросок от чар 2к6; на 8 и меньше входит в дуб, и кора смыкается.',
-            'Плен длится к6 недель; после выхода предел ранений навсегда уменьшается на два. Если предел падает до нуля или ниже, человек погибает.',
-            'Освободить пленника можно, только сжёгши дуб: гамадриада погибает, каждый внутри получает одно ранение, а на поджигателей нападают лесные звери.'
-        ],
+        lines: ['Каждый дуб расположен случайно в пределах 30 м от центра рощи. В каждом живёт гамадриада.'],
         lootNote: 'Сокровищ в статье нет.'
-    });
-}
-
-function rollUndineLair2() {
-    return lairCard2({
-        key: 'Ундина',
-        title: 'Подводное жилище ундины',
-        members: {},
-        rolls: [],
-        lines: [
-            'Ундины — морские нимфы ростом с человека; живут в домах под волнами и питаются только мясом.',
-            'Без призыва встречаются только в воде. В своих водах обычно дружелюбны к людям, пока те не причинили вреда; если напали, преследуют обидчика без пощады.',
-            'Удар наносит одно ранение. Стоимость призыва — 1.',
-            'Численность определяет Рефери: в статье нет числа для логова.'
-        ],
-        lootNote: 'Сокровищ в статье нет.'
-    });
-}
-
-function rollAitvarasLair2() {
-    return lairCard2({
-        key: 'Айтварас',
-        title: 'Дом хозяина айтвараса',
-        members: { 'айтварас': 1 },
-        rolls: [],
-        lines: [
-            'Один домашний дух. В доме и на земле выглядит как петух, в воздухе — как огненный сноп.',
-            'Служба: если каждый день оставлять яйцо и сыр, приносит хозяину еду и монеты общей стоимостью к6 серебряных в день.',
-            'Раз в месяц бросьте 2к6: на 4–5 он приносит драгоценность; на 1–2 (к6) это самоцвет, на 3–6 — украшение. Всё крадено в других домах.',
-            'Если у нового хозяина нет своего дома, дух уйдёт через к6 дней.'
-        ],
-        lootNote: 'Сокровищ в логове нет; принесённое — служба, а не клад.'
     });
 }
 
@@ -9769,10 +9588,6 @@ const LAIR_CARD_VARIANTS2 = {
         { value: 'наяда', label: 'Наяда — реки и водопады' },
         { value: 'ореада', label: 'Ореада — горы' },
         { value: 'нереида', label: 'Нереида — море' }
-    ],
-    'Сфинкс': [
-        { value: 'человек', label: 'С человеческой головой (1)' },
-        { value: 'зверь', label: 'Со звериной головой (к6)' }
     ]
 };
 
@@ -9791,22 +9606,18 @@ const LAIR_CARD_BUILDERS2 = {
     'Тэнгу': rollTenguLair2,
     'Нимфа': rollNymphLair2,
     'Дриада': rollDryadLair2,
-    'Сфинкс': rollSphinxLair2,
     'Трау': rollTrauLair2,
     'Ифрит': rollIfritLair2,
     'Джинн': rollDjinnLair2,
     'Эльф': rollElfCastleLair2,
     'Гидра': rollHydraLair2,
-    'Гиппогриф': rollHippogriffLair2,
-    'Гамадриада': rollHamadryadLair2,
-    'Ундина': rollUndineLair2,
-    'Айтварас': rollAitvarasLair2
+    'Гамадриада': rollHamadryadLair2
 };
 
 function rollLairCard2(key, variant, context) {
     const build = LAIR_CARD_BUILDERS2[key];
     if (!build) return null;
-    if (key === 'Нимфа' || key === 'Сфинкс') return build(variant, context);
+    if (key === 'Нимфа') return build(variant, context);
     return build(context);
 }
 
