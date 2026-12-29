@@ -93,7 +93,12 @@ and agree on substantial UI changes with the author first.
 - **Human encounters** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
   «Люди». Use the five articles, direct civilian names, wilderness occupations
   and the manual «Воинский отряд» (city). Settlement encounters remain manual.
-- **Travel, lairs and treasure** still use the book
+- **Goblin and svartalf lairs** — «Поиски Славы и Удачи» 3.3.24 XIX,
+  Appendix I, «Гоблин», «Багбир», «Чёрный эльф (свартальв)» and
+  «Пещерные комплексы фэйри». Both tabs use the same population roll.
+  Count the goblin king separately from the d6×30 goblins. Use caves
+  in the mountains and underground. Elsewhere the referee chooses camp or cave.
+- **Travel, other lairs and treasure** still use the book
   *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
   pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
   Местности" (pp. 35–36). The source ODT lives **outside**

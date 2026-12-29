@@ -4757,7 +4757,7 @@ function encAdd(label, html) {
 }
 
 /* ================= ENCOUNTER GENERATOR 2.0 ================= */
-// Путешествия, логова и добыча — «Поиски Славы и Удачи» 2.0:
+// Путешествия, логова (кроме гоблинов и свартальвов) и добыча — «Поиски Славы и Удачи» 2.0:
 // приложение II (обитатели, с. 38–63), приложение IV (сокровища, с. 118–124),
 // «Исследование Дикой Местности» (с. 35–36).
 
@@ -4944,7 +4944,7 @@ function fmtRoll2(r) {
 
 // Приложение I, 3.3.24 XIX. w — предел ранений, a — атаки, m — Мораль, speed — метры за раунд.
 // num — численность встречи. Диапазоны служат ориентиром, manual оставляет выбор Рефери.
-// party — особая процедура статьи. Логова (lair) и добыча (tr) пока по 2.0.
+// party — особая процедура статьи. Добыча (tr) пока по 2.0.
 
 const BESTIARY2 = {
     'Бесплотный эдимму': { w: '6', a: '1 (прикосновение)', m: 'не проверяет', speed: 'бесплотное перемещение 12 м (24 м)',
@@ -5015,7 +5015,7 @@ const BESTIARY2 = {
     'Гиппокамп': { w: '6', a: '2 (передние копыта)', m: '0', speed: 'ползком по земле 1,5 м (3 м), вплавь 36 м (72 м)',
         num: { k: 'range', min: 2, max: 20, note: 'морской табун' }, lair: null, tr: { k: 'none' } },
     'Гоблин': { w: '1–2', a: '1', m: '−1', speed: '9 м (18 м)',
-        num: { k: 'party' }, lair: 'Подземелье; в логове не меньше пятнадцати багбиров при отряде.', tr: { k: 'referee' } },
+        num: { k: 'party' }, lair: 'В горах и под землёй — пещерный комплекс, в остальных местах — лагерь или пещера.', tr: { k: 'referee' } },
     'Грифон': { w: '6', a: '3 (клюв и два когтя)', m: '0', speed: 'по земле 18 м (36 м), полёт 36 м (72 м)',
         num: { k: 'party' },
         lair: 'Гнездо в лесу или горах; на открытой равнине не гнездятся.', tr: { k: 'referee' } },
@@ -6870,17 +6870,6 @@ function rollTrollRaid2(band, lair, readyLarge = false) {
     return { members, details };
 }
 
-function rollGoblinBugbears2(count, lair) {
-    const dice = rollDiceExpr2(2, 6);
-    const found = dice.value >= 8 ? Math.floor(count / 10) : 0;
-    return { dice, count: lair ? Math.max(15, found) : found };
-}
-
-// Численность 30–180 у гоблинов и свартальвов.
-function rollCaveTribeSize2() {
-    return rollDiceExpr2(3, 6, 10);
-}
-
 // Эльфийский отряд: отдельно для замка и для встречи вне замка.
 function rollElfParty2(castle) {
     const sum = rollSum(2, 6);
@@ -7026,7 +7015,8 @@ function faeParty2(key) {
     };
 }
 
-/* ================= FAERIE CAVE COMPLEXES · APPENDIX II ================= */
+/* ================= FAERIE CAVE COMPLEXES ================= */
+// Гоблины и свартальвы — приложение I, 3.3.24 XIX. Дварфы и тролли — приложение II, 2.0.
 
 const LAIR_PEOPLES2 = {
     'Гоблин': 'Комплекс гоблинов',
@@ -7038,21 +7028,37 @@ const LAIR_DWARF_GUARD2 = { 'мастера рун': 6, 'дварфы': 30 };
 const LAIR_DWARF_OUTPOST2 = { 'мастера рун': 1, 'дварфы': 5 };
 const LAIR_DWARF_THRONE2 = { 'мастера рун': 12, 'дварфы': 60 };
 
+function goblinLairMembers2(count) {
+    const armoured = Math.floor(count / 5);
+    return {
+        'гоблины без доспехов': count - armoured,
+        'гоблины в кожаных доспехах': armoured,
+        'король': 1,
+        'багбиры': Math.max(15, count / 10)
+    };
+}
+
+function correctedGoblinLair2(total) {
+    // Без короля на каждые 10 гоблинов приходится 1 багбир, но всего их не меньше 15.
+    const followers = total - 1;
+    const bugbears = Math.max(15, followers / 11);
+    if (followers <= bugbears || !Number.isInteger(bugbears)) return null;
+    return goblinLairMembers2(followers - bugbears);
+}
+
+function lairTotal2(members) {
+    return Object.values(members).reduce((total, n) => total + n, 0);
+}
+
 function rollLairPopulation2(key, options) {
     const details = [];
     const members = {};
     if (key === 'Гоблин' || key === 'Чёрный эльф') {
-        const size = rollCaveTribeSize2();
+        const size = key === 'Гоблин' ? rollDiceExpr2(1, 6, 30) : rollDiceExpr2(3, 6, 10);
         details.push('Численность племени · ' + fmtRoll2(size) + '.');
         if (key === 'Гоблин') {
-            const armoured = size.value / 5;
-            const bugbears = rollGoblinBugbears2(size.value, true);
-            members['гоблины без доспехов'] = size.value - armoured;
-            members['гоблины в кожаных доспехах'] = armoured;
-            members['король'] = 1;
-            members['багбиры'] = bugbears.count;
-            details.push('Пятая часть гоблинов в кожаных доспехах. В логове правит один гоблин-маг. Багбиры · ' +
-                fmtRoll2(bugbears.dice) + ' → ' + bugbears.count + ' (в логове минимум 15).');
+            Object.assign(members, goblinLairMembers2(size.value));
+            details.push('Пятая часть гоблинов в кожаных доспехах. Дополнительно — один король и багбиры (десятая часть числа гоблинов, минимум 15).');
         } else {
             members['свартальвы в кольчугах'] = size.value / 10;
             members['свартальвы в кожаных доспехах'] = size.value - size.value / 10;
@@ -7173,9 +7179,9 @@ function rollLairSide2(key, available, levels) {
     return side;
 }
 
-function arrangeGoblinCaves2(key, population, available, level, goblinCount) {
+function arrangeGoblinCaves2(key, population, available, level) {
     const goblin = key === 'Гоблин';
-    const count = goblin ? goblinCount ?? (population['гоблины без доспехов'] + population['гоблины в кожаных доспехах'])
+    const count = goblin ? population['гоблины без доспехов'] + population['гоблины в кожаных доспехах']
         : population['свартальвы в кольчугах'] + population['свартальвы в кожаных доспехах'];
     const length = count * 3 / 5;
     const ordinaryRooms = Math.floor(count / 30);
@@ -7296,7 +7302,7 @@ function rollLairComplex2(key, options = {}) {
     let caveSize = null;
     if (key === 'Дварф') arrangeDwarfCaves2(available, levels, throne, dwarfOutpost);
     else if (key === 'Тролль') arrangeTrollCaves2(members, available, levels);
-    else caveSize = arrangeGoblinCaves2(key, members, available, levels[0], options.goblinCount);
+    else caveSize = arrangeGoblinCaves2(key, members, available, levels[0]);
 
     const rooms = new Map();
     for (const level of levels) {
@@ -7393,48 +7399,42 @@ function articleEncounter2(info, terrain) {
         };
     }
     case 'Гоблин': {
-        const lair = roll(6) <= 2;
-        const count = lair ? rollCaveTribeSize2().value : rollSum(5, 6);
-        const { dice, count: bugbears } = rollGoblinBugbears2(count, lair);
-        if (!lair) return {
-            value: count, basis: 'party', lair, bugbears, hint: 'Вне логова.',
-            composition(n) {
-                this.bugbears = dice.value >= 8 ? Math.floor(n / 10) : 0;
-                return 'Гоблины без доспехов — ' + (n - this.bugbears) + ', багбиры — ' + this.bugbears + '.';
-            }
-        };
-        const armoured = Math.floor(count / 5);
-        const members = {
-            'гоблины без доспехов': count - armoured - 1,
-            'гоблины в кожаных доспехах': armoured,
-            'король': 1,
-            'багбиры': bugbears
-        };
+        if (roll(6) > 2) {
+            const count = rollSum(5, 6);
+            const withBugbears = rollSum(2, 6) >= 8;
+            const replacements = n => withBugbears ? Math.floor(n / 10) : 0;
+            return {
+                value: count, basis: 'party', lair: false, bugbears: replacements(count), hint: 'Вне логова.',
+                composition(n) {
+                    this.bugbears = replacements(n);
+                    return 'Гоблины без доспехов — ' + (n - this.bugbears) + ', багбиры — ' + this.bugbears + '.';
+                }
+            };
+        }
+        const { members } = rollLairPopulation2(key);
+        const cave = inMountains || terrain === 'underground';
         return {
-            value: count + bugbears, basis: 'party', lair, bugbears, hint: 'Логово.',
+            value: lairTotal2(members), basis: 'party', lair: true, bugbears: members['багбиры'],
+            hint: cave ? 'Пещера.' : 'Логово.',
             composition(n) {
-                const g = n - bugbears;
-                return g > 0 ? 'Гоблины — ' + g + ', из них в доспехах — ' + Math.floor(g / 5) +
-                    ', один король. Багбиров сверх гоблинов — ' + bugbears + '.' : null;
+                // Поправка меняет только сводку. Исходный состав остаётся у плана.
+                const current = n === this.value ? members : correctedGoblinLair2(n);
+                this.bugbears = (current || members)['багбиры'];
+                return current ? lairMembersHtml2(current) + '.' : null;
             },
-            lairContext: { kind: 'complex', key: 'Гоблин', members, options: { goblinCount: count } }
+            lairContext: { kind: cave ? 'complex' : 'choice', key, members }
         };
     }
     case 'Чёрный эльф': {
         const lair = roll(6) <= 2;
-        const size = lair ? rollCaveTribeSize2() : null;
-        const count = size ? size.value : rollSum(3, 10);
-        const armoured = Math.floor(count / 10);
-        const members = lair ? {
-            'свартальвы в кольчугах': armoured,
-            'свартальвы в кожаных доспехах': count - armoured
-        } : null;
+        const members = lair ? rollLairPopulation2(key).members : null;
+        const count = lair ? lairTotal2(members) : rollSum(3, 10);
         return {
             ...group(count, (lair ? 'Логово.' : 'Вне логова, ориентир 3–30.') + ' В засаде по четыре на каждого заманенного путника в пределах местных сил.'),
             lair,
             composition: lair ? n => 'В кольчугах — ' + Math.floor(n / 10) +
                 ', в кожаных доспехах — ' + (n - Math.floor(n / 10)) + '.' : '',
-            lairContext: lair ? { kind: 'complex', key: 'Чёрный эльф', members } : null
+            lairContext: lair ? { kind: 'complex', key, members } : null
         };
     }
     case 'Грифон': {
@@ -7833,13 +7833,26 @@ function enc2RenderStep1() {
         else if (st.info.kind === 'creature') main.push(encAdd('Обитатель', creatureCard2(st.info)));
         main.push('<div id="encParty">' + encounterSteps2(st) + '</div>');
     }
+    const chooseLair = st.encounter?.lairContext?.kind === 'choice';
+    if (chooseLair) {
+        main.push(encAdd('Выбор по обстановке',
+            '<button class="tool-btn" onclick="enc2GoblinLair(false)">Лагерь</button> ' +
+            '<button class="tool-btn" onclick="enc2GoblinLair(true)">Пещера</button>'));
+    }
     if (st.contextQuestion) {
         main.push(encAdd('Обстановка встречи', '<b>' + st.inhabitant + '</b>. ' + st.contextQuestion +
             ' <button class="tool-btn" onclick="enc2PickContext(true)">Да</button> <button class="tool-btn" onclick="enc2PickContext(false)">Нет</button>'));
     }
     st.step1snapshot = main.join('') + enc2ServiceBlock(service);
     enc2El('encOutput').innerHTML = st.step1snapshot;
-    enc2El('encStep2').style.display = st.info ? '' : 'none';
+    enc2El('encStep2').style.display = st.info && !chooseLair ? '' : 'none';
+}
+
+function enc2GoblinLair(cave) {
+    const p = enc2State.encounter;
+    p.lairContext.kind = cave ? 'complex' : 'camp';
+    p.hint = cave ? 'Пещера.' : 'Лагерь.';
+    enc2RenderStep1();
 }
 
 function enc2RefreshParty() {
@@ -8180,7 +8193,8 @@ function encounterLair2(p) {
 
 function enc2LairInlineHtml2(st, n) {
     const ctx = st.encounter.lairContext;
-    if (!ctx) return '';
+    if (!ctx || ctx.kind === 'choice') return '';
+    if (ctx.kind === 'camp') return goblinKingHtml2();
     const lair = st.inlineLair ??= encounterLair2(st.encounter);
     const original = n !== null && (st.numValue === '' || n === st.numValue);
     if (ctx.kind === 'card') {
@@ -8599,17 +8613,23 @@ function lairLevelHtml2(level, levelCount) {
         level.rooms.map(lairRoomHtml2).join('') + '</ol></details>';
 }
 
+function goblinKingHtml2() {
+    return encAdd('Король гоблинов', 'Предел Напряжения — 12. Может применять любые Общие Чары стоимостью до 3 единиц Напряжения, кроме Телепатии.');
+}
+
 function lairOverviewHtml2(complex, options = {}) {
     const { key, population, levels, caveSize } = complex;
-    let html = options.inline ? '' : encAdd(LAIR_PEOPLES2[key], lairMembersHtml2(population.members) + '.' +
+    const total = caveSize ? 'Всего — <b>' + lairTotal2(population.members) + '</b> · ' : '';
+    let html = options.inline ? '' : encAdd(LAIR_PEOPLES2[key], total + lairMembersHtml2(population.members) + '.' +
         '<details class="enc-cache"><summary>Броски населения</summary><div>' + population.details.join('<br>') + '</div></details>');
     html += encAdd('Главный вход', lairMainHtml2(complex));
     html += encAdd('Потайные боковые входы', lairSidesHtml2(complex));
 
     let size;
     if (caveSize) {
-        size = caveSize.ordinaryRooms + ' боковых помещений и центральный зал. Тоннели · <b>' + caveSize.length +
-            ' м</b> (0,6 м на жителя). Сумма длиннейших стен помещений — не более ' + caveSize.length + ' м.';
+        const resident = key === 'Гоблин' ? 'гоблина' : 'свартальва';
+        size = 'Центральный зал. Дополнительных помещений — ' + caveSize.ordinaryRooms + '. Тоннели · <b>' + caveSize.length +
+            ' м</b> (0,6 м на ' + resident + '). Сумма длиннейших стен помещений — не более ' + caveSize.length + ' м.';
     } else {
         size = 'Уровней · <b>' + levels.length + '</b>. По одному уровню на каждые начатые ' +
             (key === 'Дварф' ? '100 рядовых дварфов. ' + (complex.dwarfOutpost ? 'Зал стражи и подходы богато украшены.' : 'Тронный зал и подходы богато украшены.') : '300 рядовых троллей.');
@@ -8631,7 +8651,7 @@ function lairOverviewHtml2(complex, options = {}) {
     } else if (key === 'Тролль') {
         html += encAdd('Владыки', 'Рядовые тролли без предводителя дерутся насмерть и не проверяют Мораль. Владыки могут возобновлять охранные руны своего логова на месте.');
     } else if (key === 'Гоблин') {
-        html += encAdd('Гоблин-маг', 'Один в логове, пятеро в собранном войске. Творит малые чары Заклинателя до III круга, кроме Телепатии. Багбиры переносят дневной свет и могут продолжать погоню без гоблинов.');
+        html += goblinKingHtml2();
     } else if (key === 'Чёрный эльф') {
         html += encAdd('Свартальвы', 'Естественный солнечный свет обращает свартальва в камень, свет факела и фонаря безопасен. Боковой ход позволяет выйти в тыл. Если путники доверились ложному проводнику, на 7–12 при 2к6 он приводит к засаде из четырёх свартальвов на каждого путника. На 2–6 оставляет их в незнакомых ходах.');
     }
