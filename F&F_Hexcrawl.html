@@ -5337,11 +5337,11 @@ function humanEncounter2(key, col) {
 
 // Драконы (Приложение I, 3.3.24 XIX). Столбцы ранений и движения идут по величине.
 const DRAGON2_AGES = [
-    { r: [2, 5], name: 'юный', steps: [1, 9], attacks: 1, save: 1, mult: 1,
+    { r: [2, 5], name: 'юный', steps: [1, 9], attacks: 1, save: 1,
       wounds: [8, 9, 10, 12], speed: [[27, 54], [24, 48], [22.5, 45], [21, 42]] },
-    { r: [6, 8], name: 'взрослый', steps: [10, 24], attacks: 2, save: 2, mult: 3,
+    { r: [6, 8], name: 'взрослый', steps: [10, 24], attacks: 2, save: 2,
       wounds: [9, 10, 11, 13], speed: [[21, 48], [18, 42], [16.5, 39], [15, 36]] },
-    { r: [9, 12], name: 'древний', steps: [25, 34], attacks: 3, save: 3, mult: 6,
+    { r: [9, 12], name: 'древний', steps: [25, 34], attacks: 3, save: 3,
       wounds: [10, 11, 12, 14], speed: [[15, 42], [12, 36], [10.5, 33], [9, 30]] }
 ];
 const DRAGON2_SIZES = [
@@ -5661,7 +5661,7 @@ const GEOGRAPHIC_MAP2 = {
     9: ['Карта поселения', 30] // 9–12
 };
 
-function rollBook2(t) {
+function rollBook2(t = { kind: 'Книга', load: THING2_LOAD['Книга'] }) {
     let sum = rollSum(2, 6);
     if (sum === 12) {
         const quality = roll(6);
@@ -5860,41 +5860,58 @@ function rollCache2(depth, magicRoll = rollMagic2) {
     return res;
 }
 
-// Клад юного дракона (базовый), количества умножаются на возрастной множитель.
-// Диапазоны 1–10 автоматизированы равномерным к10 (предложение плана).
-function rollDragonHoard2(mult, interests = [], maximum = false) {
-    const h = { mult: mult, bronze: 0, silver: 0, gold: 0, gems: [], jewelry: 0, things: 0, magic: [], books: 0, rolls: {} };
-    const g = maximum ? 6 : roll(6); h.rolls.silver = g; h.silver = g * 1000 * mult;
-    const s = maximum ? 10 : roll(10); h.rolls.bronze = s; h.bronze = s * 1000 * mult;
-    const gn = maximum ? 3 : d3_2(); h.rolls.gems = gn;
-    for (let i = 0; i < gn * mult; i++) h.gems.push(rollGem2());
-    const j = maximum ? 6 : roll(6); h.rolls.jewelry = j; h.jewelry = j * mult;
-    const t = maximum ? 10 : roll(10); h.rolls.things = t; h.things = t * mult;
-    const mr = maximum ? 6 : roll(6); h.rolls.magic = mr;
-    if (mr >= 5) for (let i = 0; i < mult; i++) h.magic.push(rollMagic2());
-    const br = maximum ? 6 : roll(6); h.rolls.book = br;
-    if (br >= 4) h.books = mult;
+// Приложение I, «Клад». Прибавки интересов входят в основу до умножения.
+function rollHoardBase2(interests, maximum) {
+    const base = {
+        silver: (maximum ? 6 : roll(6)) * 1000,
+        bronze: (maximum ? 10 : dragonAppearanceRoll2()) * 1000,
+        magic: maximum || roll(6) >= 5 ? 1 : 0,
+        gems: maximum ? 3 : d3_2(),
+        jewelry: maximum ? 6 : roll(6),
+        books: maximum || roll(6) >= 4 ? 1 : 0,
+        things: maximum ? 10 : dragonAppearanceRoll2()
+    };
     for (const interest of interests) {
-        h.silver += (interest.silver || 0) * mult;
-        h.bronze += (interest.bronze || 0) * mult;
-        h.jewelry += (interest.jewelry || 0) * mult;
-        h.things += (interest.things || 0) * mult;
-        h.books += (interest.books || 0) * mult;
-        for (let i = 0; i < (interest.gems || 0) * mult; i++) h.gems.push(rollGem2());
-        for (let i = 0; i < (interest.magic || 0) * mult; i++) h.magic.push(rollMagic2());
+        for (const key of Object.keys(base)) base[key] += interest[key] || 0;
     }
-    h.interests = interests.map(i => i.name);
-    h.maximum = maximum;
-    h.jewelryItems = rollJewelry2(h.jewelry);
-    return h;
+    return base;
 }
 
-// Фиксированный клад Ско’лы (статья): окончательные количества.
-function skolaHoard2() {
-    const h = { fixed: true, mult: 1, gold: 0, silver: 56000, bronze: 168000, gems: [], jewelry: 0, things: 252, magic: [], books: 0, rolls: {} };
-    for (let i = 0; i < 28; i++) h.gems.push(rollGem2());
-    for (let i = 0; i < 28; i++) h.magic.push(rollMagic2());
-    return h;
+// Для вирма сохраняем основу и все находки. На меньшей ступени берём начало каждой выборки.
+function rollDragonHoard2(mult, interests = [], maximum = false, stock = {}) {
+    if (!stock.base) stock.base = rollHoardBase2(interests, maximum);
+    const base = stock.base;
+    function take(key, rollItem) {
+        const count = base[key] * mult;
+        const items = stock[key] || (stock[key] = []);
+        while (items.length < count) items.push(rollItem());
+        return items.slice(0, count);
+    }
+    return {
+        mult, maximum, silver: base.silver * mult, bronze: base.bronze * mult, gold: 0,
+        gems: take('gems', rollGem2), jewelry: take('jewelry', () => rollJewelry2(1)[0]),
+        books: take('books', rollBook2), things: take('things', rollThing2),
+        magic: take('magic', rollMagic2)
+    };
+}
+
+function djinnHoards2(count, lord = false, mult = 1) {
+    const parts = Array.from({ length: count }, () => ({ kind: 'hoard', data: rollDragonHoard2(mult) }));
+    if (lord) parts.push({ kind: 'hoard', data: rollDragonHoard2(3, [], true) });
+    return parts;
+}
+
+const ANAKIM_HOARD_TITLE2 = 'Клад замка анакима · вирм 20-й ступени с интересом «Любовь»';
+function anakimHoard2() {
+    return { kind: 'hoard', data: rollDragonHoard2(20, [DRAGON2_INTEREST[11]]) };
+}
+
+function nagaLoot2(count, palace) {
+    const parts = palace ? djinnHoards2(count) : [];
+    for (let i = 1; i <= count; i++) {
+        parts.push({ kind: 'valuable', txt: 'лобный самоцвет наги №' + i, bronze: 5000 * 100 });
+    }
+    return parts;
 }
 
 // Приложение III, «Что при человеке». Месячный доход в серебряных.
@@ -5985,8 +6002,8 @@ function ledger2(parts) {
     const L = {
         bronze: 0, silver: 0, gold: 0,
         things: { count: 0, bronze: 0, unpriced: 0, load: 0, byVolume: 0, groups: new Map() },
-        magic: magicSummary2(), books: 0,
-        valuables: [], unpriced: [], appraisedBronze: 0
+        magic: magicSummary2(),
+        valuables: [], appraisedBronze: 0
     };
     const gems = [], jewelry = [];
     function addCoins(c) { L.bronze += c.bronze; L.silver += c.silver; L.gold += c.gold; }
@@ -6027,21 +6044,21 @@ function ledger2(parts) {
         if (p.kind === 'cache') walkCache(p.data);
         else if (p.kind === 'hoard') {
             const h = p.data;
-            L.bronze += h.bronze || 0; L.silver += h.silver; L.gold += h.gold;
+            addCoins(h);
             gems.push(...h.gems);
-            if (h.jewelry) jewelry.push(...h.jewelryItems);
-            if (h.things > 0) L.unpriced.push(h.things + ' прочих ценностей (клад дракона)');
+            jewelry.push(...h.jewelry);
+            h.books.forEach(addThing);
+            h.things.forEach(addThing);
             h.magic.forEach(item => addMagic2(L.magic, item));
-            L.books += h.books;
         } else if (p.kind === 'coins') addCoins(p.data);
         else if (p.kind === 'gems') gems.push(...p.data);
         else if (p.kind === 'jewelry') jewelry.push(...p.data);
         else if (p.kind === 'thing') addThing(p.data);
         else if (p.kind === 'magic') addMagic2(L.magic, p.data);
         else if (p.kind === 'valuable') { L.valuables.push({ txt: p.txt, bronze: p.bronze }); L.appraisedBronze += p.bronze; }
-        else if (p.kind === 'unpriced') L.unpriced.push(p.txt);
     });
     L.gems = summarizeGems2(gems);
+    if (parts.some(p => p.kind === 'hoard')) L.gems.load = Math.ceil(gems.length / 12);
     L.jewelry = summarizeJewelry2(jewelry);
     L.coinEqBronze = L.bronze + 100 * L.silver + 10000 * L.gold;
     L.appraisedBronze += L.gems.bronze + L.things.bronze + L.jewelry.bronze;
@@ -6628,7 +6645,8 @@ function gemSummaryHtml2(summary, label = 'Самоцветы') {
             fmtNum(group.flawed) + ', оценка <b>' + fmtNum(group.bronze / 100) + ' сер.</b></li>');
     }
     return '<div>' + label + ': <b>' + fmtNum(summary.count) + '</b>, оценка <b>' +
-        fmtNum(summary.bronze / 100) + ' сер.</b><ul class="gem-groups">' + rows.join('') + '</ul></div>';
+        fmtNum(summary.bronze / 100) + ' сер.</b>' + (summary.load ? ', ' + treasureLoad2(summary.load) : '') +
+        '<ul class="gem-groups">' + rows.join('') + '</ul></div>';
 }
 
 function thingName2(t) {
@@ -6721,15 +6739,25 @@ function hoardHtml2(h, title) {
     const coins = coinList2(h);
     if (coins.length) lines.push('Монеты: <b>' + coins.join(', ') + '</b>.');
     if (h.gems.length) lines.push(gemSummaryHtml2(summarizeGems2(h.gems)));
-    if (h.jewelry) lines.push(jewelryHtml2(summarizeJewelry2(h.jewelryItems)));
-    if (h.things) lines.push('Прочие ценности: <b>' + h.things + '</b> (без оценки).');
+    if (h.jewelry.length) lines.push(jewelryHtml2(summarizeJewelry2(h.jewelry)));
+    for (const [label, items] of [['Книги', h.books], ['Прочие сокровища', h.things]]) {
+        if (items.length) lines.push('<details class="enc-cache"><summary>' + label + ': <b>' + items.length +
+            '</b></summary><div>' + items.map(thingLine2).join('<br>') + '</div></details>');
+    }
     if (h.magic.length) {
         const summary = magicSummary2();
         h.magic.forEach(item => addMagic2(summary, item));
         if (summary.count) lines.push(magicSummaryHtml2(summary));
     }
-    if (h.books) lines.push('Книги: <b>' + h.books + '</b>.');
     return '<details class="enc-cache" open><summary>' + title + '</summary><div>' + lines.join('<br>') + '</div></details>';
+}
+
+function djinnHoardsHtml2(parts) {
+    const hoards = parts.filter(p => p.kind === 'hoard');
+    return hoards.map(({ data }, i) => {
+        const number = hoards.length > 1 ? ' №' + (i + 1) : '';
+        return hoardHtml2(data, data.maximum ? 'Клад повелителя джиннов' : 'Клад джинна' + number);
+    }).join('');
 }
 
 function humanHtml2(m, magic, tier, renderMagic = magicLine2) {
@@ -6777,9 +6805,7 @@ function ledgerHtml2(L, showSale = true, title = 'Итог по всем тай�
     if (singleMagic) lines.push(fullMagicHtml2(singleMagic));
     else if (L.magic.count || L.magic.traces.length) lines.push(magicSummaryHtml2(L.magic));
     if (L.jewelry.count) lines.push(jewelryHtml2(L.jewelry));
-    if (L.books) lines.push('Книги: <b>' + L.books + '</b>');
     L.valuables.forEach(function (v) { lines.push('Ценность по статье: <b>' + v.txt + '</b> — ' + fmtBronze2(v.bronze)); });
-    L.unpriced.forEach(function (u) { lines.push('<span class="muted">Цена не определена: ' + u + '</span>'); });
     if (L.appraisedBronze) lines.push('Оценка ценностей: <b>' + fmtBronze2(L.appraisedBronze) + '</b>');
     if (lines.length === 1) lines.push('Добычи нет.');
     if (showSale && L.appraisedBronze > 0) lines.push('<label>Продажа: <select id="encBuyer" onchange="enc2Sale(this.value)">' +
@@ -7696,19 +7722,18 @@ function articleEncounter2(info, terrain) {
         }
         const castle = [4, 5].includes(rollSum(2, 6));
         if (!castle) {
-            const count = d3_2();
+            const count = d3_2(), hoardCount = d3_2();
             return {
-                ...group(count, 'Пещера.', 'young', count),
+                ...group(count, 'Пещера.', 'young'),
                 lair: true,
-                lairContext: { kind: 'card', key: 'Джинн', castle: false, count, regularCount: count }
+                lairContext: { kind: 'card', key: 'Джинн', castle: false, count, hoardCount }
             };
         }
         const regular = roll(10);
         const spellTypes = djinnSpells2(roll(6));
         return {
-            ...group(regular + 1, 'Волшебный замок.', 'young', regular),
+            ...group(regular + 1, 'Волшебный замок.', 'young'),
             composition: n => n > 1 ? 'Джинны — ' + (n - 1) + ' и повелитель.' : null,
-            lordHoard: true,
             lair: true,
             lairContext: { kind: 'card', key: 'Джинн', castle: true, count: regular + 1, regularCount: regular, spellTypes }
         };
@@ -7718,7 +7743,7 @@ function articleEncounter2(info, terrain) {
         const count = lair ? rollSum(2, 6) * 10 : 1;
         return {
             lair,
-            ...group(count, lair ? 'Пещера или нора в пустыне.' : 'Вне логова.', lair ? 'party' : 'none'),
+            ...group(count, lair ? 'Пещера или нора в пустыне.' : 'Вне логова.', 'party'),
             lairContext: lair ? { kind: 'card', key: 'Гуль', count } : null
         };
     }
@@ -7742,8 +7767,7 @@ function articleEncounter2(info, terrain) {
         return {
             ...group(1, 'Пещера в пустыне. Постоянных Чар — ' + spells.value + '. ' +
                 (captive ? 'Ифрит заточён. Клад ×' + mult + '. ' : 'Ифрит свободен. ') +
-                'Предел Напряжения — ' + 40 * mult + '.', 'young', 1),
-            hoardMult: mult,
+                'Предел Напряжения — ' + 40 * mult + '.', 'young'),
             lair: true,
             lairContext: { kind: 'card', key: 'Ифрит', count: 1, captive, mult, spells: spells.value }
         };
@@ -7868,8 +7892,8 @@ function enc2ConfigureStep2() {
     const opts = [];
     opts.push(['none', 'Сокровищ нет']);
     opts.push(['cache', 'Обычный тайник (приложение III)']);
-    opts.push(['young', 'Клад юного дракона (джинн, нага, ракшас)']);
-    if (info.kind === 'dragon') opts.push(['dragon', 'Клад дракона по возрасту']);
+    opts.push(['young', 'Клад джинна (основной клад вирма 1-й ступени)']);
+    if (info.kind === 'dragon') opts.push(['dragon', 'Клад вирма по возрастной ступени']);
     opts.push(['human', 'Что при человеке (приложение III)']);
     const e = info.kind === 'creature' ? BESTIARY2[info.key] : null;
     const tr = e ? e.tr : null;
@@ -7887,7 +7911,6 @@ function enc2ConfigureStep2() {
         else if (tr.k === 'human') preselect = 'human';
         else if (articleKinds.indexOf(tr.k) >= 0) preselect = 'article';
         else if (tr.k === 'dragon') preselect = 'dragon';
-        else if (tr.k === 'skola') preselect = 'skola';
     }
     if (st.encounter && st.encounter.basis) preselect = st.encounter.basis;
     if (tr && tr.k === 'cache') preselect = 'cache';
@@ -7895,10 +7918,12 @@ function enc2ConfigureStep2() {
     basisEl.value = preselect;
     // Панель описанного клада.
     const art = enc2El('encArtPanel');
-    if (tr && tr.k === 'anakim') {
-        art.innerHTML = '<label>Самоцветов при нём (1–10): <input type="number" id="encArtGems" min="1" max="10"></label> <label>Серебряных при нём (10–100): <input type="number" id="encArtCash" min="10" max="100"></label> <label><input type="checkbox" id="encArtCastle"> В замке (казна взрослого вирма, 2к6 грифонов, к6 чар)</label>';
+    if (tr && tr.k === 'anakim' && !st.encounter.lair) {
+        art.innerHTML = '<label>Самоцветов при нём (1–10): <input type="number" id="encArtGems" min="1" max="10"></label> <label>Серебряных при нём (10–100): <input type="number" id="encArtCash" min="10" max="100"></label>';
+        enc2El('encArtGems').value = roll(10);
+        enc2El('encArtCash').value = roll(10) * 10;
     } else if (tr && tr.k === 'naga') {
-        art.innerHTML = '<label><input type="checkbox" id="encArtPalace"> Дворец наг (к6 наг, на каждую — клад джинна)</label> <label>Оценка камня одиночной наги (7–8 тыс. сер.): <input type="number" id="encArtWounds" min="7" max="8"></label>';
+        art.innerHTML = '<label><input type="checkbox" id="encArtPalace"> Дворец наг (к6 наг, на каждую — клад джинна)</label>';
     } else if (tr && tr.k === 'lycan') {
         art.innerHTML = '<label>Бронзы на каждого в логове (10–100): <input type="number" id="encArtBronze" min="10" max="100"></label> <span class="muted">Умножается на численность; при себе сокровищ нет.</span>';
     } else if (tr && (tr.k === 'unicorn' || tr.k === 'hind' || tr.k === 'nemean')) {
@@ -7911,16 +7936,6 @@ function enc2ConfigureStep2() {
         art.innerHTML = '<label><input type="checkbox" id="encTrollKing" onchange="enc2King(this.checked)"> В отряде есть король</label>';
     } else art.innerHTML = '';
     if (tr && tr.k === 'naga') enc2El('encArtPalace').checked = Boolean(st.encounter.palace);
-    if (tr && tr.k === 'anakim') {
-        const gems = enc2El('encArtGems');
-        const cash = enc2El('encArtCash');
-        if (gems && !gems.value) gems.value = rollDiceExpr2(1, 10).value;
-        if (cash && !cash.value) cash.value = rollDiceExpr2(1, 10, 10).value;
-        if (info.key === 'Анаким' && st.encounter && st.encounter.lairContext) {
-            const castle = enc2El('encArtCastle');
-            if (castle) castle.checked = true;
-        }
-    }
     if (tr && tr.k === 'lycan') {
         const bronze = enc2El('encArtBronze');
         if (bronze && !bronze.value) bronze.value = 10 * roll(10);
@@ -8256,7 +8271,7 @@ function appendPartyTreasure2(parts, key, count, party, { lair, hasKing, include
         for (let i = 0; i < party.gems; i++) gem(1);
     } else if (key === 'Гуль') {
         coins.bronze = rollSum(count, 6);
-        parts.push({kind: 'hoard', data: rollDragonHoard2(1)});
+        if (lair) parts.push(...djinnHoards2(1));
     } else if (key === 'Фея') {
         for (const [rank, number] of Object.entries(members)) {
             const level = Number(rank.split(' ')[1]);
@@ -8436,27 +8451,20 @@ function enc2Continue() {
         caches.forEach(function (c) { parts.push({ kind: 'cache', data: c }); });
         treasureHtml = caches.map(function (c, i) { return cacheHtml2(c, i + 1); }).join('');
     } else if (basis === 'young') {
-        const encounterHoard = st.encounter && st.encounter.basis === 'young' ? st.encounter : null;
-        const rolls = encounterHoard ? encounterHoard.rolls || 1 : 1;
-        for (let i = 0; i < rolls; i++) {
-            const h = rollDragonHoard2(encounterHoard ? encounterHoard.hoardMult || 1 : 1);
-            parts.push({ kind: 'hoard', data: h });
-            treasureHtml += hoardHtml2(h, 'Клад юного вирма' + (rolls > 1 ? ' №' + (i + 1) : ''));
-        }
-        if (encounterHoard && encounterHoard.lordHoard) {
-            const h = rollDragonHoard2(3, [], true);
-            parts.push({ kind: 'hoard', data: h });
-            treasureHtml += hoardHtml2(h, 'Клад джинна-повелителя');
-        }
+        const ctx = st.encounter.basis === 'young' ? st.encounter.lairContext : null;
+        const count = ctx?.castle ? n - 1 : ctx?.hoardCount ?? 1;
+        parts.push(...djinnHoards2(count, ctx?.castle, ctx?.mult));
+        treasureHtml = djinnHoardsHtml2(parts);
     } else if (basis === 'dragon') {
-        const mult = st.dragon.age.mult;
-        const h = rollDragonHoard2(mult, st.dragon.interests);
-        parts.push({ kind: 'hoard', data: h });
-        treasureHtml = hoardHtml2(h, 'Клад дракона');
-    } else if (basis === 'skola') {
-        const h = skolaHoard2();
-        parts.push({ kind: 'hoard', data: h });
-        treasureHtml = hoardHtml2(h, 'Клад Ско’лы (фиксированный)');
+        const d = st.dragon;
+        if (d.ageStep === null) {
+            treasureHtml = 'Чтобы определить клад, выберите возрастную ступень в карточке дракона.';
+        } else {
+            if (!d.hoard) d.hoard = {};
+            const h = rollDragonHoard2(d.ageStep, d.interests, false, d.hoard);
+            parts.push({ kind: 'hoard', data: h });
+            treasureHtml = hoardHtml2(h, 'Клад вирма · ' + h.mult + '-я ступень');
+        }
     } else if (basis === 'human') {
         const income = enc2El('encIncomeKnown');
         if (!income.reportValidity()) return;
@@ -8469,7 +8477,11 @@ function enc2Continue() {
         if (magic && magic.ok) parts.push({ kind: 'magic', data: magic.item });
     } else if (basis === 'article') {
         const tr = e.tr;
-        if (tr.k === 'anakim') {
+        if (tr.k === 'anakim' && st.encounter.lair) {
+            const hoard = anakimHoard2();
+            parts.push(hoard);
+            treasureHtml = hoardHtml2(hoard.data, ANAKIM_HOARD_TITLE2);
+        } else if (tr.k === 'anakim') {
             const gn = parseInt(enc2El('encArtGems').value);
             const gv = parseInt(enc2El('encArtCash').value);
             if (!gn || gn < 1 || gn > 10 || !gv || gv < 10 || gv > 100) { alert('Анаким: самоцветов 1–10, серебряных 10–100 — выберите значения в пределах статьи.'); return; }
@@ -8478,26 +8490,10 @@ function enc2Continue() {
             parts.push({ kind: 'gems', data: gems });
             parts.push({ kind: 'coins', data: { bronze: 0, silver: gv, gold: 0 } });
             treasureHtml = 'При анакиме: <b>' + gv + '</b> серебряных.' + gemSummaryHtml2(summarizeGems2(gems));
-            if (enc2El('encArtCastle').checked) {
-                const h = rollDragonHoard2(3, [DRAGON2_INTEREST[11]]);
-                parts.push({ kind: 'hoard', data: h });
-                treasureHtml += hoardHtml2(h, 'Клад замка анакима · взрослый вирм с интересом «Любовь»');
-            }
         } else if (tr.k === 'naga') {
-            if (enc2El('encArtPalace').checked) {
-                const cnt = n;
-                treasureHtml = 'Дворец: <b>' + cnt + '</b> наг; на каждую — клад джинна (юного дракона).';
-                for (let i = 0; i < cnt; i++) {
-                    const h = rollDragonHoard2(1);
-                    parts.push({ kind: 'hoard', data: h });
-                    treasureHtml += hoardHtml2(h, 'Клад наги №' + (i + 1));
-                }
-            } else {
-                const w = parseInt(enc2El('encArtWounds').value);
-                if (!w || w < 7 || w > 8) { alert('Укажите оценку камня (7–8 тыс. сер.) или отметьте дворец.'); return; }
-                parts.push({ kind: 'coins', data: { bronze: 0, silver: w * 1000, gold: 0 } });
-                treasureHtml = 'Камень во лбу наги: <b>' + fmtNum(w * 1000) + ' серебряных</b>.';
-            }
+            const palace = enc2El('encArtPalace').checked;
+            parts.push(...nagaLoot2(n, palace));
+            treasureHtml = 'Лобные самоцветы наг — <b>' + n + '</b> по 5 000 серебряных.' + djinnHoardsHtml2(parts);
         } else if (tr.k === 'lycan') {
             const per = parseInt(enc2El('encArtBronze').value);
             if (!per || per < 10 || per > 100) { alert('Ликантропы: в логове 10–100 бронзовых на каждого — выберите значение.'); return; }
@@ -8519,7 +8515,9 @@ function enc2Continue() {
         const L = ledger2(parts);
         st.result = { ledger: L };
         steps.push(encAdd('Добыча', treasureHtml));
-        steps.push(encAdd(basis === 'human' ? 'Ведомость' : 'Ведомость (приложение IV)', ledgerHtml2(L, true, 'Итого')));
+        const title = ['human', 'dragon', 'young'].includes(basis) || ['Анаким', 'Нага', 'Гуль'].includes(st.info.key)
+            ? 'Ведомость' : 'Ведомость (приложение IV)';
+        steps.push(encAdd(title, ledgerHtml2(L, true, 'Итого')));
     } else {
         steps.push(encAdd('Добыча', treasureHtml));
     }
@@ -9005,10 +9003,10 @@ function lairCacheParts2(count) {
 }
 
 // Во «Встречах» клад определяет шаг «Добыча». В «Логовах» сохраняем его для повторного просмотра.
-function lairHoardLoot2(context, mult, interests = []) {
+function lairHoardLoot2(context, rollParts) {
     if (context?.inline) return null;
-    const hoard = rollDragonHoard2(mult, interests);
-    return () => [{ kind: 'hoard', data: hoard }];
+    const parts = rollParts();
+    return () => parts;
 }
 
 function rollAnakimLair2(context) {
@@ -9064,8 +9062,8 @@ function rollAnakimLair2(context) {
             'Доспех зачарован · ' + fmtRoll2(armorRoll) + ' → ' + (armorEnchanted ? 'да' : 'нет')
         ],
         lines: lines,
-        lootTitle: 'Клад замка анакима · взрослый вирм с интересом «Любовь»',
-        loot: lairHoardLoot2(context, 3, [DRAGON2_INTEREST[11]])
+        lootTitle: ANAKIM_HOARD_TITLE2,
+        loot: lairHoardLoot2(context, () => [anakimHoard2()])
     });
 }
 
@@ -9173,9 +9171,7 @@ function rollOgreLair2(context) {
 function rollGhoulLair2(context) {
     const countRoll = context && context.count != null ? null : rollDiceExpr2(2, 6);
     const count = context && context.count != null ? context.count : countRoll.value * 10;
-    let bronze = 0;
-    for (let i = 0; i < count; i++) bronze += rollDiceExpr2(1, 6).value;
-    const hoard = context?.inline ? null : rollDragonHoard2(1);
+    const bronze = context?.inline ? null : rollSum(count, 6);
     const members = { 'гули': count };
     return lairCard2({
         key: 'Гуль',
@@ -9183,17 +9179,17 @@ function rollGhoulLair2(context) {
         members,
         rolls: [
             countRoll ? 'Численность · ' + fmtRoll2(countRoll) + '×10 = ' + count : 'Численность из встречи: <b>' + count + '</b>',
-            'Личная бронза · ' + fmtNum(bronze) + ' (по к6 за каждого)'
+            ...(bronze == null ? [] : ['Личная бронза · ' + fmtNum(bronze) + ' (по к6 за каждого)'])
         ],
         lines: [
             (context?.inline ? '' : 'В пещере или норе живут ' + count + ' гулей. ') + 'У каждого 1–6 бронзовых монет.',
-            'В логове хранится один клад джинна, равный основному кладу юного вирма.'
+            'В логове хранится один клад джинна на всех.'
         ],
         lootTitle: 'Добыча логова гулей',
-        loot: hoard ? () => [
+        loot: lairHoardLoot2(context, () => [
             { kind: 'coins', data: { bronze, silver: 0, gold: 0 } },
-            { kind: 'hoard', data: hoard }
-        ] : null
+            ...djinnHoards2(1)
+        ])
     });
 }
 
@@ -9232,26 +9228,13 @@ function rollRakshasaLair2(context) {
             'В логове спрятан один клад джинна.'
         ],
         lootTitle: 'Клад джинна в логове ракшасов',
-        loot: lairHoardLoot2(context, 1)
+        loot: lairHoardLoot2(context, () => djinnHoards2(1))
     });
 }
 
 function rollNagaLair2(context) {
     const countRoll = context && context.count != null ? null : rollDiceExpr2(1, 6);
     const count = context && context.count != null ? context.count : countRoll.value;
-    const hoards = context?.inline ? [] : Array.from({ length: count }, () => rollDragonHoard2(1));
-    const gems = [];
-    const lines = [];
-    for (let i = 0; i < count; i++) {
-        // До пересмотра оценки камня этот бросок не связан с ранениями наги.
-        const silver = (7 + roll(2) - 1) * 1000;
-        gems.push({
-            kind: 'valuable',
-            txt: 'камень наги №' + (i + 1),
-            bronze: silver * 100
-        });
-        lines.push('Камень наги №' + (i + 1) + ' — ' + fmtNum(silver) + ' сер.');
-    }
     return lairCard2({
         key: 'Нага',
         title: 'Подводный дворец наг',
@@ -9259,12 +9242,10 @@ function rollNagaLair2(context) {
         rolls: [countRoll ? 'Численность · ' + fmtRoll2(countRoll) : 'Численность из встречи: <b>' + count + '</b>'],
         lines: [
             ...(context?.inline ? [] : ['У каждой наги 5 ранений и 3 дозы яда.']),
-            'На каждую нагу приходится один клад джинна.',
-            ...(context?.inline ? [] : lines)
+            'У каждой наги лобный самоцвет стоимостью 5 000 серебряных и один клад джинна.'
         ],
-        populationLines: context?.inline ? lines : null,
         lootTitle: 'Сокровища подводного дворца',
-        loot: () => [...hoards.map(h => ({ kind: 'hoard', data: h })), ...gems]
+        loot: lairHoardLoot2(context, () => nagaLoot2(count, true))
     });
 }
 
@@ -9524,7 +9505,7 @@ function rollIfritLair2(context) {
                 'Не менее четырёх постоянных Чар служат тому, чтобы принудить человека выполнить поручение и вернуться. Поручение определяет Рефери.'] : [])
         ],
         lootTitle: 'Клад джинна в пещере ифрита',
-        loot: lairHoardLoot2(context, mult)
+        loot: lairHoardLoot2(context, () => djinnHoards2(1, false, mult))
     });
 }
 
@@ -9540,11 +9521,11 @@ function rollDjinnLair2(context) {
         const count = context && context.count != null ? context.count : countRoll.value;
         members = { [count === 1 ? 'джинн' : 'джинны']: count };
         rolls.push(countRoll ? 'Джинны · ' + fmtRoll2(countRoll) : 'Джинны из встречи: <b>' + count + '</b>');
-        if (!context?.inline) loot = Array.from({ length: count }, () => ({ kind: 'hoard', data: rollDragonHoard2(1) }));
-        lines = [
-            context?.inline ? 'На каждого джинна приходится один клад юного вирма.' :
-                'В пещере живут ' + count + ' ' + plural(count, ['джинн', 'джинна', 'джиннов']) + '; на каждого приходится один клад джинна, равный основному кладу юного вирма.'
-        ];
+        const hoardRoll = context?.hoardCount == null ? rollDiceExpr2(1, 3) : null;
+        const hoardCount = context?.hoardCount ?? hoardRoll.value;
+        if (hoardRoll) rolls.push('Клады · ' + fmtRoll2(hoardRoll));
+        loot = lairHoardLoot2(context, () => djinnHoards2(hoardCount));
+        lines = ['Клады джиннов в пещере — <b>' + hoardCount + '</b>.'];
     } else {
         const countRoll = context && context.regularCount != null ? null : rollDiceExpr2(1, 10);
         const regular = context && context.regularCount != null ? context.regularCount : countRoll.value;
@@ -9554,15 +9535,12 @@ function rollDjinnLair2(context) {
         members = { [regular === 1 ? 'джинн' : 'джинны']: regular, 'повелитель': 1 };
         rolls.push(countRoll ? 'Джинны · ' + fmtRoll2(countRoll) : 'Джинны из встречи: <b>' + regular + '</b>');
         rolls.push(spellsRoll ? 'Чары замка · ' + fmtRoll2(spellsRoll) + ' → ' + spellTypes.join(', ') : 'Чары замка из встречи: <b>' + spells + '</b> → ' + spellTypes.join(', '));
-        if (!context?.inline) {
-            loot = Array.from({ length: regular }, () => ({ kind: 'hoard', data: rollDragonHoard2(1) }));
-            loot.push({ kind: 'hoard', data: rollDragonHoard2(3, [], true) });
-        }
+        loot = lairHoardLoot2(context, () => djinnHoards2(regular, true));
         lines = [
             context?.inline ? '' : 'В замке ' + regular + ' ' + plural(regular, ['джинн', 'джинна', 'джиннов']) + ' и один повелитель.',
             'У повелителя 9 ранений, 4 атаки и Предел Напряжения 40.',
             'Постоянные Чары (' + spells + ') — ' + spellTypes.join(', ') + '. Места и условия действия определяет Рефери.',
-            'Клад: по одному кладу юного вирма на каждого обычного джинна; повелителю — максимум каждой позиции основного клада, умноженный на три.'
+            'У каждого обычного джинна один клад. У повелителя максимум каждой позиции основного клада, умноженный на три.'
         ];
     }
     return lairCard2({
@@ -9572,7 +9550,7 @@ function rollDjinnLair2(context) {
         rolls,
         lines,
         lootTitle: castle ? 'Клад волшебного замка джиннов' : 'Клад пещеры джиннов',
-        loot: loot ? () => loot : null
+        loot
     });
 }
 

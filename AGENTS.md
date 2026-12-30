@@ -87,10 +87,10 @@ and agree on substantial UI changes with the author first.
   Verify the title page. Use only explicit counts, dice and ranges. Leave
   missing numbers to the referee, even in singular prose. Never infer a
   count from wounds. Only the initial encounter is covered here.
-- **Dragon profiles, lairs and pairing** — «Поиски Славы и Удачи» 3.3.24 XIX,
+- **Dragon profiles, lairs, pairing and hoards** — «Поиски Славы и Удачи» 3.3.24 XIX,
   Appendix I, «Драконы» → «Дракон (Вирм)», including «Возраст и величина»,
-  «Любовь», «Потомство» and «Логово». Verify the edition on the title page.
-  Dragon hoard counts still use the previous 2.0 procedure.
+  «Облик», «Интересы», «Любовь», «Потомство», «Логово» and «Клад».
+  Use Appendix III for individual finds. Verify the edition on the title page.
 - **Human encounters** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
   «Люди». Use the five articles, direct civilian names, wilderness occupations
   and the manual «Воинский отряд» (city). Settlement encounters remain manual.
@@ -133,7 +133,7 @@ and agree on substantial UI changes with the author first.
   Use `rollCompanions2` per dryad or nymph and `rollRukh2` for both tabs.
   Preserve each chick’s sex, size and wounds. A lone adult has no discovered
   nest. Only patrols get tengu reinforcements. Use one multiplier for the
-  captive ifrit. Keep naga stats separate from the legacy stone appraisal.
+  captive ifrit’s wounds, tension limit and hoard.
 - **Caches, gems, ordinary items and magical finds** — «Поиски Славы и Удачи»
   3.3.24 XIX, Appendix III, «Что лежит в логове», «Монеты, камни и продажа»,
   «Прочие сокровища» and «Волшебные находки». Use «Оружие» for weapon prices.
@@ -167,7 +167,9 @@ and agree on substantial UI changes with the author first.
   and the ledger.
 - **Books, documents and maps** — 3.3.24 XIX, Appendix III, «Книги и рукописи»,
   «Карты» and «Документы». Column 6 of `THING2_TABLE` gives a document on
-  row 2 and a book on row 3. Keep the wyrm’s separate book count unchanged.
+  row 2 and a book on row 3. Use `rollBook2` for each designated book and
+  `rollThing2` for each other treasure, even if that also produces a book.
+  Pass both sets through the same item grouping and appraisal exactly once.
 - **Jewelry** — 3.3.24 XIX, Appendix III, «Украшения», «Прочие сокровища»
   and «Монеты, камни и продажа», Appendix I, «Гоблин», «Дварф», «Тролль».
   Roll each piece once with `rollJewelry2` after determining the count.
@@ -248,7 +250,7 @@ Hardcoded JS data tables (Russian names):
 Flow: `enc2Run` → `resolveCell2` → `inhabitantInfo2` → `enc2Finalize`
 (`numPrefill2`, immediate count) → `enc2Continue` (treasure basis, `ledger2`).
 Pure calculation functions (`parseCache2`, `cacheCoins2`, `rollCache2`,
-`rollGem2`, `rollJewelry2`, `rollThing2`, `rollDragonHoard2`, `skolaHoard2`, `humanMoney2`,
+`rollGem2`, `rollJewelry2`, `rollThing2`, `rollDragonHoard2`, `humanMoney2`,
 `humanMagic2`, `saleBronze2`, `ledger2`, `genDragon2`, `travelSpeed2`) are kept
 separate from rendering so they can be tested with forced dice.
 
@@ -298,10 +300,22 @@ separate from rendering so they can be tested with forced dice.
 - Imported AiF bestiary prices use the silver standard: AiF gold amounts are
   expressed in silver, AiF silver amounts in bronze. Creature hoards and their
   ledger entries use the same units. Keep the XIX Appendix III cache as written.
-- Dragon hoards still use `age.mult` (×1/×3/×6) and the original interest
-  objects, even before the referee selects a step. Roll visit state only
-  on demand. «Ско’ла» is an ordinary manual name. The legacy fixed hoard
-  function remains isolated pending the treasure iteration.
+- Both wyrm entry points allow visits before step selection. On the first
+  hoard request with a selected step, roll all seven categories independently.
+  Use `dragonAppearanceRoll2` twice for bronze and other treasures. Add each
+  distinct interest before multiplying by the step. Store the basis and all
+  rolled items on that wyrm. Label the displayed step. Only another request
+  changes the displayed hoard. Extend each sample as needed and take a prefix
+  at lower steps. Keep direct magic to one category die per item.
+  «Ско’ла» remains an ordinary manual name.
+- A djinn hoard is a fresh step-one basis without interests. Roll cave
+  residents and hoard count separately on d3. In castles count one per
+  ordinary djinn plus the lord’s maximum quantities ×3, with normal items.
+  Use a single basis for the ifrit multiplier and one shared hoard per
+  ghoul or rakshasa lair. Roll d6 bronze per ghoul everywhere. Each naga
+  has one separately appraised 5,000-silver stone and, in the palace, one
+  hoard. The anakim castle replaces carried cash and gems with a step-20
+  «Любовь» hoard. Reuse the encounter’s location answer.
 - Gorynych's head count is a referee input. Lun/lindwurm follow their
   article clauses. Never roll a random variety on top of a named creature.
 - Cache: the first d6 is the **column**, the second the **row**; a six counts
