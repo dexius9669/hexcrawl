@@ -148,7 +148,8 @@ and agree on substantial UI changes with the author first.
   - Use the original troll population, independent of hall visits.
     Keep the king’s personal share separate from other residents and
     the single lair treasury. Add lair awards to carried wealth.
-    Only the combined encounter ledger offers sale.
+    Compute one load from both parts. In «Логова» show that total alongside
+    the two sections. Only the combined encounter ledger offers sale.
   - Fairies above rank 6 get a gem with −2 on the price die (minimum 1).
     The referee sets the base number of castle rolls.
 - **Creature loot** — 3.3.24 XIX, Appendix I articles, «Добыча с чудовищ»
@@ -209,10 +210,13 @@ and agree on substantial UI changes with the author first.
   Apply the article multiplier to the whole piece including its stones.
   Keep flawed stones visible. Never count mounted stones as loose gems.
   Load depends on size. Keep sale controls out of «Логова».
-- **Travel, remaining lair and treasure rules** still use the book
-  *«Поиски Славы и Удачи» 2.0* — Appendix II (inhabitants,
-  pp. 38–63), Appendix IV (treasure, pp. 118–124), "Исследование Дикой
-  Местности" (pp. 35–36). The source ODT lives **outside**
+- **Load, appraisal and sale** — 3.3.24 XIX, «Нагрузка», Appendix III,
+  «Монеты, камни и продажа», «Местные рынки», «Прочие сокровища» and
+  «Украшения». For sale examples see «Оценщик» and Appendix VI,
+  «Торговля и промыслы». The referee determines the buyer, which goods
+  can be sold and the local price of each batch.
+- **Travel** still uses *«Поиски Славы и Удачи» 2.0*,
+  «Исследование Дикой Местности» (pp. 35–36). The source ODT lives **outside**
   this repo, in the book working folder
   `Документы/DnD_Materials/Рулбуки/seekingfamenfortune/Поиски Славы и Удачи_2.0.odt`;
   do not commit the book or its exports here. The migration plan
@@ -358,14 +362,22 @@ separate from rendering so they can be tested with forced dice.
   a repeated "Ещё" in a child means a looted cache; at most three additional
   caches per original roll. Keep both letters of mixed cells and the child
   history visible. Zero coins do not cancel non-coin results.
-- Ledger: keep coins whole (1 gold = 100 silver = 10 000 bronze). Preserve
-  half a bronze in item prices, group subtotals and total appraisal, separate
-  from coins. Floor only after applying the buyer’s share (½ / ¾ / full).
-  Keep unpriced items in their groups and show document load by volume
-  alongside known loads. Offer sale only for a positive appraisal. Neither
-  the value of a referenced hoard nor a conditional cipher premium enters
-  that appraisal. Changing the buyer or re-expanding results must not
-  reroll the treasure.
+- In `ledger2` combine all original and child caches, hoards and individual
+  finds before rounding. Count one load unit per 200 coins of any metal
+  and one per 12 loose gems, including flawed ones. Round each count up.
+  Use coin counts, never `coinEqBronze`. Exclude mounted stones, large
+  stones and materials from loose gems. Add item load once, even without
+  a price. Books take one unit. Documents depend on volume and jewelry on
+  size. Leave unspecified loads to the referee. A trace adds no load.
+- Keep coins whole (1 gold = 100 silver = 10 000 bronze) and separate
+  from appraisal. A flawed gem has a known zero value. Preserve unpriced
+  finds and exclude referenced hoards and conditional premiums. Offer
+  sale only for positive appraisal at ordinary prices. Keep half-bronze
+  amounts through grouping. Use `saleBronze2` to floor once after applying
+  the buyer’s share to the entire batch (½ / ¾ / full after delivery).
+  A merchant or craftsperson can buy outside a city. For a local price,
+  enter the adjusted appraisal in bronze before the buyer’s share in
+  «Выручка от продажи». Changing buyers or opening details never rolls dice.
 - City and open ocean have no Appendix I column — the encounter is entered
   manually. For an ambiguous hex (canyon, open water, forest density) the
   referee picks the inhabitant column and the day's passability; the tab works
