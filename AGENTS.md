@@ -134,6 +134,20 @@ and agree on substantial UI changes with the author first.
   Preserve each chick’s sex, size and wounds. A lone adult has no discovered
   nest. Only patrols get tengu reinforcements. Use one multiplier for the
   captive ifrit’s wounds, tension limit and hoard.
+- **Creature loot** — 3.3.24 XIX, Appendix I articles, «Добыча с чудовищ»
+  and Appendix III. Inline cards never roll loot. Preserve the encounter’s
+  cache count, roc gems (including zero), flock and location. Reuse the
+  displayed result for the same selection. Start a new encounter or create
+  a new standalone lair for a fresh roll. Standalone cards keep their own
+  finds. Use the same parts for cache details and ledger.
+  Check each ogre and trau separately. Roll d10 × 10 bronze per werebeast
+  in its lair only. Check a minotaur’s cache only for «В логове».
+  Roll one pipe per known satyr even without a grove cache. A corrected
+  dryad or nymph count can make companion numbers unknown. Centaur guests
+  are independent. Use null for an unpriced pipe. Value the whole flock
+  once at 300 bronze per sheep, outside coins. Appraise a single removed
+  hide or the article’s special parts only on request. Material notes
+  never generate loot or consume a «П» roll.
 - **Caches, gems, ordinary items and magical finds** — «Поиски Славы и Удачи»
   3.3.24 XIX, Appendix III, «Что лежит в логове», «Монеты, камни и продажа»,
   «Прочие сокровища» and «Волшебные находки». Use «Оружие» for weapon prices.
@@ -289,8 +303,8 @@ separate from rendering so they can be tested with forced dice.
 - Except for dwarf tribes, inline lairs take the population from the encounter.
   Do not repeat the "Броски населения и спутников" block or roll a separate
   treasure check (dryad, nymph). The encounter’s "Добыча" step
-  is the single treasure source. Skip derived dragon hoards in inline
-  lair descriptions. Reuse the rolled pieces in cards, grouped details
+  is the single treasure source. Skip loot rolls in inline lair descriptions.
+  Reuse the rolled pieces in cards, grouped details
   and the combined troll ledger. Group by type and article multiplier.
   The "Логова" tab keeps the full roll log. Reuse the same inline lair until
   the inhabitant or encounter changes. Refresh it on count or king edits

@@ -4716,7 +4716,7 @@ function encAdd(label, html) {
 }
 
 /* ================= ENCOUNTER GENERATOR 2.0 ================= */
-// Путешествия, логова (кроме гоблинов, свартальвов, дварфов и троллей) и часть добычи — «Поиски Славы и Удачи» 2.0:
+// Путешествия и оставшаяся часть добычи — «Поиски Славы и Удачи» 2.0:
 // приложение II (обитатели, с. 38–63), приложение IV (сокровища, с. 118–124),
 // «Исследование Дикой Местности» (с. 35–36).
 
@@ -4903,36 +4903,36 @@ function fmtRoll2(r) {
 
 // Приложение I, 3.3.24 XIX. w — предел ранений, a — атаки, m — Мораль, speed — метры за раунд.
 // num — численность встречи. Диапазоны служат ориентиром, manual оставляет выбор Рефери.
-// party — особая процедура статьи. Добыча (tr) пока по 2.0.
+// party — особая процедура статьи. Добыча (tr) по статьям существ, 3.3.24 XIX.
 
 const BESTIARY2 = {
     'Бесплотный эдимму': { w: '6', a: '1 (прикосновение)', m: 'не проверяет', speed: 'бесплотное перемещение 12 м (24 м)',
-        num: { k: 'dice', n: 1, d: 3 } },
+        num: { k: 'dice', n: 1, d: 3 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
     'Зелёный пёс фэйри': { w: '6', a: '1 (укус)', m: '+2', speed: '24 м (48 м)',
-        num: { k: 'dice', n: 1, d: 6 } },
+        num: { k: 'dice', n: 1, d: 6 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
     'Норгген': { w: '2', a: '—', m: '0', speed: '6 м (12 м)',
-        num: { k: 'party' } },
+        num: { k: 'party' }, tr: { k: 'referee', note: 'Среди сокровищ норггенов нет оружия.' } },
     'Призрак': { w: '—', a: '—', m: 'не проверяет', speed: 'бесплотное перемещение 12 м (24 м)',
         num: { k: 'fix', v: 1 },
         nv: { 'группа': { k: 'dice', n: 2, d: 6 } } },
     'Асраи': { w: '— (особые условия гибели)', a: '1 (прикосновение)', m: '0', speed: 'вплавь 18 м (36 м), по земле не передвигаются',
         num: { k: 'party' } },
     'Афанк': { w: '5', a: '1 (укус)', m: '0', speed: 'по земле 6 м (12 м), вплавь 24 м (48 м)',
-        num: { k: 'dice', n: 1, d: 6 } },
+        num: { k: 'dice', n: 1, d: 6 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
     'Беитир': { w: '10', a: '1 (укус)', m: '0', speed: 'по земле 9 м (18 м), вплавь 30 м (60 м)',
-        num: { k: 'd6map', map: [[1, 3, 1], [4, 6, 2]] } },
+        num: { k: 'd6map', map: [[1, 3, 1], [4, 6, 2]] }, tr: { k: 'referee', note: 'Можно добыть один Беитириус и шкуру на один комплект одежды.' } },
     'Виверна': { w: '5', a: '1 (укус или жало)', m: '0', speed: 'по земле 12 м (24 м), полёт 24 м (48 м)',
-        num: { k: 'dice', n: 1, d: 3 } },
+        num: { k: 'dice', n: 1, d: 3 }, tr: { k: 'referee', note: 'Яд добывают у живой обездвиженной виверны, которой до гибели осталось одно ранение. Если осталось 1–3 дозы, получают все. При четырёх дозах бросьте к6. На 1–3 получают три дозы, на 4–6 — четыре. После гибели яд в хвосте утрачивает силу.' } },
     'Гнилой гончий': { w: '3', a: '1 (укус)', m: '0', speed: '18 м (36 м)',
-        num: { k: 'dice', n: 1, d: 6, off: 1 } },
+        num: { k: 'dice', n: 1, d: 6, off: 1 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
     'Каменный автоматон': { w: '5 (разрушение)', a: '1 (удар, два ранения)', m: 'не проверяет', speed: '6 м, бег невозможен',
-        num: { k: 'fix', v: 1 } },
+        num: { k: 'fix', v: 1 }, tr: { k: 'none', note: 'Собственных сокровищ нет. Охраняемое имущество определяет Рефери отдельно.' } },
     'Курганный мертвец': { w: '11', a: '1 (оружием или прикосновением)', m: 'не проверяет', speed: '12 м (24 м)',
-        num: { k: 'dice', n: 1, d: 3 } },
+        num: { k: 'dice', n: 1, d: 3 }, tr: { k: 'referee', note: 'В кургане лежат погребальные сокровища — оружие, украшения и другие вещи умершего.' } },
     'Оживлённый мертвец': { w: '3 (обездвиживание)', a: '1 (руками или оружием)', m: 'не проверяет', speed: '6 м, бег невозможен',
-        num: { k: 'dice', n: 2, d: 6 } },
+        num: { k: 'dice', n: 2, d: 6 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
     'Паук, гигантский': { w: '5', a: '1 (укус) или 2 (ногами)', m: '0', speed: '12 м (24 м)',
-        num: { k: 'dice', n: 1, d: 6 } },
+        num: { k: 'dice', n: 1, d: 6 }, tr: { k: 'referee', note: 'С одного паука можно получить до трёх неизрасходованных доз яда.' } },
 
     'Астральный труп': { w: '3', a: '1 (прикосновение)', m: 'не проверяет', speed: 'бесплотное перемещение 12 м (24 м)',
         num: { k: 'manual' }, lair: null, tr: { k: 'referee' } },
@@ -4951,7 +4951,7 @@ const BESTIARY2 = {
     'Ал': { w: '3', a: '1', m: '0', speed: '12 м (24 м)',
         num: { k: 'dice', n: 1, d: 6 }, lair: null, tr: { k: 'none' } },
     'Айтварас': { w: '3', a: '1 (клюв)', m: '−2', speed: 'по земле 6 м (12 м), полёт 60 м (120 м)',
-        num: { k: 'manual', note: 'На 4–5 (2к6) у айтвараса нет хозяина.' }, lair: null, tr: { k: 'referee' } },
+        num: { k: 'manual', note: 'На 4–5 (2к6) у айтвараса нет хозяина.' }, lair: null, tr: { k: 'referee', note: 'Кражу и службу айтвараса Рефери определяет по обстоятельствам.' } },
     'Багбир': { w: '4', a: '2', m: '−1', speed: '15 м (30 м)',
         num: { k: 'dice', n: 2, d: 6 },
         lair: 'В гоблинском логове не меньше пятнадцати багбиров.',
@@ -4962,13 +4962,13 @@ const BESTIARY2 = {
         num: { k: 'fix', v: 1 }, lair: null, tr: { k: 'none' } },
     'Волк': { w: '1–2', a: '1 (укус)', m: '−1', speed: '18 м (36 м)',
         num: { k: 'range', min: 2, max: 20, note: 'стая' }, lair: null,
-        tr: { k: 'referee' } },
+        tr: { k: 'skin', animal: 'волка', dice: [2, 6] } },
     'Гадюка': { w: '1', a: '1 (укус)', m: 'не проверяет, уползает', speed: 'по земле и вплавь 3 м (6 м)',
         num: { k: 'dice', n: 2, d: 6 }, lair: null, tr: { k: 'none' } },
     'Гамадриада': { w: '— (жизнь заключена в дубе)', a: '—', m: 'не проверяет', speed: '12 м (24 м)',
-        num: { k: 'dice', n: 1, d: 6, note: 'дубы в роще' }, lair: 'Роща.', tr: { k: 'none' } },
+        num: { k: 'dice', n: 1, d: 6, note: 'дубы в роще' }, lair: 'Роща.', tr: { k: 'referee', note: 'Общий бросок на сокровища по статье не назначен.' } },
     'Гидра': { w: '1 за голову, 2 за центральную', a: 'по числу голов, один БА на цель', m: 'не проверяет', speed: '12 м (24 м)',
-        num: { k: 'manual', note: 'Всегда в логове.' }, lair: 'Логово; нападает при приближении на 30 м.', tr: { k: 'referee' } },
+        num: { k: 'manual', note: 'Всегда в логове.' }, lair: 'Логово; нападает при приближении на 30 м.', tr: { k: 'referee', note: 'Общий бросок на сокровища по статье не назначен.' } },
     'Гиппогриф': { w: '5', a: '2 (клюв и копыта)', m: '0', speed: 'по земле 18 м (36 м), полёт 27 м (54 м)',
         num: { k: 'dice', n: 1, d: 6 }, lair: null, tr: { k: 'none' } },
     'Гиппокамп': { w: '6', a: '2 (передние копыта)', m: '0', speed: 'ползком по земле 1,5 м (3 м), вплавь 36 м (72 м)',
@@ -5013,7 +5013,7 @@ const BESTIARY2 = {
         num: { k: 'manual' }, lair: null, tr: { k: 'none' } },
     'Лев': { w: '4', a: '3 (укус и два когтя)', m: '−1', speed: '18 м (36 м)',
         num: { k: 'dice', n: 2, d: 6 }, lair: null,
-        tr: { k: 'referee' } },
+        tr: { k: 'skin', animal: 'льва', dice: [1, 5] } },
     'Ликантроп': { w: 'по Чертам', a: 'по оружию и подготовке', m: 'не проверяет', speed: '12 м (24 м)',
         num: { k: 'party' },
         lair: 'В логове на каждого приходится 10–100 бронзовых монет.',
@@ -5027,7 +5027,7 @@ const BESTIARY2 = {
         num: { k: 'range', min: 3, max: 30, note: 'табун' }, lair: null, tr: { k: 'none' } },
     'Медведь': { w: '6', a: '2 (лапа и укус)', m: '−1, медведица с медвежатами не проверяет', speed: '18 м (36 м)',
         num: { k: 'd6map', map: [[1, 3, 1], [4, 4, 2], [5, 5, 3], [6, 6, 4]] },
-        lair: null, tr: { k: 'referee' } },
+        lair: null, tr: { k: 'skin', animal: 'взрослого медведя', dice: [1, 5] } },
     'Минотавр': { w: '8', a: '2 (рога и кулаки)', m: '−1', speed: '15 м (30 м)',
         num: { k: 'party' }, lair: 'Лес, горы или рукотворный лабиринт.', tr: { k: 'referee' } },
     'Морской змей': { w: '5–6 / 9–11 / 12–14', a: '1 (укус)', m: '0', speed: 'вплавь 30 м (60 м)',
@@ -5054,7 +5054,7 @@ const BESTIARY2 = {
         num: { k: 'range', min: 1, max: 10 }, lair: null, tr: { k: 'none' } },
     'Огр': { w: '9', a: '2 (кулаки) или 1 (бревно)', m: '−1', speed: '15 м (30 м)',
         num: { k: 'party' },
-        lair: 'В логове 11–20 огров.', tr: { k: 'referee' } },
+        lair: 'В логове 11–20 огров.', tr: { k: 'party' } },
     'Пегас': { w: '9', a: '2 (копыта)', m: '−1', speed: 'по земле 30 м (60 м), полёт 48 м (96 м)',
         num: { k: 'fix', v: 1 }, lair: null, tr: { k: 'none' } },
     'Питон': { w: '5', a: '1 (укус или захват)', m: '−1', speed: 'по земле 1,5 м (3 м), вплавь 3 м (6 м)',
@@ -5066,9 +5066,9 @@ const BESTIARY2 = {
     'Рух': { w: '15 (самка), 18 (самец)', a: '3 (клюв и два когтя)', m: '0', speed: 'по земле 6 м (12 м), полёт 120 м (240 м)',
         num: { k: 'party' },
         lair: 'Гнездо в горах или на высоком плато пустыни.',
-        tr: { k: 'none' } },
+        tr: { k: 'none', note: 'Магической силой обладает только пух, вручную собранный с птенца, который ещё не летал.' } },
     'Сатир': { w: '2', a: '1 (рога)', m: '0', speed: '18 м (36 м)',
-        num: { k: 'fix', v: 1 }, lair: null, tr: { k: 'referee' } },
+        num: { k: 'fix', v: 1 }, lair: null, tr: { k: 'party' } },
     'Сфинкс': { w: '3', a: '3 (укус и два когтя)', m: '0', speed: '18 м (36 м)',
         forms: { 'со звериной головой': { w: '4' } },
         num: { k: 'party' },
@@ -5079,10 +5079,10 @@ const BESTIARY2 = {
         num: { k: 'dice', n: 2, d: 6 }, lair: null, tr: { k: 'none' } },
     'Тигр': { w: '5', a: '3 (укус и два когтя)', m: '−1', speed: '21 м (42 м)',
         num: { k: 'dice', n: 1, d: 6 }, lair: null,
-        tr: { k: 'referee' } },
+        tr: { k: 'skin', animal: 'тигра', dice: [2, 6] } },
     'Трау': { w: '12, детёныш 9', a: '2', m: '+1', speed: '18 м (36 м)',
         num: { k: 'party' },
-        lair: 'Пещеры в горах и на морском берегу.', tr: { k: 'referee' } },
+        lair: 'Пещеры в горах и на морском берегу.', tr: { k: 'party' } },
     'Тролль': { w: '6', a: '1', m: '+1', speed: '15 м (30 м)',
         forms: {
             'Владыка': { w: '4', a: '2', m: '+1' },
@@ -5094,7 +5094,7 @@ const BESTIARY2 = {
     'Тэнгу': { w: '3', a: '1–2 (копьё или короткий лук)', m: '+1', speed: 'по земле 12 м (24 м), полёт 36 м (72 м)',
         num: { k: 'party' },
         lair: 'Город на деревьях.',
-        tr: { k: 'referee' } },
+        tr: { k: 'referee', note: 'Общий бросок на сокровища по статье не назначен.' } },
     'Фея': { w: '1', a: '1 (маленький лук)', m: '0', speed: 'по земле 9 м (18 м), полёт 18 м (36 м)',
         num: { k: 'party' }, lair: null, tr: { k: 'referee' } },
     'Химера': { w: '8', a: 'до 3 (по одной на голову)', m: '0', speed: 'по земле 18 м (36 м), полёт 36 м (72 м)',
@@ -5103,7 +5103,7 @@ const BESTIARY2 = {
         num: { k: 'party' }, lair: 'Пещера на побережье или в горах; стадо 10–100 овец.', tr: { k: 'cache', count: 2 } },
     'Чёрный эльф': { w: '3', a: '1 (по оружию)', m: '0', speed: '12 м (24 м)',
         num: { k: 'party' },
-        lair: 'Подземелье.', tr: { k: 'referee' } },
+        lair: 'Подземелье.', tr: { k: 'referee', note: 'Общий бросок на сокровища по статье не назначен.' } },
     'Эльф': { w: '3', a: '1 (лук или клинок)', m: '0', speed: '15 м (30 м)',
         num: { k: 'party' }, lair: null, tr: { k: 'referee' } },
     'Подменыш': { w: '5', a: '1', m: '0', speed: '12 м (24 м)',
@@ -6055,7 +6055,7 @@ function ledger2(parts) {
         else if (p.kind === 'jewelry') jewelry.push(...p.data);
         else if (p.kind === 'thing') addThing(p.data);
         else if (p.kind === 'magic') addMagic2(L.magic, p.data);
-        else if (p.kind === 'valuable') { L.valuables.push({ txt: p.txt, bronze: p.bronze }); L.appraisedBronze += p.bronze; }
+        else if (p.kind === 'valuable') { L.valuables.push({ txt: p.txt, bronze: p.bronze }); L.appraisedBronze += p.bronze ?? 0; }
     });
     L.gems = summarizeGems2(gems);
     if (parts.some(p => p.kind === 'hoard')) L.gems.load = Math.ceil(gems.length / 12);
@@ -6805,7 +6805,9 @@ function ledgerHtml2(L, showSale = true, title = 'Итог по всем тай�
     if (singleMagic) lines.push(fullMagicHtml2(singleMagic));
     else if (L.magic.count || L.magic.traces.length) lines.push(magicSummaryHtml2(L.magic));
     if (L.jewelry.count) lines.push(jewelryHtml2(L.jewelry));
-    L.valuables.forEach(function (v) { lines.push('Ценность по статье: <b>' + v.txt + '</b> — ' + fmtBronze2(v.bronze)); });
+    for (const v of L.valuables) {
+        lines.push('Ценность по статье: <b>' + v.txt + '</b> — ' + (v.bronze == null ? 'цена не задана' : fmtBronze2(v.bronze)));
+    }
     if (L.appraisedBronze) lines.push('Оценка ценностей: <b>' + fmtBronze2(L.appraisedBronze) + '</b>');
     if (lines.length === 1) lines.push('Добычи нет.');
     if (showSale && L.appraisedBronze > 0) lines.push('<label>Продажа: <select id="encBuyer" onchange="enc2Sale(this.value)">' +
@@ -6894,6 +6896,8 @@ function creatureCard2(info) {
         speed = 'человек ' + e.speed + ', зверь ' + e.forms['волк'].speed;
     }
     lines.push('Скорость за раунд: ' + speed);
+    if (e.tr?.note) lines.push(e.tr.note);
+    if (['unicorn', 'hind', 'nemean'].includes(e.tr?.k)) lines.push('Если добыча получена, выберите «Описанный клад статьи».');
     if (info.key === 'Нага') lines.push('У каждой наги 3 дозы яда.');
     return lines.join('<br>');
 }
@@ -7786,8 +7790,7 @@ function articleEncounter2(info, terrain) {
     case 'Рух': {
         const birds = rollRukh2(inMountains || info.variant === 'высокое плато');
         if (!birds.stage) return { value: 1, composition: birds.composition, hint: 'Гнездо не обнаружено.', lair: false };
-        const gemsRoll = rollSum(2, 6);
-        const gems = gemsRoll <= 5 ? 0 : gemsRoll <= 8 ? roll(6) : rollSum(2, 6);
+        const { gemCount: gems } = rollRukhGems2();
         return {
             ...group(birds.count, 'Гнездо.', 'party'),
             composition: birds.composition,
@@ -7823,8 +7826,10 @@ function articleEncounter2(info, terrain) {
             lairContext: { kind: 'card', key: 'Анаким' }
         };
     }
-    case 'Циклоп':
-        return group(1, 'Стадо — ' + roll(10) * 10 + ' овец. Вне логова пасутся в пределах 90 м от хозяина.', 'cache', 2);
+    case 'Циклоп': {
+        const sheep = roll(10) * 10;
+        return { ...group(1, 'Стадо — ' + sheep + ' овец. Вне логова пасутся в пределах 90 м от хозяина.', 'cache', 2), sheep };
+    }
     case 'Дриада': {
         const count = roll(6);
         const { warriors, satyrs } = rollCompanions2(count, 'дриада');
@@ -7897,8 +7902,10 @@ function enc2ConfigureStep2() {
     opts.push(['human', 'Что при человеке (приложение III)']);
     const e = info.kind === 'creature' ? BESTIARY2[info.key] : null;
     const tr = e ? e.tr : null;
-    const articleKinds = ['anakim', 'naga', 'lycan', 'unicorn', 'hind', 'nemean'];
-    if (tr && articleKinds.indexOf(tr.k) >= 0) opts.push(['article', 'Описанный клад статьи']);
+    const article = ['anakim', 'naga', 'unicorn', 'hind', 'nemean'].includes(tr?.k) || (tr?.k === 'lycan' && st.encounter.lair);
+    if (info.key === 'Минотавр') opts.push(['lair', 'В логове']);
+    if (tr?.k === 'skin') opts.push(['skin', 'Оценить одну снятую шкуру']);
+    if (article) opts.push(['article', 'Описанный клад статьи']);
     if (st.encounter && st.encounter.basis === 'party') opts.push(['party', 'Добыча по составу отряда']);
     opts.push(['referee', 'Решает Рефери (бросок не назначен)']);
     basisEl.innerHTML = opts.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
@@ -7909,7 +7916,7 @@ function enc2ConfigureStep2() {
         if (tr.k === 'none') preselect = 'none';
         else if (tr.k === 'djinn') preselect = 'young';
         else if (tr.k === 'human') preselect = 'human';
-        else if (articleKinds.indexOf(tr.k) >= 0) preselect = 'article';
+        else if (['anakim', 'naga'].includes(tr.k)) preselect = 'article';
         else if (tr.k === 'dragon') preselect = 'dragon';
     }
     if (st.encounter && st.encounter.basis) preselect = st.encounter.basis;
@@ -7924,10 +7931,6 @@ function enc2ConfigureStep2() {
         enc2El('encArtCash').value = roll(10) * 10;
     } else if (tr && tr.k === 'naga') {
         art.innerHTML = '<label><input type="checkbox" id="encArtPalace"> Дворец наг (к6 наг, на каждую — клад джинна)</label>';
-    } else if (tr && tr.k === 'lycan') {
-        art.innerHTML = '<label>Бронзы на каждого в логове (10–100): <input type="number" id="encArtBronze" min="10" max="100"></label> <span class="muted">Умножается на численность; при себе сокровищ нет.</span>';
-    } else if (tr && (tr.k === 'unicorn' || tr.k === 'hind' || tr.k === 'nemean')) {
-        art.innerHTML = '<span class="muted">' + (tr.k === 'unicorn' ? 'Аликорн: в городе за целый рог дают 10 000 серебряных.' : (tr.k === 'hind' ? 'Два рога из чистого золота по 20 000 серебряных каждый.' : 'Шкура: 20 000 серебряных; снять можно только когтями самого льва.')) + '</span>';
     } else if (info.key === 'Дварф') {
         art.innerHTML = '<label><input type="checkbox" id="encDwarfLair"> Добыча в логове</label>';
         const dwarfLair = enc2El('encDwarfLair');
@@ -7936,10 +7939,6 @@ function enc2ConfigureStep2() {
         art.innerHTML = '<label><input type="checkbox" id="encTrollKing" onchange="enc2King(this.checked)"> В отряде есть король</label>';
     } else art.innerHTML = '';
     if (tr && tr.k === 'naga') enc2El('encArtPalace').checked = Boolean(st.encounter.palace);
-    if (tr && tr.k === 'lycan') {
-        const bronze = enc2El('encArtBronze');
-        if (bronze && !bronze.value) bronze.value = 10 * roll(10);
-    }
     const human = info.kind === 'human';
     enc2El('encNumLabel').textContent = st.encounter.label || (st.numValue === '' ? 'Численность' : 'Поправка численности');
     enc2El('encNumHelp').hidden = human;
@@ -7965,7 +7964,7 @@ function enc2ServiceBlock(service) {
         : '';
 }
 
-function enc2RenderStep1() {
+function enc2RenderStep1(redrawLair = true) {
     const st = enc2State;
     const main = [];
     const service = [];
@@ -8017,7 +8016,8 @@ function enc2RenderStep1() {
             ' <button class="tool-btn" onclick="enc2PickContext(true)">Да</button> <button class="tool-btn" onclick="enc2PickContext(false)">Нет</button>'));
     }
     st.step1snapshot = main.join('') + enc2ServiceBlock(service);
-    enc2El('encOutput').innerHTML = st.step1snapshot;
+    enc2El('encOutput').innerHTML = st.step1snapshot + (st.step2html || '');
+    if (redrawLair && st.step2html) enc2RefreshLair2(st);
     enc2El('encStep2').style.display = st.info && !chooseLair ? '' : 'none';
 }
 
@@ -8032,6 +8032,10 @@ function enc2RefreshParty() {
     const st = enc2State;
     if (!st?.info) return;
     enc2El('encParty').innerHTML = encounterSteps2(st);
+    enc2RefreshLair2(st);
+}
+
+function enc2RefreshLair2(st) {
     const lair = enc2El('encLair');
     if (lair) {
         const open = lair.firstElementChild?.open;
@@ -8084,6 +8088,11 @@ function encounterSteps2(st) {
     return card + encAdd(p.label || 'Численность', lines.join(' · '));
 }
 
+function articleCaches2(tr) {
+    const sum = rollSum(2, 6);
+    return { sum, rolls: sum >= tr.on[0] && sum <= tr.on[1] ? tr.count : 0 };
+}
+
 function enc2Finalize() {
     const st = enc2State;
     st.result = st.step2html = st.encounter = st.inlineLair = null;
@@ -8129,11 +8138,10 @@ function enc2Finalize() {
         }
     }
     const pf = numPrefill2(st.info);
+    if (creature?.tr?.k === 'party') pf.basis = 'party';
     if (creature && creature.tr && creature.tr.k === 'chanceCache') {
-        const tr = creature.tr;
-        const dice = rollDiceExpr2(2, 6);
-        pf.basis = dice.sum >= tr.on[0] && dice.sum <= tr.on[1] ? 'cache' : 'none';
-        pf.rolls = tr.count;
+        pf.rolls = articleCaches2(creature.tr).rolls;
+        pf.basis = pf.rolls ? 'cache' : pf.lairContext?.satyrs ? 'party' : 'none';
     }
     st.encounter = pf;
     st.numValue = pf.value;
@@ -8223,13 +8231,57 @@ function enc2Visit() {
     if (el) el.innerHTML = v.txt + '.';
 }
 
+function satyrPipes2(count) {
+    return Array.from({ length: count }, (_, i) => {
+        const fine = [4, 5].includes(rollSum(2, 6));
+        return { kind: 'valuable', txt: 'свирель №' + (i + 1) + (fine ? ' тонкой работы' : ''),
+            bronze: fine ? rollSum(2, 10) * 10000 : null };
+    });
+}
+
+function sheepValue2(sheep) {
+    return { kind: 'valuable', txt: 'стадо овец (' + sheep + ' голов по 3 сер.)', bronze: sheep * 300 };
+}
+
+function lycanCoins2(count) {
+    return { kind: 'coins', data: { bronze: rollSum(count, 10) * 10, silver: 0, gold: 0 } };
+}
+
+function ogreTrauLoot2(key, count) {
+    let bronze = 0, lucky = 0;
+    const gems = [];
+    for (let i = 0; i < count; i++) {
+        if (rollSum(2, 6) < 11) continue;
+        lucky++;
+        if (key === 'Огр') bronze += roll(10);
+        else {
+            const n = d3_2();
+            for (let j = 0; j < n; j++) gems.push(rollGem2());
+        }
+    }
+    const part = key === 'Огр' ? { kind: 'coins', data: { bronze, silver: 0, gold: 0 } } : { kind: 'gems', data: gems };
+    const summary = key === 'Огр' ? 'Личные монеты (к10)' : 'Самоцветы (к3)';
+    return { part, summary: summary + ' на 11–12 (2к6) у ' + lucky + ' из ' + count + '.' };
+}
+
 // Добыча встреченного отряда. Число носителей берётся из того же броска состава.
 function partyTreasure2(st, count, parts) {
     const party = st.encounter;
     const key = st.info.key;
+    if (key === 'Огр' || key === 'Трау') {
+        const { part, summary } = ogreTrauLoot2(key, count);
+        parts.push(part);
+        return summary;
+    }
+    if (key === 'Дриада' || key === 'Нимфа') return 'Тайников нет.';
+    if (key === 'Сатир') {
+        parts.push(...satyrPipes2(count));
+        return 'У каждого сатира по одной свирели.';
+    }
     const lair = key === 'Дварф' ? enc2El('encDwarfLair').checked : party.lair;
     const hasKing = key === 'Тролль' && party.mayHaveKing && enc2El('encTrollKing').checked;
     appendPartyTreasure2(parts, key, count, party, { lair, hasKing });
+    if (key === 'Рух') return party.gems ? 'Самоцветов в гнезде — ' + party.gems + '.' : 'Самоцветов в гнезде нет.';
     return 'Добыча по составу отряда' + (lair ? ' в логове' : '') + ' включена в ведомость.';
 }
 
@@ -8406,6 +8458,19 @@ function enc2Continue() {
     }
     const steps = [];
     const e = st.info.kind === 'creature' ? BESTIARY2[st.info.key] : null;
+    const basis = enc2El('encTreasureBasis').value;
+    const cnt = clamp(parseInt(enc2El('encCacheCount').value) || 1, 1, 10);
+    // Численность влияет только на первый расчёт. У новой встречи свой результат.
+    let lootKey = null;
+    if (basis === 'cache' && st.encounter.basis === 'cache') lootKey = 'cache-' + cnt;
+    if (basis === 'article' && e.tr.k === 'naga') lootKey = 'naga-' + enc2El('encArtPalace').checked;
+    if (basis === 'article' && e.tr.k === 'lycan') lootKey = basis;
+    if (basis === 'skin' || basis === 'lair') lootKey = basis;
+    if (basis === 'party' && (['party', 'chanceCache'].includes(e?.tr?.k) || st.info.key === 'Рух')) lootKey = basis;
+    if (lootKey && lootKey === st.encounter.lootKey) {
+        enc2RefreshParty();
+        return;
+    }
     // Логово.
     const inlineLair = enc2LairInlineHtml2(st, n);
     if (inlineLair) {
@@ -8431,13 +8496,20 @@ function enc2Continue() {
             '<div id="encRandomLairOut"></div>'));
     }
     // Добыча.
-    const basis = enc2El('encTreasureBasis').value;
     const parts = [];
     let treasureHtml = '';
     if (basis === 'none') {
         treasureHtml = 'Сокровищ нет.';
     } else if (basis === 'referee') {
         treasureHtml = 'Добычу определяет Рефери.';
+    } else if (basis === 'lair') {
+        const card = rollMinotaurLair2();
+        parts.push(...card.loot());
+        treasureHtml = card.rolls[0] + cachePartsHtml2(parts);
+    } else if (basis === 'skin') {
+        const bronze = rollSum(...e.tr.dice);
+        parts.push({ kind: 'valuable', txt: 'шкура ' + e.tr.animal, bronze });
+        treasureHtml = 'Оценка одной уже снятой шкуры.';
     } else if (basis === 'party') {
         if (st.encounter.members && n !== st.numValue) {
             treasureHtml = 'Численность изменена. Распределите новый состав по ступеням и определите добычу по статье.';
@@ -8445,11 +8517,9 @@ function enc2Continue() {
             treasureHtml = partyTreasure2(st, n, parts);
         }
     } else if (basis === 'cache') {
-        const cnt = clamp(parseInt(enc2El('encCacheCount').value) || 1, 1, 10);
-        const caches = [];
-        for (let i = 0; i < cnt; i++) caches.push(rollCache2(0));
-        caches.forEach(function (c) { parts.push({ kind: 'cache', data: c }); });
-        treasureHtml = caches.map(function (c, i) { return cacheHtml2(c, i + 1); }).join('');
+        parts.push(...lairCacheParts2(cnt));
+        treasureHtml = cachePartsHtml2(parts);
+        if (st.encounter.sheep) parts.push(sheepValue2(st.encounter.sheep));
     } else if (basis === 'young') {
         const ctx = st.encounter.basis === 'young' ? st.encounter.lairContext : null;
         const count = ctx?.castle ? n - 1 : ctx?.hoardCount ?? 1;
@@ -8495,35 +8565,35 @@ function enc2Continue() {
             parts.push(...nagaLoot2(n, palace));
             treasureHtml = 'Лобные самоцветы наг — <b>' + n + '</b> по 5 000 серебряных.' + djinnHoardsHtml2(parts);
         } else if (tr.k === 'lycan') {
-            const per = parseInt(enc2El('encArtBronze').value);
-            if (!per || per < 10 || per > 100) { alert('Ликантропы: в логове 10–100 бронзовых на каждого — выберите значение.'); return; }
-            parts.push({ kind: 'coins', data: { bronze: per * n, silver: 0, gold: 0 } });
-            treasureHtml = 'В логове: <b>' + fmtNum(per * n) + ' бронз.</b> При себе сокровищ нет.';
+            const coins = lycanCoins2(n);
+            parts.push(coins);
+            treasureHtml = 'В логове — <b>' + fmtNum(coins.data.bronze) + ' бронз.</b> При себе сокровищ нет.';
         } else if (tr.k === 'unicorn') {
-            parts.push({ kind: 'valuable', bronze: 10000 * 100, txt: 'аликорн' });
-            treasureHtml = 'Аликорн: <b>10 000 серебряных</b> в городе; исцеляет от любого яда и снимает «Агонию».';
+            parts.push({ kind: 'valuable', bronze: 100 * 10000, txt: 'целый рог единорога' });
+            treasureHtml = 'На городском рынке целый рог стоит 100 золотых. Аликорн обезвреживает любой яд и снимает Чары «Агония».';
         } else if (tr.k === 'hind') {
-            parts.push({ kind: 'valuable', bronze: 40000 * 100, txt: 'два золотых рога' });
-            treasureHtml = 'Два рога из чистого золота: <b>40 000 серебряных</b>. Убивший лань делает спасбросок с −2, помогавшие — с −1.';
+            parts.push({ kind: 'valuable', bronze: 2 * 200 * 10000, txt: 'два золотых рога' });
+            treasureHtml = 'Два рога из чистого золота, каждый весит около 45 кг и стоит 200 золотых. ' +
+                'Убийца лани делает спасбросок против Чар стоимостью 8, каждый спутник — стоимостью 2. Провал означает смерть.';
         } else if (tr.k === 'nemean') {
-            parts.push({ kind: 'valuable', bronze: 20000 * 100, txt: 'шкура немейского льва' });
-            treasureHtml = 'Шкура: <b>20 000 серебряных</b>; снять можно только когтями самого льва.';
+            parts.push({ kind: 'valuable', bronze: 200 * 10000, txt: 'шкура немейского льва' });
+            treasureHtml = 'Шкура стоит 200 золотых. Снять её можно только когтями самого льва.';
         }
     }
-    st.result = null;
-    if (parts.length) {
-        const L = ledger2(parts);
-        st.result = { ledger: L };
-        steps.push(encAdd('Добыча', treasureHtml));
-        const title = ['human', 'dragon', 'young'].includes(basis) || ['Анаким', 'Нага', 'Гуль'].includes(st.info.key)
-            ? 'Ведомость' : 'Ведомость (приложение IV)';
-        steps.push(encAdd(title, ledgerHtml2(L, true, 'Итого')));
-    } else {
-        steps.push(encAdd('Добыча', treasureHtml));
+    const satyrs = st.encounter.lairContext?.satyrs;
+    if (satyrs && (basis === 'cache' || basis === 'party')) {
+        // Гости стойбища не зависят от числа кентавров. Спутники выпали за каждую нимфу или дриаду.
+        if (st.info.key === 'Кентавр' || n === st.numValue) {
+            parts.push(...satyrPipes2(satyrs));
+            treasureHtml += ' У каждого сатира по одной свирели.';
+        } else treasureHtml += ' Число сатиров уточняет Рефери.';
     }
+    st.encounter.lootKey = lootKey;
+    steps.push(encAdd('Добыча', treasureHtml));
+    st.result = parts.length ? { ledger: ledger2(parts) } : null;
+    if (st.result) steps.push(encAdd('Ведомость', ledgerHtml2(st.result.ledger, true, 'Итого')));
     st.step2html = steps.join('');
-    enc2RenderStep1();
-    enc2El('encOutput').innerHTML = (st.step1snapshot || '') + st.step2html;
+    enc2RenderStep1(false);
 }
 
 function enc2Sale(id) {
@@ -8834,12 +8904,12 @@ function lairOverviewHtml2(complex, options = {}) {
     }
     if (options.loot === false) {
         if (!options.inline) html += encAdd('Добыча', key === 'Чёрный эльф'
-            ? 'Состав сокровищ определяет Рефери по обстановке.'
+            ? BESTIARY2[key].tr.note
             : 'Добыча учтена в шаге «Добыча» встречи.');
         return html;
     }
     return html + encAdd('Добыча', key === 'Чёрный эльф'
-        ? 'Состав сокровищ определяет Рефери по обстановке.'
+        ? BESTIARY2[key].tr.note
         : '<button type="button" data-lair-loot>Определить добычу</button><div id="lairLootResult"></div>');
 }
 
@@ -9113,7 +9183,6 @@ function rollCentaurLair2(context) {
     }
     lines.push('Если намерения неясны, бросьте 2к6. На 2–5 кентавры нападают, на 6–8 пропускают, на 9–12 приглашают в гости.',
         'Если среди путников есть человеческая женщина, на 2–3 нападают, на 4–6 пропускают, на 8–12 приглашают. На 7 бросьте к6. На 1–3 пропускают, на 4–6 приглашают.');
-    const cache = rollCache2(0);
     return lairCard2({
         key: 'Кентавр',
         title: 'Стойбище кентавров',
@@ -9121,7 +9190,7 @@ function rollCentaurLair2(context) {
         rolls,
         lines,
         lootTitle: 'Добыча стойбища',
-        loot: () => [{ kind: 'cache', data: cache }]
+        loot: lairHoardLoot2(context, () => [...lairCacheParts2(1), ...satyrPipes2(satyrs)])
     });
 }
 
@@ -9135,22 +9204,12 @@ function rollOgreLair2(context) {
         femaleRoll = rollDiceExpr2(1, 10);
         females = Math.min(total.value, femaleRoll.value);
     }
-    let bronze = 0;
-    let earners = 0;
-    for (let i = 0; i < total.value; i++) {
-        const check = rollDiceExpr2(2, 6);
-        if (check.value >= 11) {
-            bronze += rollDiceExpr2(1, 10).value;
-            earners++;
-        }
-    }
+    const loot = context?.inline ? null : ogreTrauLoot2('Огр', total.value);
     const rolls = [
         total.roll ? 'Численность · ' + fmtRoll2(total.roll) : 'Численность из встречи: <b>' + total.value + '</b>',
         femaleRoll ? 'Самки · ' + fmtRoll2(femaleRoll) + ' → ' + females +
             (femaleRoll.value > total.value ? ' (ограничено численностью)' : '') : 'Самки из встречи: <b>' + females + '</b>'
     ];
-    const personal = 'Личная добыча: 1–10 бронзы на 11–12 за каждого; выпало ' + earners +
-        ' раз, всего <b>' + fmtNum(bronze) + ' бронзы</b>.';
     return lairCard2({
         key: 'Огр',
         title: 'Логово огров',
@@ -9160,11 +9219,10 @@ function rollOgreLair2(context) {
             context?.inline ? '' : 'Всего ' + total.value + ' огров, из них ' + females + ' самок.',
             'Самки примерно на пятую часть мельче и сообразительнее самцов; боевые показатели у них те же.',
             'Вне логова встречаются 1–4 самца.',
-            context?.inline ? '' : personal
+            ...(loot ? [loot.summary] : [])
         ],
-        populationLines: context?.inline ? [personal] : null,
         lootTitle: 'Личная добыча огров',
-        loot: () => [{ kind: 'coins', data: { bronze, silver: 0, gold: 0 } }]
+        loot: loot ? () => [loot.part] : null
     });
 }
 
@@ -9196,20 +9254,19 @@ function rollGhoulLair2(context) {
 function rollLycanthropeLair2(context) {
     const countRoll = context && context.count != null ? null : rollDiceExpr2(1, 20);
     const count = context && context.count != null ? context.count : countRoll.value;
-    let bronze = 0;
-    for (let i = 0; i < count; i++) bronze += 10 * rollDiceExpr2(1, 10).value;
+    const coins = context?.inline ? null : lycanCoins2(count);
     return lairCard2({
         key: 'Ликантроп',
         title: 'Логово ликантропов',
         members: { 'ликантропы': count },
         rolls: [
             countRoll ? 'Взрослые · ' + fmtRoll2(countRoll) : 'Взрослые из встречи: <b>' + count + '</b>',
-            'Бронза · ' + fmtNum(bronze) + ' (10–100 за каждого)'
+            ...(coins ? ['Бронза · ' + fmtNum(coins.data.bronze) + ' (к10 × 10 за каждого)'] : [])
         ],
         lines: [context?.variant ? 'Облик — ' + esc2(context.variant) + '.' : 'Облик определяет Рефери.',
             'В логове 1–20 взрослых. При себе они сокровищ не носят.'],
         lootTitle: 'Добыча логова ликантропов',
-        loot: () => [{ kind: 'coins', data: { bronze, silver: 0, gold: 0 } }]
+        loot: coins ? () => [coins] : null
     });
 }
 
@@ -9270,7 +9327,7 @@ function rollMinotaurLair2() {
 function rollCyclopsLair2() {
     const sheepRoll = rollDiceExpr2(1, 10);
     const sheep = sheepRoll.value * 10;
-    const caches = [rollCache2(0), rollCache2(0)];
+    const caches = lairCacheParts2(2);
     return lairCard2({
         key: 'Циклоп',
         title: 'Логово циклопа',
@@ -9278,14 +9335,11 @@ function rollCyclopsLair2() {
         rolls: ['Овцы · ' + fmtRoll2(sheepRoll) + '×10 = ' + sheep],
         lines: [
             'Пещера на побережье или в горах; стадо держится в пещере.',
-            'Каждая овца стоит 3 бронзовые монеты; всего стадо — ' + fmtNum(sheep * 3) + ' бронзы.',
+            'Каждая овца стоит 3 серебряные монеты.',
             'Помимо стада, у циклопа добыча на два броска по таблице сокровищ.'
         ],
         lootTitle: 'Добыча логова циклопа',
-        loot: () => [
-            ...caches.map(c => ({ kind: 'cache', data: c })),
-            { kind: 'valuable', txt: 'стадо овец (' + sheep + ' голов)', bronze: sheep * 3 }
-        ]
+        loot: () => [...caches, sheepValue2(sheep)]
     });
 }
 
@@ -9301,20 +9355,25 @@ function rollGriffonLair2(context) {
         lines.push('В горах на 4–5 (2к6) гнездо расположено у входа в рудник.');
     }
     lines.push('Грифоны всегда нападают на конные отряды и тех, кто отказывается покинуть гнездо. В остальных случаях — на 7+ (2к6).');
-    const cacheCount = rollDiceExpr2(1, 6);
-    const caches = lairCacheParts2(cacheCount.value);
+    const cacheCount = context?.inline ? null : rollDiceExpr2(1, 6);
     return lairCard2({
         key: 'Грифон',
         title: 'Гнездо грифонов',
         members: { 'грифоны': count },
         rolls: [
             base ? 'к3 = ' + base + ', в гнезде ×2 = ' + count : 'Численность из встречи: <b>' + count + '</b>',
-            'Добыча · ' + fmtRoll2(cacheCount) + ' бросков'
+            ...(cacheCount ? ['Добыча · ' + fmtRoll2(cacheCount) + ' бросков'] : [])
         ],
         lines,
         lootTitle: 'Добыча гнезда грифонов',
-        loot: () => caches
+        loot: lairHoardLoot2(context, () => lairCacheParts2(cacheCount.value))
     });
+}
+
+function rollRukhGems2() {
+    const gemRoll = rollDiceExpr2(2, 6);
+    const gemCount = gemRoll.value <= 5 ? 0 : gemRoll.value <= 8 ? roll(6) : rollSum(2, 6);
+    return { gemRoll, gemCount };
 }
 
 function rollRukhLair2(context) {
@@ -9325,24 +9384,13 @@ function rollRukhLair2(context) {
         title: 'Встреча с рухом',
         members: { 'птицы': count },
         rolls: ['Встреча · ' + fmtRoll2(stageRoll)],
-        lines: [composition],
+        lines: [composition, BESTIARY2['Рух'].tr.note],
         lootNote: 'Гнездо не обнаружено.'
     });
-    let gemRoll = null;
-    let gemCount;
-    if (context && context.gemCount != null) {
-        gemCount = context.gemCount;
-    } else {
-        gemRoll = rollDiceExpr2(2, 6);
-        gemCount = 0;
-        if (gemRoll.value >= 6 && gemRoll.value <= 8) gemCount = roll(6);
-        else if (gemRoll.value >= 9) gemCount = rollSum(2, 6);
-    }
-    const gems = Array.from({ length: gemCount }, () => rollGem2());
+    const { gemRoll, gemCount } = context?.inline || context?.gemCount != null ? context : rollRukhGems2();
     const members = { 'птицы': count };
-    const lines = [
-        ...(context?.inline ? [] : [composition, care]),
-        'Добыча в гнезде: ' + (gemRoll ? '2к6 = ' + gemRoll.value + ' → ' : 'из встречи → ') + (gemCount ? gemCount + ' самоцветов' : 'самоцветов нет') + '.'
+    const lines = context?.inline ? ['Пара возвращается в одно и то же гнездо.'] : [composition, care, BESTIARY2['Рух'].tr.note,
+        gemCount ? 'Самоцветов в гнезде — ' + gemCount + '.' : 'Самоцветов в гнезде нет.'
     ].filter(Boolean);
     return lairCard2({
         key: 'Рух',
@@ -9350,12 +9398,12 @@ function rollRukhLair2(context) {
         members,
         rolls: [
             stageRoll ? 'Стадия · ' + fmtRoll2(stageRoll) : 'Стадия из встречи: <b>' + stage + '</b>',
-            gemRoll ? 'Клад · ' + fmtRoll2(gemRoll) : 'Клад из встречи: <b>' + gemCount + '</b>'
+            ...(gemRoll ? ['Клад · ' + fmtRoll2(gemRoll)] : [])
         ],
         lines,
         populationLines: context?.inline && care ? [care] : null,
         lootTitle: 'Самоцветы в гнезде руха',
-        loot: () => [{ kind: 'gems', data: gems }]
+        loot: lairHoardLoot2(context, () => [{ kind: 'gems', data: Array.from({ length: gemCount }, () => rollGem2()) }])
     });
 }
 
@@ -9373,12 +9421,19 @@ function rollTenguLair2(context) {
             'Город на деревьях; дома на высоте 9–24 м. Гости поднимаются по лестнице или на подъёмнике.',
             ...(context?.inline ? [] : [tenguSide2(roll(6))])
         ],
-        lootNote: 'Сокровищ в статье нет; город на деревьях.'
+        lootNote: BESTIARY2['Тэнгу'].tr.note
+    });
+}
+
+function groveLoot2(key, context, satyrs, lines) {
+    return lairHoardLoot2(context, () => {
+        const { sum, rolls } = articleCaches2(BESTIARY2[key].tr);
+        lines.push('Тайники · 2к6 = ' + sum + (rolls ? ' → тайников ' + rolls + '.' : ' → тайников нет.'));
+        return [...lairCacheParts2(rolls), ...satyrPipes2(satyrs)];
     });
 }
 
 function rollNymphLair2(variant, context) {
-    const inline = context && context.inline;
     const kind = (context && context.variant) || variant || 'наяда';
     const countRoll = context && context.count != null ? null : rollDiceExpr2(1, 3);
     const count = context && context.count != null ? context.count : countRoll.value;
@@ -9399,13 +9454,7 @@ function rollNymphLair2(variant, context) {
     if (satyrs) members['сатиры'] = satyrs;
     rolls.push('Воины · ' + warriors + ' (11–12 на 2к6 за каждую)');
     if (kind !== 'нереида') rolls.push('Сатиры · ' + satyrs + ' (8+ на 2к6 за каждую, затем к6)');
-    let caches = [];
-    if (!inline) {
-        const lootRoll = rollDiceExpr2(2, 6);
-        const hasLoot = lootRoll.value === 7 || lootRoll.value === 8;
-        caches = hasLoot ? lairCacheParts2(3) : [];
-        lines.push('Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → три броска по таблице сокровищ.' : ' → добычи нет.'));
-    }
+    const loot = groveLoot2('Нимфа', context, satyrs, lines);
     return lairCard2({
         key: 'Нимфа',
         title: kind === 'нереида' ? 'Подводный замок нереид' : kind === 'ореада' ? 'Владения ореад' : 'Владения наяд',
@@ -9413,12 +9462,11 @@ function rollNymphLair2(variant, context) {
         rolls,
         lines,
         lootTitle: 'Добыча нимф',
-        loot: () => caches
+        loot
     });
 }
 
 function rollDryadLair2(context) {
-    const inline = context && context.inline;
     const countRoll = context && context.count != null ? null : rollDiceExpr2(1, 6);
     const count = context && context.count != null ? context.count : countRoll.value;
     const members = { 'дриады': count };
@@ -9429,14 +9477,8 @@ function rollDryadLair2(context) {
     rolls.push('Воины-защитники · ' + warriors + (context && context.warriors != null ? ' (из встречи)' : ' (4–5 на 2к6 за каждую)'));
     rolls.push('Сатиры · ' + satyrs + (context && context.satyrs != null ? ' (из встречи)' : ' (2–7 на 2к6, затем к6)'));
     const lines = ['При встрече с дриадой каждый мужчина из людей делает спасбросок против Чар стоимостью 3.'];
-    let caches = [];
-    if (!inline) {
-        const lootRoll = rollDiceExpr2(2, 6);
-        const hasLoot = lootRoll.value >= 8;
-        caches = hasLoot ? lairCacheParts2(2) : [];
-        lines.push('Добыча: 2к6 = ' + lootRoll.value + (hasLoot ? ' → два броска по таблице сокровищ.' : ' → добычи нет.'));
-    }
-    lines.push('За пленную дриаду в землях, где терпят работорговлю, дают 120 золотых.');
+    lines.push('За пленную дриаду в землях, где разрешена работорговля, дают 120 золотых.');
+    const loot = groveLoot2('Дриада', context, satyrs, lines);
     return lairCard2({
         key: 'Дриада',
         title: 'Роща дриад',
@@ -9444,7 +9486,7 @@ function rollDryadLair2(context) {
         rolls,
         lines,
         lootTitle: 'Добыча рощи дриад',
-        loot: () => caches
+        loot
     });
 }
 
@@ -9452,32 +9494,22 @@ function rollTrauLair2(context) {
     const countRoll = context && context.count != null ? null : rollDiceExpr2(1, 3);
     const count = context && context.count != null ? context.count : countRoll.value;
     const members = count === 3 ? { 'взрослые трау': 2, 'детёныш': 1 } : { 'трау': count };
-    const gems = [];
-    let lucky = 0;
-    for (let i = 0; i < count; i++) {
-        const check = rollDiceExpr2(2, 6);
-        if (check.value >= 11) {
-            lucky++;
-            const n = d3_2();
-            for (let g = 0; g < n; g++) gems.push(rollGem2());
-        }
-    }
+    const loot = context?.inline ? null : ogreTrauLoot2('Трау', count);
     return lairCard2({
         key: 'Трау',
         title: 'Логово трау',
         members,
         rolls: [
             countRoll ? 'Численность · ' + fmtRoll2(countRoll) : 'Численность из встречи: <b>' + count + '</b>',
-            'Самоцветы · ' + lucky + ' трау с добычей, всего ' + gems.length
+            ...(loot ? [loot.summary] : [])
         ],
         lines: [
             count === 3 ? 'Два взрослых трау и детёныш (9 ранений).' : 'Взрослых трау: ' + count + '.',
             'Трау живут в пещерах, обычно в горах или на морском берегу. Носят шкуры и вооружены в лучшем случае дубиной.',
-            'У каждого трау на 11–12 (2к6) есть 1–3 самоцвета; выпало ' + gems.length + '.',
             'Анакимы люто ненавидят трау и нападают при встрече.'
         ],
         lootTitle: 'Самоцветы трау',
-        loot: () => [{ kind: 'gems', data: gems }]
+        loot: loot ? () => [loot.part] : null
     });
 }
 
@@ -9618,7 +9650,7 @@ function rollHydraLair2() {
         key: 'Гидра',
         title: 'Логово гидры',
         lines: ['Гидра встречается только в логове. Нападает на всякого, кто приблизится к нему на 30 м.'],
-        lootNote: 'Сокровищ в статье нет.'
+        lootNote: BESTIARY2['Гидра'].tr.note
     });
 }
 
@@ -9631,7 +9663,7 @@ function rollHamadryadLair2() {
         members: { 'гамадриады': count },
         rolls: ['Дубов · ' + fmtRoll2(countRoll)],
         lines: ['Каждый дуб расположен случайно в пределах 30 м от центра рощи. В каждом живёт гамадриада.'],
-        lootNote: 'Сокровищ в статье нет.'
+        lootNote: BESTIARY2['Гамадриада'].tr.note
     });
 }
 
@@ -9693,10 +9725,14 @@ function lairCardHtml2(card, options = {}) {
     return html;
 }
 
+function cachePartsHtml2(parts) {
+    return parts.filter(p => p.kind === 'cache').map((p, i) => cacheHtml2(p.data, i + 1)).join('');
+}
+
 function rollLairCardLoot2(card) {
     const parts = typeof card.loot === 'function' ? card.loot() : [];
     const ledger = ledger2(parts);
-    return lairLootHtml2(ledger, card.lootTitle);
+    return cachePartsHtml2(parts) + lairLootHtml2(ledger, card.lootTitle);
 }
 
 function initLairs2() {
