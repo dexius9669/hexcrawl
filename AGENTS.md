@@ -134,6 +134,23 @@ and agree on substantial UI changes with the author first.
   Preserve each chick’s sex, size and wounds. A lone adult has no discovered
   nest. Only patrols get tengu reinforcements. Use one multiplier for the
   captive ifrit’s wounds, tension limit and hoard.
+- **Party and lair treasure** — 3.3.24 XIX, Appendix I, «Багбир»,
+  «Гоблин», «Дварф», «Тролль», «Фея», «Эльф», and Appendix III for
+  individual finds. Use the encounter’s `party` basis even when the
+  bestiary says `referee`. Keep the first valid result for the same
+  selection. An unknown composition must allow a later correction.
+  - Field bugbears replace unarmoured goblins. In a lair use both
+    existing goblin groups, excluding bugbears and the king. Double
+    bronze, royal gold and jewelry counts once before rolling each piece.
+  - Save dwarf field loot on the party and lair loot on the existing
+    tribe. Never add the encounter to the tribe or create a complex for
+    loot. Keep personal gear outside the table.
+  - Use the original troll population, independent of hall visits.
+    Keep the king’s personal share separate from other residents and
+    the single lair treasury. Add lair awards to carried wealth.
+    Only the combined encounter ledger offers sale.
+  - Fairies above rank 6 get a gem with −2 on the price die (minimum 1).
+    The referee sets the base number of castle rolls.
 - **Creature loot** — 3.3.24 XIX, Appendix I articles, «Добыча с чудовищ»
   and Appendix III. Inline cards never roll loot. Preserve the encounter’s
   cache count, roc gems (including zero), flock and location. Reuse the
@@ -176,7 +193,9 @@ and agree on substantial UI changes with the author first.
   penetration unless the hit is critical. Use the better М, never the sum.
 - **Noble elf and anakim gear** — Appendix I, «Эльф» and «Анаким».
   Use `rollSword2({ nonferrous: true })` and body armor for each prince and
-  master. The referee chooses the master's two extra items. Check anakim
+  master. Roll gear once with the elf party, including outside a castle.
+  Inline castles reuse the encounter display. Standalone castles roll
+  their own gear. The referee chooses the master's two extra items. Check anakim
   weapon and armor enchantments separately. Keep gear out of cache rolls
   and the ledger.
 - **Books, documents and maps** — 3.3.24 XIX, Appendix III, «Книги и рукописи»,
@@ -310,7 +329,8 @@ separate from rendering so they can be tested with forced dice.
   the inhabitant or encounter changes. Refresh it on count or king edits
   without rerolling. Recalculate unambiguous counts, hide incompatible
   details and plans, and restore them on return to the original count.
-  Encounter corrections do not recalculate treasure.
+  Before the first calculation use unambiguous corrections for the
+  selected group. Later count edits do not recalculate its treasure.
 - Imported AiF bestiary prices use the silver standard: AiF gold amounts are
   expressed in silver, AiF silver amounts in bronze. Creature hoards and their
   ledger entries use the same units. Keep the XIX Appendix III cache as written.

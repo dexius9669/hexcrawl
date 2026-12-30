@@ -5096,7 +5096,8 @@ const BESTIARY2 = {
         lair: 'Город на деревьях.',
         tr: { k: 'referee', note: 'Общий бросок на сокровища по статье не назначен.' } },
     'Фея': { w: '1', a: '1 (маленький лук)', m: '0', speed: 'по земле 9 м (18 м), полёт 18 м (36 м)',
-        num: { k: 'party' }, lair: null, tr: { k: 'referee' } },
+        num: { k: 'party' }, lair: null, tr: { k: 'referee',
+            note: 'Для казны замка фей в Иномирье сделайте вдвое больше бросков, чем для эльфийского замка того же размера. Исходное число бросков определяет Рефери.' } },
     'Химера': { w: '8', a: 'до 3 (по одной на голову)', m: '0', speed: 'по земле 18 м (36 м), полёт 36 м (72 м)',
         num: { k: 'fix', v: 1, note: 'всегда поодиночке' }, lair: null, tr: { k: 'none' } },
     'Циклоп': { w: '18', a: '2 (дубина) или 1 (валун)', m: 'не проверяет', speed: '21 м (42 м)',
@@ -7049,6 +7050,20 @@ function rollElfParty2(castle) {
 }
 
 // Встречи по приложению I, XIX. Состав определяем один раз.
+function dwarfPartyMembers2(members, n) {
+    if (members['мастер рун']) return n > 1 ? { 'дварфы': n - 1, 'мастер рун': 1 } : null;
+    if (!members['мастера рун']) return { 'дварфы': n };
+    // Стража и войско состоят из целых групп. Король идёт сверх них.
+    const king = members['король'] || 0;
+    const size = (lairTotal2(members) - king) / members['мастера рун'];
+    if (n <= king || (n - king) % size) return null;
+    const masters = (n - king) / size;
+    const group = { 'мастера рун': masters, 'дварфы': masters * (members['дварфы'] / members['мастера рун']) };
+    if (members['владыки рун']) group['владыки рун'] = masters;
+    if (king) group['король'] = 1;
+    return group;
+}
+
 function faeParty2(key) {
     const sum = rollSum(2, 6);
     let title = '';
@@ -7128,6 +7143,7 @@ function faeParty2(key) {
         const mounted = rollSum(2, 6) <= 7 ? 'Отряд конный.' : 'До 10 гексов от замка пешком, дальше верхом.';
         return {
             value: party.count,
+            equipment: elfEquipmentHtml2(party),
             hint: (castle ? 'Найден замок. ' : 'Вне замка. ') + party.rowName + '. ' + mounted,
             composition: 'В том числе ' + mage + ' — ' + party.mages +
                 (party.princes ? ', принцы — ' + party.princes : '') +
@@ -7149,16 +7165,9 @@ function faeParty2(key) {
     const ranks = groups.filter(([name]) => name !== 'Заклинатель Тьмы');
     let composition = ranks.length > 1 ? ranks.map(([name, n]) => name + ' — ' + n).join(', ') : '';
     if (key === 'Дварф' && composition) {
-        // У дозора и знатной охоты один мастер. У стражи и войска повторяются целые группы.
         composition = n => {
-            if (members['мастер рун']) return n > 1 ? 'дварфы — ' + (n - 1) + ', мастер рун — 1' : null;
-            const king = members['король'] || 0;
-            const size = (value - king) / members['мастера рун'];
-            if (n <= king || (n - king) % size) return null;
-            const masters = (n - king) / size;
-            const dwarves = masters * (members['дварфы'] / members['мастера рун']);
-            return 'мастера рун — ' + masters + ', дварфы — ' + dwarves +
-                (members['владыки рун'] ? ', владыки рун — ' + masters : '') + (king ? ', король — 1' : '');
+            const group = dwarfPartyMembers2(members, n);
+            return group ? lairMembersHtml2(group) : null;
         };
     }
     return {
@@ -7610,22 +7619,21 @@ function articleEncounter2(info, terrain) {
             const withBugbears = rollSum(2, 6) >= 8;
             const replacements = n => withBugbears ? Math.floor(n / 10) : 0;
             return {
-                value: count, basis: 'party', lair: false, bugbears: replacements(count), hint: 'Вне логова.',
+                value: count, basis: 'party', lair: false, replacements, hint: 'Вне логова.',
                 composition(n) {
-                    this.bugbears = replacements(n);
-                    return 'Гоблины без доспехов — ' + (n - this.bugbears) + ', багбиры — ' + this.bugbears + '.';
+                    const bugbears = replacements(n);
+                    return 'Гоблины без доспехов — ' + (n - bugbears) + ', багбиры — ' + bugbears + '.';
                 }
             };
         }
         const { members } = rollLairPopulation2(key);
         const cave = inMountains || terrain === 'underground';
         return {
-            value: lairTotal2(members), basis: 'party', lair: true, bugbears: members['багбиры'],
+            value: lairTotal2(members), basis: 'party', lair: true,
             hint: cave ? 'Пещера.' : 'Логово.',
             composition(n) {
-                // Поправка меняет только сводку. Исходный состав остаётся у плана.
+                // Для плана сохраняем исходный состав.
                 const current = n === this.value ? members : correctedGoblinLair2(n);
-                this.bugbears = (current || members)['багбиры'];
                 return current ? lairMembersHtml2(current) + '.' : null;
             },
             lairContext: { kind: cave ? 'complex' : 'choice', key, members }
@@ -8085,7 +8093,8 @@ function encounterSteps2(st) {
     if (n !== null && p.mayHaveKing && enc2El('encTrollKing').checked) lines.push('Король — 1.');
     if (changed) lines.push('<span class="muted">Число исправлено Рефери.</span>');
     const card = human ? encAdd('Людской отряд', humanCard2(st, n ?? st.numValue)) : '';
-    return card + encAdd(p.label || 'Численность', lines.join(' · '));
+    const equipment = n !== null && !changed && p.equipment ? p.equipment : '';
+    return card + encAdd(p.label || 'Численность', lines.join(' · ') + equipment);
 }
 
 function articleCaches2(tr) {
@@ -8278,9 +8287,33 @@ function partyTreasure2(st, count, parts) {
         parts.push(...satyrPipes2(count));
         return 'У каждого сатира по одной свирели.';
     }
+    const changed = count !== st.numValue;
     const lair = key === 'Дварф' ? enc2El('encDwarfLair').checked : party.lair;
-    const hasKing = key === 'Тролль' && party.mayHaveKing && enc2El('encTrollKing').checked;
-    appendPartyTreasure2(parts, key, count, party, { lair, hasKing });
+    const unknown = 'Состав уточняет Рефери. Определите добычу по статье или верните исходную численность.';
+    if (key === 'Дварф') {
+        const source = lair ? st.inlineLair?.population : party;
+        if (!source) return 'Вход в комплекс не обнаружен. Для добычи отряда снимите отметку «Добыча в логове».';
+        const members = !lair && changed ? dwarfPartyMembers2(party.members, count) : source.members;
+        if (!members && !source.personal) return unknown;
+        parts.push(...personalLoot2(source, key, lair, members));
+        return lair ? 'Учтено всё население комплекса. Личное снаряжение идёт сверх таблицы.'
+            : 'Учтён только встреченный отряд. ' + DWARF_GEAR2;
+    }
+    if (key === 'Тролль') {
+        if (changed && !party.personal) return unknown;
+        const king = party.mayHaveKing && enc2El('encTrollKing').checked;
+        return trollLootHtml2(party, lair, king, parts);
+    }
+    if (party.members && changed) return unknown;
+    let group = party;
+    if (key === 'Гоблин') {
+        if (lair) {
+            const members = changed ? correctedGoblinLair2(count) : party.lairContext.members;
+            if (!members) return unknown;
+            group = { members };
+        } else group = { bugbears: party.replacements(count) };
+    }
+    appendPartyTreasure2(parts, key, count, group, { lair });
     if (key === 'Рух') return party.gems ? 'Самоцветов в гнезде — ' + party.gems + '.' : 'Самоцветов в гнезде нет.';
     return 'Добыча по составу отряда' + (lair ? ' в логове' : '') + ' включена в ведомость.';
 }
@@ -8292,7 +8325,7 @@ function rollTrollTreasury2() {
     return [{ kind: 'coins', data: { bronze: 0, silver: 0, gold } }, { kind: 'gems', data: gems }, ...things];
 }
 
-function appendPartyTreasure2(parts, key, count, party, { lair, hasKing, includeTreasury = true }) {
+function appendPartyTreasure2(parts, key, count, party, { lair, hasKing }) {
     const members = party.members || {};
     const coins = { bronze: 0, silver: 0, gold: 0 };
     const gems = [];
@@ -8310,15 +8343,14 @@ function appendPartyTreasure2(parts, key, count, party, { lair, hasKing, include
         }
     }
     if (key === 'Гоблин') {
-        const goblins = Math.max(0, count - party.bugbears);
-        const armour = lair ? Math.floor(goblins / 5) : 0;
-        const king = lair && goblins ? 1 : 0;
-        coins.silver = rollSum(Math.max(0, goblins - armour - king), 6) + rollSum(armour, 10) * 10;
-        if (king) {
+        const unarmoured = lair ? members['гоблины без доспехов'] : count - party.bugbears;
+        const armoured = lair ? members['гоблины в кожаных доспехах'] : 0;
+        coins.bronze = rollSum(unarmoured, 6) + rollSum(armoured, 10) * 10;
+        if (members['король']) {
             coins.gold = roll(10) * 10;
             if (roll(6) <= 3) jewels += d3_2();
         }
-        if (lair) { coins.silver *= 2; coins.gold *= 2; jewels *= 2; }
+        if (lair) { coins.bronze *= 2; coins.gold *= 2; jewels *= 2; }
     } else if (key === 'Рух') {
         for (let i = 0; i < party.gems; i++) gem(1);
     } else if (key === 'Гуль') {
@@ -8354,7 +8386,6 @@ function appendPartyTreasure2(parts, key, count, party, { lair, hasKing, include
                 coins.silver += roll(10) * 500;
             }
         }
-        if (lair && includeTreasury) parts.push(...rollTrollTreasury2());
     } else if (key === 'Дварф') {
         for (let i = 0; i < members['дварфы']; i++) {
             if (lair) { coins.silver += rollSum(2, 10); if (roll(6) === 1) gem(1); }
@@ -8466,7 +8497,11 @@ function enc2Continue() {
     if (basis === 'article' && e.tr.k === 'naga') lootKey = 'naga-' + enc2El('encArtPalace').checked;
     if (basis === 'article' && e.tr.k === 'lycan') lootKey = basis;
     if (basis === 'skin' || basis === 'lair') lootKey = basis;
-    if (basis === 'party' && (['party', 'chanceCache'].includes(e?.tr?.k) || st.info.key === 'Рух')) lootKey = basis;
+    if (basis === 'party') {
+        lootKey = basis;
+        if (st.info.key === 'Дварф') lootKey += '-' + enc2El('encDwarfLair').checked;
+        if (st.encounter.mayHaveKing) lootKey += '-' + enc2El('encTrollKing').checked;
+    }
     if (lootKey && lootKey === st.encounter.lootKey) {
         enc2RefreshParty();
         return;
@@ -8511,11 +8546,9 @@ function enc2Continue() {
         parts.push({ kind: 'valuable', txt: 'шкура ' + e.tr.animal, bronze });
         treasureHtml = 'Оценка одной уже снятой шкуры.';
     } else if (basis === 'party') {
-        if (st.encounter.members && n !== st.numValue) {
-            treasureHtml = 'Численность изменена. Распределите новый состав по ступеням и определите добычу по статье.';
-        } else {
-            treasureHtml = partyTreasure2(st, n, parts);
-        }
+        treasureHtml = partyTreasure2(st, n, parts);
+        // Подсказка при неизвестном составе не должна мешать расчёту после исправления.
+        if (!parts.length && !st.encounter.lairContext?.satyrs) lootKey = null;
     } else if (basis === 'cache') {
         parts.push(...lairCacheParts2(cnt));
         treasureHtml = cachePartsHtml2(parts);
@@ -8893,7 +8926,7 @@ function lairOverviewHtml2(complex, options = {}) {
             'Для Руны Ловушек подготовьте механизм и безопасный путь. Механизм может сработать и на обитателя.');
     }
     if (key === 'Дварф') {
-        html += encAdd('Снаряжение', 'Рядовые вооружены металлом. Мастер рун носит зачарованный доспех. У владыки и короля зачарованы доспех и оружие. Руны и песни определяются по статье «Дварф».');
+        html += encAdd('Снаряжение', DWARF_GEAR2 + ' Руны и Песни определите по статье «Дварф».');
     } else if (key === 'Тролль') {
         html += encAdd('Владыки', 'Рядовые тролли без предводителя дерутся насмерть и не проверяют Мораль. Если способности владыки или короля неизвестны, он владеет искусством фэйри на 9+ по 2к6. ' +
             'Обученный владыка может заряжать существующие узоры, включая Руны Ловушек и Миража. Создавать новые узоры он может только с известными ему Рунами.');
@@ -8917,30 +8950,47 @@ function lairLootHtml2(ledger, title) {
     return '<div class="enc-step"><div class="enc-val">' + ledgerHtml2(ledger, false, title) + '</div></div>';
 }
 
+const DWARF_GEAR2 = 'У каждого дварфа помимо сокровищ из таблицы есть металлическое оружие и доспехи. У мастера рун зачарован доспех, у владыки рун и короля — доспех и оружие. Свойства определите по Приложению III.';
+
+function personalLoot2(source, key, lair, members = source.members) {
+    if (!source.personal) {
+        const parts = [];
+        appendPartyTreasure2(parts, key, lairTotal2(members), { members }, { lair });
+        source.personal = parts;
+    }
+    return source.personal;
+}
+
+function trollLootHtml2(party, lair, king, parts) {
+    // Отметка короля меняет только его долю. Исходный состав не зависит от осмотра пещер.
+    const residents = personalLoot2(party, 'Тролль', lair);
+    if (king && !party.royal) {
+        party.royal = [];
+        appendPartyTreasure2(party.royal, 'Тролль', 1, {}, { lair, hasKing: true });
+    }
+    const personal = king ? residents.concat(party.royal) : residents;
+    if (parts) parts.push(...personal);
+    if (!lair) return 'Личное имущество отряда. Серебро владык и короля учтено один раз, независимо от носителя.';
+
+    const treasury = party.treasury ??= rollTrollTreasury2();
+    if (parts) parts.push(...treasury);
+    const personalLedger = ledger2(personal);
+    const treasuryLedger = ledger2(treasury);
+    let html = '';
+    if (!parts && personalLedger.gems.count && treasuryLedger.gems.count) {
+        html = '<div class="enc-step">' + gemSummaryHtml2(ledger2([...personal, ...treasury]).gems, 'Самоцветы всего') + '</div>';
+    }
+    return html + lairLootHtml2(personalLedger, 'Личное имущество обитателей') +
+        lairLootHtml2(treasuryLedger, 'Общий клад племени') +
+        '<p class="muted">Личные сокровища лежат в комнатах и тайниках, общий клад — в кладовой племени.</p>';
+}
+
 function rollLairLoot2(complex) {
     const { key, population } = complex;
     const members = population.members;
-    const party = { members, bugbears: members['багбиры'] };
-    const count = Object.values(members).reduce((total, number) => total + number, 0);
-    const personal = [];
-    appendPartyTreasure2(personal, key, count, party, {
-        lair: true, hasKing: Boolean(members['король']), includeTreasury: false
-    });
-    const personalLedger = ledger2(personal);
-    let html = lairLootHtml2(personalLedger, 'Личное имущество обитателей');
-    if (key === 'Тролль') {
-        const treasury = rollTrollTreasury2();
-        const treasuryLedger = ledger2(treasury);
-        if (personalLedger.gems.count && treasuryLedger.gems.count) {
-            const allGems = ledger2([...personal, ...treasury]).gems;
-            html = '<div class="enc-step">' + gemSummaryHtml2(allGems, 'Самоцветы всего') + '</div>' + html;
-        }
-        html += lairLootHtml2(treasuryLedger, 'Общий клад племени') +
-            '<p class="muted">Личные сокровища лежат в комнатах и тайниках, общий клад — в кладовой племени.</p>';
-    } else if (key === 'Дварф') {
-        html += '<p class="muted">У дварфов также есть личные доспехи и оружие. Свойства зачарованного снаряжения определяются по приложению IV.</p>';
-    }
-    return html;
+    if (key === 'Тролль') return trollLootHtml2(population, true, Boolean(members['король']));
+    const personal = personalLoot2(population, key, true);
+    return lairLootHtml2(ledger2(personal), 'Личное имущество обитателей');
 }
 
 
@@ -9596,6 +9646,14 @@ function elfNobleEquipment2(label, master) {
     return text;
 }
 
+function elfEquipmentHtml2(party) {
+    const equipment = [];
+    for (let i = 1; i <= party.princes; i++) equipment.push(elfNobleEquipment2('Принц ' + i, false));
+    if (party.master) equipment.push(elfNobleEquipment2('Мастер', true));
+    return equipment.length ? '<details class="enc-cache"><summary>Снаряжение знатных эльфов · ' + equipment.length +
+        '</summary><div>' + equipment.join('<br>') + '</div></details>' : '';
+}
+
 function rollElfCastleLair2(context) {
     let party;
     if (context && context.count != null) {
@@ -9614,19 +9672,9 @@ function rollElfCastleLair2(context) {
     const lines = ['Гарнизон, если эльфы ещё не выступили в поход.'];
     if (!context?.inline) lines.push(
         'Отряд: ' + party.rowName + '. Всего ' + party.count + ' эльфов, включая магов и знатных.',
-        'Маги: ' + party.mages + '. Принцы: ' + party.princes + '. Мастер: ' + (party.master ? 'есть' : 'нет') + '.'
+        'Маги: ' + party.mages + '. Принцы: ' + party.princes + '. Мастер: ' + (party.master ? 'есть' : 'нет') + '.',
+        elfEquipmentHtml2(party) || 'Знатных эльфов с личным снаряжением в этом гарнизоне нет.'
     );
-    const populationLines = context?.inline ? [] : lines;
-    const equipment = [];
-    for (let i = 1; i <= party.princes; i++) equipment.push(elfNobleEquipment2('Принц ' + i, false));
-    if (party.master) equipment.push(elfNobleEquipment2('Мастер', true));
-    if (equipment.length) {
-        const nobles = party.princes + (party.master ? 1 : 0);
-        populationLines.push('<details class="enc-cache"><summary>Снаряжение знатных эльфов · ' + nobles +
-            '</summary><div>' + equipment.join('<br>') + '</div></details>');
-    } else {
-        populationLines.push('Знатных эльфов с личным снаряжением в этом гарнизоне нет.');
-    }
     const rolls = [
         context ? 'Гарнизон из встречи: <b>' + party.count + '</b>' :
             'Гарнизон · 2к6 = ' + party.sum + (party.extra == null ? '' : ', к6 = ' + party.extra) + ' → ' + party.rowName,
@@ -9640,7 +9688,6 @@ function rollElfCastleLair2(context) {
         members: { 'эльфы': party.count },
         rolls,
         lines,
-        populationLines: context?.inline ? populationLines : null,
         lootNote: 'Сокровища замка — по Приложению III. Число тайников определяет Рефери. Личное снаряжение знатных эльфов показано выше.'
     });
 }
