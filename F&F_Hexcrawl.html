@@ -1524,6 +1524,7 @@ div.enc-cache {
 }
 
 .step2-box > p,
+.step2-box > #encHumanPanel,
 .step2-box > #encArtPanel { grid-column: 1 / -1; }
 
 .step2-box > button { grid-column: 1 / -1; justify-self: start; }
@@ -1827,27 +1828,17 @@ div.enc-cache {
                 <input type="number" id="encCacheCount" min="1" max="10" value="1">
             </label>
         </span>
-        <span id="encHumanPanel" style="display:none;">
-            <label>Доход
-                <select id="encIncomeMode">
-                    <option value="roll">Неизвестен (2к6)</option>
-                    <option value="known">Известен</option>
-                </select>
+        <div class="controls" id="encHumanPanel" hidden>
+            <label>Положение
+                <select id="encTier"></select>
             </label>
-            <span id="encIncomeKnownWrap" style="display:none;">
-                <label>Серебряных в месяц
-                    <input type="number" id="encIncomeKnown" min="1">
-                </label>
-            </span>
+            <label>Особый доход, сер. в месяц
+                <input type="number" id="encIncomeKnown" min="0" step="0.01" placeholder="По таблице">
+            </label>
             <label>Обстановка
-                <select id="encMoneyCtx">
-                    <option value="journey">При себе, дальняя дорога (2к6 дневных)</option>
-                    <option value="local">При себе, по местным делам (к6 дневных)</option>
-                    <option value="home">Дома (к6 месячных)</option>
-                    <option value="both">Дома и при себе (дорожные деньги вычитаются)</option>
-                </select>
+                <select id="encMoneyCtx"></select>
             </label>
-        </span>
+        </div>
         <span id="encArtPanel" style="display:none;flex-basis:100%;"></span>
         <button class="action" id="encContinue" type="button">Определить логово и добычу</button>
     </div>
@@ -2013,37 +2004,27 @@ div.enc-cache {
                 </label>
             </div>
             <div class="controls" data-treasure-for="human" hidden>
+                <label>Положение
+                    <select id="treasureTier"></select>
+                </label>
                 <label>Доход
                     <select id="treasureIncomeMode">
-                        <option value="random">Неизвестен (2к6)</option>
-                        <option value="monthly">Известен месячный</option>
-                        <option value="daily">Известен дневной</option>
+                        <option value="tier">По положению</option>
+                        <option value="monthly">Указать за месяц</option>
+                        <option value="daily">Указать за день</option>
                     </select>
                 </label>
                 <label data-treasure-income="monthly" hidden>Серебряных в месяц
-                    <input id="treasureMonthly" type="number" min="0" step="0.01" value="18" required>
+                    <input id="treasureMonthly" type="number" min="0" step="0.01" required>
                 </label>
                 <label data-treasure-income="daily" hidden>Серебряных в день
-                    <input id="treasureDaily" type="number" min="0" step="0.01" value="1" required>
+                    <input id="treasureDaily" type="number" min="0" step="0.01" required>
                 </label>
                 <label data-treasure-income="daily" hidden>Оплаченных дней
                     <input id="treasurePaidDays" type="number" min="1" value="30" required>
                 </label>
-                <label data-treasure-income="monthly daily" hidden>Положение
-                    <select id="treasureTier">
-                        <option value="0">Подёнщик или слуга</option>
-                        <option value="1">Опытный работник или вооружённый спутник</option>
-                        <option value="2">Мастер, купец или управляющий</option>
-                        <option value="3">Землевладелец или богатый торговец</option>
-                    </select>
-                </label>
-                <label>Где ищут
-                    <select id="treasureMoneyCtx">
-                        <option value="journey">При себе, в дальней дороге</option>
-                        <option value="local">При себе, по местным делам</option>
-                        <option value="home">Дома</option>
-                        <option value="both">Дома и при себе</option>
-                    </select>
+                <label>Обстановка
+                    <select id="treasureMoneyCtx"></select>
                 </label>
                 <label class="check"><input id="treasureKnownMagic" type="checkbox"> Предмет уже указан в описании</label>
             </div>
@@ -2071,7 +2052,7 @@ div.enc-cache {
             </details>
         </form>
         <div id="treasureResult" class="enc-output" aria-live="polite"></div>
-        <p class="hint">Тайники, самоцветы, обычные вещи, волшебные находки, природные материалы и доступность артефактов — «Поиски Славы и Удачи» 3.3.24, приложение III. Остальные таблицы — версия 2.0, приложение IV.</p>
+        <p class="hint">Тайники, самоцветы, обычные вещи, волшебные находки, природные материалы, доступность артефактов и имущество людей — «Поиски Славы и Удачи» 3.3.24, приложение III. Остальные таблицы — версия 2.0, приложение IV.</p>
     </div>
 </section>
 
@@ -5916,36 +5897,29 @@ function skolaHoard2() {
     return h;
 }
 
-// Что при человеке (с. 120). Доход в серебряных; дневная доля = 1/30 месячного.
+// Приложение III, «Что при человеке». Месячный доход в серебряных.
 const INCOME2 = [
-    { r: [2, 5], who: 'Подёнщик, слуга', monthly: 6, magicOn: [12, 12] },
-    { r: [6, 8], who: 'Опытный работник, вооружённый спутник', monthly: 18, magicOn: [12, 12] },
-    { r: [9, 11], who: 'Мастер, купец, управляющий', monthly: 60, magicOn: [11, 12] },
-    { r: [12, 12], who: 'Землевладелец, богатый торговец', monthly: 300, magicOn: [10, 12] }
+    { r: [2, 5], who: 'Бедное', monthly: 6, magicOn: [12, 12] },
+    { r: [6, 8], who: 'Простонародное', monthly: 18, magicOn: [12, 12] },
+    { r: [9, 11], who: 'Состоятельное', monthly: 60, magicOn: [11, 12] },
+    { r: [12, 12], who: 'Знатное', monthly: 300, magicOn: [10, 12] }
 ];
-function rollIncome2() {
-    const a = roll(6), b = roll(6);
-    const tier = rangeOf(INCOME2, a + b);
-    return { roll: [a, b], sum: a + b, tier: tier };
+function rollIncome2(tierIndex = '') {
+    return tierIndex === '' ? rangeOf(INCOME2, rollSum(2, 6)) : INCOME2[tierIndex];
 }
-// ctx: journey — дальняя дорога (2к6 дневных), local — по местным делам (к6 дневных),
-// home — дома (к6 месячных), both — дома и при себе (дорожные деньги вычитаются).
-function humanMoney2(monthly, ctx) {
-    const daily = monthly / 30;
-    const out = { monthly: monthly, daily: daily, ctx: ctx };
+// Сначала переводим ставку в бронзовые. Дневную долю округляем только после броска.
+function humanMoney2(silver, ctx, paidDays = 1) {
+    const monthly = Math.round(silver * 100) * paidDays;
+    const out = { monthly, ctx };
     if (ctx === 'home' || ctx === 'both') {
-        const r = roll(6);
-        out.homeRoll = r;
-        out.home = Math.round(r * monthly * 100) / 100;
+        out.homeRoll = roll(6);
+        out.home = monthly * out.homeRoll;
     }
     if (ctx === 'journey' || ctx === 'local' || ctx === 'both') {
-        const n = ctx === 'local' ? 1 : 2;
-        const r = rollSum(n, 6);
-        out.travelRoll = r; out.travelDice = n;
-        out.travelExact = r * daily;
-        out.travel = Math.round(r * daily);
+        out.travelRoll = rollSum(ctx === 'local' ? 1 : 2, 6);
+        out.travel = Math.floor(monthly * out.travelRoll / 30);
     }
-    if (ctx === 'both') out.homeAfter = Math.round((out.home - out.travel) * 100) / 100;
+    if (ctx === 'both') out.homeAfter = out.home - out.travel;
     return out;
 }
 function humanMagic2(tier, magicRoll = rollMagic2) {
@@ -6467,11 +6441,11 @@ function initTreasure2() {
         case 'statue': return treasureCard2(rollStatueEffect2());
         case 'human': {
             const mode = el('IncomeMode').value;
-            const income = mode === 'random' ? rollIncome2() : null;
-            const tier = income ? income.tier : INCOME2[Number(el('Tier').value)];
-            const monthly = income ? tier.monthly : mode === 'monthly' ? el('Monthly').valueAsNumber
-                : Math.round(el('Daily').valueAsNumber * el('PaidDays').valueAsNumber * 100) / 100;
-            const money = humanMoney2(monthly, el('MoneyCtx').value);
+            const tier = rollIncome2(el('Tier').value);
+            const rate = mode === 'daily' ? el('Daily').valueAsNumber
+                : mode === 'monthly' ? el('Monthly').valueAsNumber : tier.monthly;
+            const days = mode === 'daily' ? el('PaidDays').valueAsNumber : 1;
+            const money = humanMoney2(rate, el('MoneyCtx').value, days);
             const itemKnown = el('KnownMagic').checked;
             const item = itemKnown ? null : humanMagic2(tier, magic);
             return humanHtml2(money, item, tier, fullMagicHtml2) + (itemKnown ? '<br>Магический предмет указан в описании.' : '');
@@ -6759,9 +6733,14 @@ function hoardHtml2(h, title) {
 }
 
 function humanHtml2(m, magic, tier, renderMagic = magicLine2) {
-    const lines = [tier.who + '. Месячный доход: <b>' + fmtNum(m.monthly) + ' сер.</b>'];
-    if (m.home != null) lines.push('Имущество дома: <b>' + fmtNum(m.homeAfter ?? m.home) + ' сер.</b>');
-    if (m.travel != null) lines.push('При себе: <b>' + fmtNum(m.travel) + ' сер.</b>');
+    const lines = ['Положение: <b>' + tier.who.toLowerCase() + '</b>. Месячный доход: <b>' +
+        fmtNum(m.monthly / 100).replace('.', ',') + ' сер.</b>'];
+    if (m.home != null) {
+        const where = m.homeAfter == null ? 'Имущество дома' : 'Всего дома и при себе';
+        lines.push(where + ' (деньги, инструменты и запасы): <b>' + fmtBronze2(m.home) + '</b>');
+    }
+    if (m.travel != null) lines.push('При себе: <b>' + fmtBronze2(m.travel) + '</b>');
+    if (m.homeAfter != null) lines.push('Остаётся дома: <b>' + fmtBronze2(m.homeAfter) + '</b>');
     if (magic?.item?.detail?.missing) lines.push(renderMagic(magic.item));
     else if (magic) lines.push('Магический предмет: ' + (magic.ok ? renderMagic(magic.item) : 'нет.'));
     return lines.join('<br>');
@@ -7891,7 +7870,7 @@ function enc2ConfigureStep2() {
     opts.push(['cache', 'Обычный тайник (приложение III)']);
     opts.push(['young', 'Клад юного дракона (джинн, нага, ракшас)']);
     if (info.kind === 'dragon') opts.push(['dragon', 'Клад дракона по возрасту']);
-    opts.push(['human', 'Что при человеке (приложение IV)']);
+    opts.push(['human', 'Что при человеке (приложение III)']);
     const e = info.kind === 'creature' ? BESTIARY2[info.key] : null;
     const tr = e ? e.tr : null;
     const articleKinds = ['anakim', 'naga', 'lycan', 'unicorn', 'hind', 'nemean'];
@@ -7949,21 +7928,16 @@ function enc2ConfigureStep2() {
     const human = info.kind === 'human';
     enc2El('encNumLabel').textContent = st.encounter.label || (st.numValue === '' ? 'Численность' : 'Поправка численности');
     enc2El('encNumHelp').hidden = human;
-    if (human) {
-        enc2El('encIncomeMode').value = 'roll';
-        enc2El('encIncomeKnown').value = '';
-        enc2El('encMoneyCtx').value = 'journey';
-        syncEncIncome();
-    }
+    enc2El('encTier').value = '';
+    enc2El('encIncomeKnown').value = '';
+    enc2El('encMoneyCtx').value = 'journey';
     enc2SyncBasis();
 }
 
 function enc2SyncBasis() {
     const b = enc2El('encTreasureBasis').value;
     enc2El('encCacheCountWrap').style.display = b === 'cache' ? '' : 'none';
-    const hp = enc2El('encHumanPanel');
-    hp.style.display = b === 'human' ? 'inline-flex' : 'none';
-    hp.style.gap = '14px'; hp.style.flexWrap = 'wrap'; hp.style.alignItems = 'center';
+    enc2El('encHumanPanel').hidden = b !== 'human';
     const art = enc2El('encArtPanel');
     const showArt = (b === 'article' || b === 'party') && art.innerHTML;
     art.style.display = showArt ? 'inline-flex' : 'none';
@@ -8484,24 +8458,14 @@ function enc2Continue() {
         parts.push({ kind: 'hoard', data: h });
         treasureHtml = hoardHtml2(h, 'Клад Ско’лы (фиксированный)');
     } else if (basis === 'human') {
-        const known = enc2El('encIncomeMode').value === 'known';
-        let monthly, tier;
-        if (known) {
-            monthly = parseInt(enc2El('encIncomeKnown').value);
-            if (!monthly || monthly < 1) { alert('Укажите месячный доход в серебряных.'); return; }
-            tier = INCOME2[0];
-            for (let i = 0; i < INCOME2.length; i++) if (monthly >= INCOME2[i].monthly) tier = INCOME2[i];
-        } else {
-            tier = rollIncome2().tier;
-            monthly = tier.monthly;
-        }
-        const ctx = enc2El('encMoneyCtx').value;
-        const m = humanMoney2(monthly, ctx);
+        const income = enc2El('encIncomeKnown');
+        if (!income.reportValidity()) return;
+        const tier = rollIncome2(enc2El('encTier').value);
+        const monthly = income.value === '' ? tier.monthly : income.valueAsNumber;
+        const m = humanMoney2(monthly, enc2El('encMoneyCtx').value);
         const magic = human && st.encounter.caster ? null : humanMagic2(tier);
         treasureHtml = 'Личное имущество на одного человека.<br>' + humanHtml2(m, magic, tier);
-        if (m.home != null && ctx === 'home') parts.push({ kind: 'coins', data: { bronze: 0, silver: m.home, gold: 0 } });
-        if (m.travel != null && (ctx === 'journey' || ctx === 'local')) parts.push({ kind: 'coins', data: { bronze: 0, silver: m.travel, gold: 0 } });
-        if (ctx === 'both') parts.push({ kind: 'coins', data: { bronze: 0, silver: m.homeAfter, gold: 0 } });
+        if (m.travel) parts.push({ kind: 'coins', data: { bronze: m.travel, silver: 0, gold: 0 } });
         if (magic && magic.ok) parts.push({ kind: 'magic', data: magic.item });
     } else if (basis === 'article') {
         const tr = e.tr;
@@ -8555,7 +8519,7 @@ function enc2Continue() {
         const L = ledger2(parts);
         st.result = { ledger: L };
         steps.push(encAdd('Добыча', treasureHtml));
-        steps.push(encAdd('Ведомость (приложение IV)', ledgerHtml2(L, true, 'Итого')));
+        steps.push(encAdd(basis === 'human' ? 'Ведомость' : 'Ведомость (приложение IV)', ledgerHtml2(L, true, 'Итого')));
     } else {
         steps.push(encAdd('Добыча', treasureHtml));
     }
@@ -9855,11 +9819,15 @@ document.getElementById('encTerrain').addEventListener('change', syncEncTerrain)
 document.getElementById('encRoad').addEventListener('change', syncEncPassInfo2);
 syncEncTerrain();
 
-function syncEncIncome() {
-    document.getElementById('encIncomeKnownWrap').style.display = document.getElementById('encIncomeMode').value === 'known' ? '' : 'none';
+for (const prefix of ['enc', 'treasure']) {
+    document.getElementById(prefix + 'Tier').innerHTML = '<option value="">Неизвестно (2к6)</option>' +
+        INCOME2.map((tier, i) => '<option value="' + i + '">' + tier.who + ' · ' + tier.monthly + ' сер./мес.</option>').join('');
+    document.getElementById(prefix + 'MoneyCtx').innerHTML =
+        '<option value="journey">В дальнем путешествии</option>' +
+        '<option value="local">В родных местах</option>' +
+        '<option value="home">Дома</option>' +
+        '<option value="both">Дома, включая деньги в пути</option>';
 }
-document.getElementById('encIncomeMode').addEventListener('change', syncEncIncome);
-syncEncIncome();
 
 document.getElementById('encTreasureBasis').addEventListener('change', enc2SyncBasis);
 document.getElementById('encButton').addEventListener('click', enc2Run);

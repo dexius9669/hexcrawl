@@ -94,6 +94,17 @@ and agree on substantial UI changes with the author first.
 - **Human encounters** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
   «Люди». Use the five articles, direct civilian names, wilderness occupations
   and the manual «Воинский отряд» (city). Settlement encounters remain manual.
+- **Personal property** — 3.3.24 XIX, Appendix III, «Что при человеке»,
+  and Appendix I, «Люди» and «Заклинатель». Both tabs use `INCOME2` for
+  one person. Roll 2d6 once for unknown standing. A custom income changes
+  only the amount. Convert silver to whole bronze before multiplying by
+  paid days. In `humanMoney2` all amounts are bronze. For carried cash,
+  floor the product of monthly income and the roll divided by 30.
+  In combined mode show total property, travel cash and the balance at
+  home. Only carried cash enters ledger coins. Keep household property
+  outside load and sale. Skip known items and the caster party’s repeat
+  check even if all its 9+ rolls failed. Use a direct category roll on
+  success and preserve artifact availability for detailed items.
 - **Goblin and svartalf lairs** — «Поиски Славы и Удачи» 3.3.24 XIX,
   Appendix I, «Гоблин», «Багбир», «Чёрный эльф (свартальв)» and
   «Пещерные комплексы фэйри». Both tabs use the same population roll.
