@@ -1892,20 +1892,23 @@ div.enc-cache {
             </div>
             <div class="tool-block">
                 <h4>Проверка направления</h4>
+                <p class="hint">В начале дня пути Рефери тайно проверяет направление. На дороге, на реке, в знакомой местности или при однозначном ориентире выберите «Без проверки».</p>
                 <div class="toolbar">
-                    <label>Местность
+                    <label>Условия пути
                         <select id="lostTerrain">
-                            <option value="clear">Открытая местность</option>
-                            <option value="woods">Лес</option>
-                            <option value="river">Река</option>
-                            <option value="swamp">Болото или джунгли</option>
-                            <option value="mountains">Горы</option>
-                            <option value="desert">Пустыня</option>
+                            <option value="2">Обычная местность</option>
+                            <option value="3">Пустыня или болото</option>
+                            <option value="0">Без проверки</option>
+                        </select>
+                    </label>
+                    <label>Исходное направление
+                        <select id="lostDirection">
+                            <option value="" disabled selected>Выберите направление</option>
                         </select>
                     </label>
                     <button class="tool-btn" id="lostButton" type="button">Проверить направление</button>
                 </div>
-                <div id="lostResult" class="travel-output">Выберите местность и запустите проверку направления.</div>
+                <div id="lostResult" class="travel-output" aria-live="polite">Выберите условия пути и направление отряда.</div>
             </div>
         </div>
     </details>
@@ -1949,7 +1952,7 @@ div.enc-cache {
                             <option value="Циклоп">Циклоп — пещера</option>
                             <option value="Минотавр">Минотавр — лабиринт</option>
                             <option value="Грифон">Грифон — гнездо</option>
-                            <option value="Рух">Рух — встреча в горах или на высоком пустынном плато</option>
+                            <option value="Рух">Рух — горы или плато</option>
                             <option value="Тэнгу">Тэнгу — город на деревьях</option>
                             <option value="Нимфа">Нимфа — владения или замок</option>
                             <option value="Дриада">Дриада — роща</option>
@@ -4753,7 +4756,7 @@ function encAdd(label, html) {
 }
 
 /* ================= ENCOUNTER GENERATOR ================= */
-// Путешествия — «Поиски Славы и Удачи» 2.0, «Исследование Дикой Местности» (с. 35–36).
+// Базовые скорости перехода — «Поиски Славы и Удачи» 2.0 (с. 35–36).
 
 // «Поиски Славы и Удачи» 3.3.24 XIX, приложение I. Суммы 2–12 на 2к6.
 // pair и triple — равновероятные варианты. Время ограничивает последний вариант.
@@ -8902,6 +8905,8 @@ function enc2Continue() {
     // Численность влияет только на первый расчёт. У новой встречи свой результат.
     let lootKey = null;
     if (basis === 'cache' && st.encounter.basis === 'cache') lootKey = 'cache-' + cnt;
+    if (basis === 'young' && st.encounter.basis === 'young') lootKey = basis;
+    if (basis === 'article' && e.tr.k === 'anakim' && st.encounter.lair) lootKey = basis;
     if (basis === 'article' && e.tr.k === 'naga') lootKey = 'naga-' + enc2El('encArtPalace').checked;
     if (basis === 'article' && e.tr.k === 'lycan') lootKey = basis;
     if (basis === 'skin' || basis === 'lair') lootKey = basis;
@@ -9063,16 +9068,21 @@ function lairPlaceHandler() {
         (sixths === 6 ? ' (противоположный край)' : '') + '.';
 }
 
-const LOST = {
-    clear: 1, woods: 2, river: 1, swamp: 3, mountains: 2, desert: 3
-};
-
+// 3.3.24 XIX, «Исследование Дикой Местности» → «Ход».
 function lostHandler() {
     const out = document.getElementById('lostResult');
-    const threshold = LOST[document.getElementById('lostTerrain').value];
-    out.innerHTML = roll(6) <= threshold
-        ? 'Отряд заблудился. Фактическое направление — <b>' + rollDirection() + '</b>.'
-        : 'Отряд идёт в нужном направлении.';
+    const threshold = Number(document.getElementById('lostTerrain').value);
+    const course = document.getElementById('lostDirection').value;
+    if (!threshold) {
+        out.textContent = 'Проверка не требуется.';
+    } else if (!course) {
+        out.textContent = 'Выберите исходное направление отряда.';
+    } else if (roll(6) <= threshold) {
+        const other = DIRECTIONS.filter(direction => direction !== course);
+        out.innerHTML = 'Отряд заблудился. Фактическое направление — <b>' + other[roll(5) - 1] + '</b>.';
+    } else {
+        out.textContent = 'Отряд идёт в нужном направлении.';
+    }
 }
 
 /* ================= HEX-FILL ROLL LOG ================= */
@@ -9833,17 +9843,18 @@ function rollRukhGems2() {
 function rollRukhLair2(context) {
     const birds = context ?? rollRukh2(true);
     const { stageRoll, stage, count, composition, care } = birds;
+    const place = 'Встреча в горах или на высоком пустынном плато.';
     if (!stage) return lairCard2({
         key: 'Рух',
         title: 'Встреча с рухом',
         members: { 'птицы': count },
         rolls: ['Встреча · ' + fmtRoll2(stageRoll)],
-        lines: [composition, BESTIARY2['Рух'].tr.note],
+        lines: [place, composition, BESTIARY2['Рух'].tr.note],
         lootNote: 'Гнездо не обнаружено.'
     });
     const { gemRoll, gemCount } = context?.inline || context?.gemCount != null ? context : rollRukhGems2();
     const members = { 'птицы': count };
-    const lines = context?.inline ? ['Пара возвращается в одно и то же гнездо.'] : [composition, care, BESTIARY2['Рух'].tr.note,
+    const lines = context?.inline ? ['Пара возвращается в одно и то же гнездо.'] : [place, composition, care, BESTIARY2['Рух'].tr.note,
         gemCount ? 'Самоцветов в гнезде — ' + gemCount + '.' : 'Самоцветов в гнезде нет.'
     ].filter(Boolean);
     return lairCard2({
@@ -10324,6 +10335,9 @@ document.getElementById('encDragonButton').addEventListener('click', enc2DragonM
 
 document.getElementById('dirButton').addEventListener('click', dirHandler);
 document.getElementById('lairPlaceButton').addEventListener('click', lairPlaceHandler);
+for (const direction of DIRECTIONS) {
+    document.getElementById('lostDirection').add(new Option(direction, direction));
+}
 document.getElementById('lostButton').addEventListener('click', lostHandler);
 
 document.getElementById('rollButton').addEventListener('click', rollOneHex);

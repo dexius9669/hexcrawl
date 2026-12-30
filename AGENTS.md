@@ -139,8 +139,10 @@ and agree on substantial UI changes with the author first.
   only in the mountains and give a conditional hint without terrain.
   Use `rollCompanions2` per dryad or nymph and `rollRukh2` for both tabs.
   Preserve each chick’s sex, size and wounds. A lone adult has no discovered
-  nest. Only patrols get tengu reinforcements. Use one multiplier for the
-  captive ifrit’s wounds, tension limit and hoard.
+  nest. Keep the roc option short in «Обитатели» to avoid horizontal
+  scrolling in mobile WebKit. Give the full terrain condition on both
+  standalone cards. Only patrols get tengu reinforcements. Use one
+  multiplier for the captive ifrit’s wounds, tension limit and hoard.
 - **Party and lair treasure** — 3.3.24 XIX, Appendix I, «Багбир»,
   «Гоблин», «Дварф», «Тролль», «Фея», «Эльф», and Appendix III for
   individual finds. Use the encounter’s `party` basis even when the
@@ -222,7 +224,15 @@ and agree on substantial UI changes with the author first.
   «Украшения». For sale examples see «Оценщик» and Appendix VI,
   «Торговля и промыслы». The referee determines the buyer, which goods
   can be sold and the local price of each batch.
-- **Travel** still uses *«Поиски Славы и Удачи» 2.0*,
+- **Getting lost** — 3.3.24 XIX, «Исследование Дикой Местности» → «Ход».
+  At the start of the day in unfamiliar terrain, roll a secret d6.
+  The party gets lost on 1–2, or 1–3 in deserts and swamps. The referee
+  selects «Без проверки» for roads, rivers, familiar terrain or clear
+  landmarks. Skip all dice in this case. Otherwise require a course before
+  rolling. On failure choose uniformly among the five other directions.
+  Keep the six-way random direction and lair placement independent, along
+  with the «По дороге» checkbox for movement and encounters.
+- **Base travel speeds** still use *«Поиски Славы и Удачи» 2.0*,
   «Исследование Дикой Местности» (pp. 35–36). The source ODT lives **outside**
   this repo, in the book working folder
   `Документы/DnD_Materials/Рулбуки/seekingfamenfortune/Поиски Славы и Удачи_2.0.odt`;
@@ -389,6 +399,10 @@ separate from rendering so they can be tested with forced dice.
   has one separately appraised 5,000-silver stone and, in the palace, one
   hoard. The anakim castle replaces carried cash and gems with a step-20
   «Любовь» hoard. Reuse the encounter’s location answer.
+  In `enc2Continue`, reuse the displayed hoard via `lootKey` for the
+  anakim castle and for `young` when the encounter itself sets that basis
+  (djinn, ifrit, rakshasa). Leave manual hoards and the anakim's carried
+  wealth outside this check.
 - Gorynych's head count is a referee input. Lun/lindwurm follow their
   article clauses. Never roll a random variety on top of a named creature.
 - Cache: the first d6 is the **column**, the second the **row**; a six counts
@@ -472,7 +486,8 @@ separate from rendering so they can be tested with forced dice.
   state also moves each object to the nearest fine cell. PNG export uses fine
   mode in detail mode for maps up to 20×20 (the 5×5 default) and parent mode
   otherwise; fine numbers appear only for the selected parent. Markdown includes
-  all positions and painted cells.
+  all positions and painted cells. For maps from XVIII, use JSON import.
+  The app does not read `psiu:map:XVIII` or preserve `poi` numbers.
 - `generateSettlement` returns `type` (`farm`/`hamlet`/`village`/`city`/
   `cityLarge`) and `fort`, not an emoji. The roll log uses the population text
   and a `[замок]`/`[твердыня]`/`[стена]` suffix; do not restore `settlement.icon`.
