@@ -1233,6 +1233,11 @@ canvas { display: block; cursor: pointer; }
     font-size: var(--text-md);
 }
 
+#encTown { display: contents; }
+#encounterTab .toolbar > * { min-width: 0; max-width: 100%; }
+#encounterTab .toolbar button { white-space: normal; height: auto; min-height: var(--control-h); }
+#encReactionMod { width: 5rem; }
+
 /* Шаг 2 встречи */
 .step2-box {
     display: grid;
@@ -1787,9 +1792,26 @@ div.enc-cache {
                 <option value="coast">Побережье</option>
                 <option value="rivers">Реки и озёра</option>
                 <option value="swamp">Болото</option>
-                <option value="manual">Свой вариант (город, океан…)</option>
+                <option value="city">Город</option>
+                <option value="village">Деревня</option>
+                <option value="manual">Свой вариант (океан…)</option>
             </select>
         </label>
+        <div id="encTown" class="controls" hidden>
+            <label>Район
+                <select id="encDistrict"></select>
+            </label>
+            <label>Время суток
+                <select id="encPeriod">
+                    <option value="day">День</option>
+                    <option value="night">Ночь</option>
+                </select>
+            </label>
+            <label class="check"><input type="checkbox" id="encThreat"> Угрожающий отряд</label>
+            <label class="check" hidden><input type="checkbox" id="encWealthy"> Явно состоятельный (+1)</label>
+            <label class="check" hidden><input type="checkbox" id="encForeign"> Явный чужеземец (+1)</label>
+            <span id="encVillageHint" class="hint" hidden>Выберите место по его назначению. Богатый квартал и склады доступны, если они есть в деревне.</span>
+        </div>
         <span id="encDailyWrap">
             <label>Способ движения
                 <select id="encMethod">
@@ -1812,7 +1834,7 @@ div.enc-cache {
     </div>
 
     <div class="enc-output" id="encOutput">
-        <p class="hint">Выберите местность, способ движения и дорогу, затем нажмите «Определить встречу». Одна дневная проверка к6 решает, была ли встреча; при промахе расчёт завершается без броска по столбцу обитателей. Для города и открытого океана («Свой вариант») встреча задаётся вручную.</p>
+        <p class="hint">Выберите место и нажмите «Определить встречу». В Дикой Местности встречу проверяют раз в день на к6. В городе и деревне бросают 2к6, частоту проверок определяет Рефери.</p>
     </div>
 
     <div class="step2-box" id="encStep2" style="display:none;">
@@ -6950,6 +6972,7 @@ function humanCard2(st, n) {
     lines.push('За раунд на суше — ' + speed.join(', ') + '.');
 
     let unclear = changed && !!(p.goods || p.caster);
+    if (st.town?.note) lines.push(st.town.note);
     if (p.caster) lines.push(...casterLines2(p.caster, changed));
     if (p.goods && !changed) {
         lines.push('Купцов — ' + p.goods.length + ', охранников — ' + p.fighters + '.');
@@ -7966,10 +7989,14 @@ function enc2ConfigureStep2() {
     if (tr && tr.k === 'naga') enc2El('encArtPalace').checked = Boolean(st.encounter.palace);
     const human = info.kind === 'human';
     enc2El('encNumLabel').textContent = st.encounter.label || (st.numValue === '' ? 'Численность' : 'Поправка численности');
-    enc2El('encNumHelp').hidden = human;
+    const local = !!st.town && !st.town.original;
+    enc2El('encNumHelp').hidden = human || local;
+    basisEl.parentElement.hidden = local;
+    enc2El('encContinue').hidden = local && !human;
+    enc2El('encContinue').textContent = local ? 'Имущество одного человека' : 'Определить логово и добычу';
     enc2El('encTier').value = '';
     enc2El('encIncomeKnown').value = '';
-    enc2El('encMoneyCtx').value = 'journey';
+    enc2El('encMoneyCtx').value = local ? 'local' : 'journey';
     enc2SyncBasis();
 }
 
@@ -8007,8 +8034,11 @@ function enc2RenderStep1(redrawLair = true) {
         }
         service.push(encAdd('Время встречи', 'К6 = ' + d.timeRoll + ' → <b>' + st.time + '</b>.'));
     }
-    if (st.manual && st.info?.kind !== 'human') {
-        main.push(encAdd('Встреча задана Рефери', '<b>' + esc2(st.inhabitant) + '</b>. Для города и открытого океана в приложении I нет столбцов — местную встречу определяет Рефери.'));
+    if (st.town) {
+        main.push(townResult2(st));
+        service.push(...st.town.log);
+    } else if (st.manual && st.info?.kind !== 'human') {
+        main.push(encAdd('Встреча задана Рефери', '<b>' + esc2(st.inhabitant) + '</b>. Местную встречу определяет Рефери.'));
     } else if (st.cellState) {
         if (st.inhabitant && !st.info && !st.contextQuestion) {
             main.push(encAdd('Обитатель', '<b>' + esc2(st.inhabitant) + '</b>'));
@@ -8040,8 +8070,11 @@ function enc2RenderStep1(redrawLair = true) {
         main.push(encAdd('Обстановка встречи', '<b>' + st.inhabitant + '</b>. ' + st.contextQuestion +
             ' <button class="tool-btn" onclick="enc2PickContext(true)">Да</button> <button class="tool-btn" onclick="enc2PickContext(false)">Нет</button>'));
     }
+    const actionsOpen = st.town && st.step1snapshot && enc2El('townActions')?.open;
+    if (st.town) main.push(townActions2(st));
     st.step1snapshot = main.join('') + enc2ServiceBlock(service);
     enc2El('encOutput').innerHTML = st.step1snapshot + (st.step2html || '');
+    if (actionsOpen && enc2El('townActions')) enc2El('townActions').open = true;
     if (redrawLair && st.step2html) enc2RefreshLair2(st);
     enc2El('encStep2').style.display = st.info && !chooseLair ? '' : 'none';
 }
@@ -8109,7 +8142,7 @@ function encounterSteps2(st) {
     }
     if (n !== null && p.mayHaveKing && enc2El('encTrollKing').checked) lines.push('Король — 1.');
     if (changed) lines.push('<span class="muted">Число исправлено Рефери.</span>');
-    const card = human ? encAdd('Людской отряд', humanCard2(st, n ?? st.numValue)) : '';
+    const card = human ? encAdd(st.town ? 'Встреча' : 'Людской отряд', humanCard2(st, n ?? st.numValue)) : '';
     const equipment = n !== null && !changed && p.equipment ? p.equipment : '';
     return card + encAdd(p.label || 'Численность', lines.join(' · ') + equipment);
 }
@@ -8169,6 +8202,11 @@ function enc2Finalize() {
         pf.rolls = articleCaches2(creature.tr).rolls;
         pf.basis = pf.rolls ? 'cache' : pf.lairContext?.satyrs ? 'party' : 'none';
     }
+    enc2SetParty(pf);
+}
+
+function enc2SetParty(pf) {
+    const st = enc2State;
     st.encounter = pf;
     st.numValue = pf.value;
     enc2El('encNum').value = pf.value;
@@ -8205,11 +8243,300 @@ function enc2SubToggle(on) {
     enc2Finalize();
 }
 
+// «Исследование Поселений», XIX. Столбцы общие для города и деревни.
+const DISTRICTS2 = {
+    'Кладбище': { day: 12, night: 10, cells: [
+        'Сверхъестественное существо', 'Животные', 'Смотритель / могильщики', 'Погребальная процессия', 'Горожане / чужеземцы', 'Преступники / стража', 'Толпа / иное'
+    ] },
+    'Главная улица': { day: 12, night: 11, cells: [
+        'Заклинатель', 'Нищие', 'Горожане', 'Торговцы', 'Горожане / чужеземцы', 'Преступники / вербовщик', 'Воинский отряд / иное'
+    ] },
+    'Рынок / лавки': { day: 10, night: 11, cells: [
+        'Заклинатель', 'Животные', 'Торговцы', 'Нищие', 'Горожане / стража', 'Преступники / вербовщик', 'Толпа / иное'
+    ] },
+    'Военный район': { day: 9, night: 10, cells: [
+        'Заклинатель', 'Командир', 'Стража', 'Стража', 'Воинский отряд', 'Торговцы / вербовщик', 'Преступники / иное'
+    ] },
+    'Бедный квартал': { day: 11, night: 9, cells: [
+        'Заклинатель', 'Нищие', 'Горожане / крестьяне', 'Уличная шайка', 'Животные / толпа', 'Преступники / чужеземцы', 'Вербовщик / иное'
+    ] },
+    'Улица бедного квартала': { day: 11, night: 10, cells: [
+        'Заклинатель', 'Нищие / стража', 'Горожане', 'Преступники', 'Уличная шайка / чужеземцы', 'Вербовщик / животные', 'Толпа / иное'
+    ] },
+    'Частный дом': { day: 10, night: 9, cells: [
+        'Преступники', 'Животные', 'Слуги', 'Член семьи владельца', 'Посетители / торговцы', 'Уличная шайка / толпа', 'Стража / иное'
+    ] },
+    'Частная комната': { day: 11, night: 12, cells: [
+        'Сверхъестественное существо', 'Заклинатель / животные', 'Слуги / частная охрана', 'Посетитель', 'Торговец / вербовщик', 'Гонец / преступники', 'Иное'
+    ] },
+    'Общественное здание': { day: 10, night: 12, cells: [
+        'Заклинатель', 'Нищие', 'Стража', 'Служащие', 'Горожане / чужеземцы', 'Преступники / торговцы', 'Сборщик податей / игрок / иное'
+    ] },
+    'Богатый квартал': { day: 11, night: 10, cells: [
+        'Заклинатель', 'Знатный горожанин', 'Стража', 'Торговцы', 'Нищие / горожане', 'Преступники / вербовщик', 'Животные / иное'
+    ] },
+    'Таверна / постоялый двор': { day: 10, night: 9, cells: [
+        'Заклинатель', 'Азартный игрок / пьяница', 'Горожане', 'Нищие', 'Служащие / чужеземцы', 'Преступники / вербовщик', 'Драка / иное'
+    ] },
+    'Район складов / порт': { day: 10, night: 9, cells: [
+        'Уличная шайка', 'Частная охрана / стража', 'Горожане', 'Торговцы', 'Животные / чужеземцы', 'Преступники / нищие', 'Вербовщик / иное'
+    ] },
+};
+const TOWN_REASONS2 = [
+    [2, 'Принял Персонажа за другого человека'],
+    [3, 'Оскорблён словами или поведением Персонажа'],
+    [5, 'Хвастовство, желание произвести впечатление или спровоцировать ссору'],
+    [6, 'Просьба о помощи'],
+    [8, 'Любопытство'],
+    [9, 'Заинтересован услышанным разговором'],
+    [10, 'Деловое предложение'],
+    [11, 'Предложение работы'],
+    [12, 'Желает сообщить важные или тайные сведения'],
+];
+const TOWN_SERVICE2 = [
+    [2, 'Тайное поручение', 'Убийство по найму'],
+    [4, 'Военно-морская служба', 'Морское путешествие'],
+    [6, 'Служба в войске', 'Охрана каравана'],
+    [7, 'Гарнизонная служба', 'Служба в частной охране'],
+    [9, 'Служба в страже', 'Служба телохранителем'],
+    [10, 'Доставка донесения', 'Доставка послания'],
+    [11, 'Разведка', 'Запугивание или применение силы'],
+    [12, 'Особое поручение', 'Особое поручение'],
+];
+const TOWN_NIGHT2 = {
+    'Кладбище': ['Погребальная процессия', 'Духи', 'Мертвецы'],
+    'Главная улица': ['Торговцы', 'Стража', 'Преступники', 'Уличная шайка'],
+    'Рынок / лавки': ['Торговцы', 'Сторожа', 'Преступники'],
+    'Военный район': ['Воинский отряд', 'Патруль'],
+    'Частная комната': ['Посетитель', 'Преступники', 'Сверхъестественное существо'],
+    'Богатый квартал': ['Торговцы', 'Стража', 'Частная охрана'],
+    'Район складов / порт': ['Торговцы', 'Сторожа', 'Контрабандисты', 'Преступники']
+};
+const VILLAGE_PLACES2 = {
+    'Военный район': 'Замок, гарнизон или пост стражи',
+    'Бедный квартал': 'Жилища крестьян',
+    'Улица бедного квартала': 'Улица у жилищ крестьян',
+    'Общественное здание': 'Храм, усадьба или замок'
+};
+const TOWN_ANIMALS2 = [
+    ['Необычное животное'], ['Осёл', 1], ['Мул', 1], ['Лошадь', 1],
+    ['Кошки', 'к3'], ['Собаки', 'к6'], ['Крысы', '2к6'], ['Собаки', '2к6'],
+    ['Крысы', 'к6'], ['Кошка', 1], ['Необычное животное']
+];
+const TOWN_NOTES2 = {
+    'Частная охрана': 'Подготовленные воины на службе у частного лица или сообщества.',
+    'Чужеземцы': 'Путешественники, купцы, паломники и другие приезжие. Возможны спутники или охрана.',
+    'Вербовщик': 'Ищет людей для службы или поручения. Условия найма определяет Рефери.',
+    'Знатный местный житель': 'Если такой житель есть в деревне.',
+    'Иное': 'Происшествие определяет Рефери.'
+};
+
+function poorDistrict2(place) {
+    return place === 'Бедный квартал' || place === 'Улица бедного квартала';
+}
+
+function townCell2(place, sum) {
+    const row = [2, 4, 6, 7, 9, 11, 12].findIndex(end => sum <= end);
+    return DISTRICTS2[place].cells[row];
+}
+
+function townRun2(st) {
+    const place = enc2El('encDistrict').value;
+    const night = enc2El('encPeriod').value === 'night';
+    st.time = night ? 'ночь' : 'день';
+    const target = night ? DISTRICTS2[place].night : DISTRICTS2[place].day;
+    const bonus = poorDistrict2(place) ? Number(enc2El('encWealthy').checked) + Number(enc2El('encForeign').checked) : 0;
+    const check = rollSum(2, 6);
+    const scare = check + bonus >= target && enc2El('encThreat').checked ? roll(6) : null;
+    const hit = check + bonus >= target && (scare === null || scare >= 4);
+    const district = (st.col === 'village' && VILLAGE_PLACES2[place]) || place;
+    const town = st.town = { village: st.col === 'village', district, hit, extras: {}, log: [] };
+    town.log.push(encAdd('Проверка встречи', 'Порог ' + target + '+. 2к6 = ' + check +
+        (bonus ? ' + ' + bonus + ' = ' + (check + bonus) : '') + '.'));
+    if (scare !== null) town.log.push(encAdd('Угрожающий отряд', 'К6 = ' + scare +
+        (hit ? '. Встреча состоится.' : '. Отряд отпугнул окружающих.')));
+    if (!hit) return enc2RenderStep1();
+
+    st.sum = rollSum(2, 6);
+    const cell = townCell2(place, st.sum);
+    town.log.push(encAdd('Характер встречи', '2к6 = ' + st.sum + ' → ' + cell + '.'));
+    const swap = night && TOWN_NIGHT2[place];
+    if (swap && swap[0] === cell) {
+        return townChoice2(swap.slice(1), 'Ночная встреча', [cell]);
+    }
+    town.tavern = night && place === 'Таверна / постоялый двор';
+    const options = cell.split(' / ').map(s => s[0].toUpperCase() + s.slice(1));
+    if (options.length > 1) return townChoice2(options, 'Выбор по обстановке');
+    townResolve2(options[0]);
+}
+
+// Случайный выбор относится только к текущей группе. Исключения по обстановке — вручную.
+function townChoice2(options, title, exceptions = []) {
+    enc2State.town.pending = { options, title, exceptions };
+    enc2RenderStep1();
+}
+
+function townPick2(index) {
+    const town = enc2State.town;
+    const { options, exceptions, title } = town.pending;
+    const name = index == null ? options[roll(options.length) - 1] : options.concat(exceptions)[index];
+    town.log.push(encAdd(title, name));
+    town.pending = null;
+    townResolve2(name);
+}
+
+function townResolve2(name) {
+    const st = enc2State;
+    const town = st.town;
+    if (town.tavern && ['Горожане', 'Чужеземцы'].includes(name)) {
+        town.tavern = false;
+        return townChoice2([name], 'Ночью среди посетителей чаще встречаются пьяницы и азартные игроки',
+            ['Пьяница', 'Азартный игрок']);
+    }
+    if (town.village) {
+        if (name === 'Уличная шайка') {
+            return townChoice2(['Сельский сход', 'Праздник', 'Религиозная церемония'], 'Вместо уличной шайки');
+        }
+        if (name === 'Горожане') name = 'Местные жители';
+        if (name === 'Знатный горожанин') name = 'Знатный местный житель';
+    }
+    if (name === 'Игрок') name = 'Азартный игрок';
+    const party = { value: '' };
+    let kind = 'human';
+    let count;
+    if (name === 'Животные') {
+        const r = rollSum(2, 6);
+        [name, count] = TOWN_ANIMALS2[r - 2];
+        town.log.push(encAdd('Животные', '2к6 = ' + r + ' → ' + name + '.'));
+        kind = name === 'Лошадь' || name === 'Мул' ? 'creature' : 'animal';
+    } else if (name === 'Преступники') {
+        const r = roll(6);
+        [name, count] = r === 1 ? ['Наёмный убийца', 1] : r === 2 ? ['Воры', 'к3'] :
+            r <= 4 ? ['Головорезы', '2к6'] : ['Карманник', 1];
+        town.log.push(encAdd('Преступники', 'К6 = ' + r + ' → ' + name + '.'));
+    } else if (['Горожане', 'Местные жители', 'Нищие'].includes(name)) count = 'к3';
+    else if (name === 'Стража') count = 'к6';
+    else if (name === 'Уличная шайка') count = '2к6';
+    else if (name === 'Толпа') {
+        kind = 'event';
+        party.value = 10 * roll(6);
+        party.hint = '10 × к6 человек.';
+    } else if (name === 'Драка') {
+        kind = 'event';
+        const attack = roll(6), defense = d3_2();
+        party.value = attack + defense;
+        party.composition = 'Нападающих (к6) — ' + attack + ', обороняющихся (к3) — ' + defense + '.';
+    } else if (name === 'Азартный игрок') {
+        const r = rollSum(2, 6);
+        town.note = r >= 8 ? 'Профессионал.' : 'Любитель.';
+        town.log.push(encAdd('Профессионал на 8+', '2к6 = ' + r + '.'));
+    }
+    st.inhabitant = name;
+    town.note ||= TOWN_NOTES2[name];
+    town.unspecified = ['Необычное животное', 'Сверхъестественное существо', 'Духи', 'Мертвецы'].includes(name);
+    if (town.unspecified || ['Иное', 'Погребальная процессия', 'Сельский сход', 'Праздник', 'Религиозная церемония'].includes(name)) {
+        return enc2RenderStep1();
+    }
+    if (name === 'Заклинатель' || name === 'Воинский отряд') return enc2Finalize();
+    if (count) {
+        party.value = count === 'к3' ? d3_2() : count === 'к6' ? roll(6) : count === '2к6' ? rollSum(2, 6) : count;
+        if (typeof count === 'string') party.hint = count + '.';
+    }
+    if (kind === 'human') party.basis = 'human';
+    st.info = { kind, key: kind === 'human' ? 'Человек' : name, display: name };
+    enc2SetParty(party);
+}
+
+function townExtra2(action) {
+    const town = enc2State.town;
+    let text;
+    if (action === 'message') {
+        const r = roll(6), knows = roll(6);
+        text = (r <= 3 ? 'Деловое предложение' : r <= 5 ? 'Попытка заманить Персонажей в ловушку' : 'Просьба о помощи') +
+            ' (к6 = ' + r + '). Гонец ' + (knows >= 4 ? 'знает больше, чем сказано в послании' : 'не знает больше') +
+            ' (к6 = ' + knows + ').';
+    } else if (action === 'alms') {
+        const r = rollSum(2, 6);
+        text = '2к6 = ' + r + '. ' + (r < 8 ? 'Больше никто не появился.' :
+            'Новых нищих (2к6) — ' + rollSum(2, 6) + ', из них карманников (к3−1) — ' + (d3_2() - 1) + '.');
+    } else if (action === 'reaction') {
+        const field = enc2El('encReactionMod');
+        if (!field.reportValidity()) return;
+        const mod = Number(field.value);
+        const r = rollSum(2, 6), total = r + mod;
+        town.mod = mod;
+        text = '2к6 = ' + r + (mod ? (mod > 0 ? ' + ' : ' − ') + Math.abs(mod) + ' = ' + total : '') + '. ' +
+            (total <= 2 ? 'Худшая из возможных' : total <= 5 ? 'Отрицательная' : total <= 8 ? 'Неоднозначная' :
+                total <= 11 ? 'Положительная' : 'Лучшая из возможных') + ' реакция.';
+    } else {
+        const r = rollSum(2, 6);
+        const reason = action === 'reason';
+        const row = (reason ? TOWN_REASONS2 : TOWN_SERVICE2).find(([end]) => r <= end);
+        text = '2к6 = ' + r + '. ' + (reason ? row[1] : action === 'military' ?
+            'Военный вербовщик — ' + row[1] : 'Гражданский вербовщик — ' + row[2]) + '.';
+        if (!reason) action = 'service';
+    }
+    town.extras[action] = text;
+    enc2El('town-' + action).textContent = text;
+}
+
+function townActions2(st) {
+    const town = st.town;
+    if (!st.info && !town.unspecified) return '';
+    const button = (action, label) => '<button type="button" onclick="townExtra2(\'' + action + '\')">' + label + '</button>';
+    const line = (action, html) => '<div class="toolbar">' + html + '</div><div role="status" id="town-' + action + '">' +
+        (town.extras[action] || '') + '</div>';
+    let html = '';
+    if (st.inhabitant === 'Нищие') html += line('alms', button('alms', 'Персонажи дали деньги'));
+    if (st.inhabitant === 'Гонец') html += line('message', button('message', 'Гонец ищет Персонажей'));
+    if (st.inhabitant === 'Вербовщик') html += 'Определить службу' +
+        line('service', button('military', 'Военный вербовщик') + button('civil', 'Гражданский вербовщик'));
+    if (st.info?.kind === 'human') html += line('reason', button('reason', 'Причина обращения'));
+    html += line('reaction', '<label>Поправка к реакции <input id="encReactionMod" type="number" value="' +
+        (town.mod || 0) + '"></label>' + button('reaction', 'Определить реакцию'));
+    return '<details class="details" id="townActions"><summary>Дополнительные броски</summary>' + html + '</details>';
+}
+
+function townResult2(st) {
+    const town = st.town;
+    const title = (town.village ? 'Деревня' : 'Город') + ' · ' + town.district + ' · ' + st.time;
+    if (!town.hit) return '<p class="result-lead">Встречи нет</p><p class="result-note">' + title + '. Обычная жизнь продолжается.</p>';
+    if (town.pending) {
+        const { options, exceptions, title: prompt } = town.pending;
+        const buttons = options.concat(exceptions).map((name, i) =>
+            '<button type="button" onclick="townPick2(' + i + ')">' + name + '</button>');
+        if (options.length > 1) buttons.splice(options.length, 0, '<button type="button" onclick="townPick2()">Случайно</button>');
+        if (exceptions.length === 1) buttons.splice(-1, 0, '<span>По обстоятельствам</span>');
+        return encAdd(title, prompt + '<div class="toolbar">' + buttons.join('') + '</div>');
+    }
+    let html = '';
+    if (!st.info || ['animal', 'event'].includes(st.info.kind)) html = '<b>' + (town.original || st.inhabitant) + '</b>';
+    if (town.note && !st.info) html += '. ' + town.note;
+    if (town.unspecified && !town.original) {
+        const names = [...Object.keys(BESTIARY2), ...Object.keys(ENC2_ALIAS), ...Object.values(DRAGON2_NAMES)];
+        html += '. Вид определяет Рефери.<div class="toolbar"><label>Бестиарий <select id="townSpecies">' +
+            '<option value="">Выберите существо</option>' + names.sort((a, b) => a.localeCompare(b, 'ru'))
+                .map(name => '<option>' + esc2(name) + '</option>').join('') +
+            '</select></label><button type="button" onclick="townSpecies2()">Открыть карточку</button></div>';
+    }
+    return html ? encAdd(title, html) : '<p class="result-note">' + title + '</p>';
+}
+
+function townSpecies2() {
+    const name = enc2El('townSpecies').value;
+    if (!name) return;
+    const st = enc2State;
+    st.town.original = st.inhabitant;
+    st.inhabitant = name;
+    enc2Finalize();
+}
+
 function enc2Run() {
     const col = enc2El('encTerrain').value;
     const name = col === 'manual' ? enc2El('encManualName').value.trim() : '';
-    if (col === 'manual' && !name) { alert('Укажите, кто встретился (город, открытый океан или иная местность без столбца).'); return; }
+    if (col === 'manual' && !name) { alert('Укажите, кто встретился.'); return; }
     enc2State = { col: col, time: null, daily: null, manual: null, result: null };
+    if (col === 'city' || col === 'village') return townRun2(enc2State);
     if (col === 'manual') {
         enc2State.manual = true;
         enc2State.inhabitant = name;
@@ -8500,7 +8827,8 @@ function enc2Continue() {
     if (!st || !st.info) return;
     const human = st.info.kind === 'human';
     const n = encounterCount2();
-    if (n === null) {
+    const personal = st.town && human;
+    if (n === null && !personal) {
         alert('Укажите целое число от 1 до 9999.');
         return;
     }
@@ -8639,9 +8967,9 @@ function enc2Continue() {
         } else treasureHtml += ' Число сатиров уточняет Рефери.';
     }
     st.encounter.lootKey = lootKey;
-    steps.push(encAdd('Добыча', treasureHtml));
+    steps.push(encAdd(personal ? 'Что при человеке' : 'Добыча', treasureHtml));
     st.result = parts.length ? { ledger: ledger2(parts) } : null;
-    if (st.result) steps.push(encAdd('Ведомость', ledgerHtml2(st.result.ledger, true, 'Итого')));
+    if (st.result) steps.push(encAdd(personal ? 'Ведомость одного человека' : 'Ведомость', ledgerHtml2(st.result.ledger, true, 'Итого')));
     st.step2html = steps.join('');
     enc2RenderStep1(false);
 }
@@ -9884,11 +10212,27 @@ applyDefaultDensity('map');
 applyDefaultDensity('roll');
 
 function syncEncTerrain() {
-    const manual = document.getElementById('encTerrain').value === 'manual';
-    document.getElementById('encManualWrap').style.display = manual ? '' : 'none';
-    document.getElementById('encDailyWrap').style.display = manual ? 'none' : '';
-    syncEncPassInfo2();
+    const col = enc2El('encTerrain').value;
+    const town = col === 'city' || col === 'village';
+    enc2El('encManualWrap').style.display = col === 'manual' ? '' : 'none';
+    enc2El('encDailyWrap').style.display = col === 'manual' || town ? 'none' : '';
+    enc2El('encTown').hidden = !town;
+    if (!town) return syncEncPassInfo2();
+    const district = enc2El('encDistrict');
+    const last = district.value;
+    district.innerHTML = Object.keys(DISTRICTS2).map(place => {
+        const label = (col === 'village' && VILLAGE_PLACES2[place]) || place;
+        return '<option value="' + place + '">' + label + '</option>';
+    }).join('');
+    if (last) district.value = last;
+    enc2El('encVillageHint').hidden = col !== 'village';
+    syncDistrict2();
 }
+function syncDistrict2() {
+    const poor = poorDistrict2(enc2El('encDistrict').value);
+    for (const id of ['encWealthy', 'encForeign']) enc2El(id).parentElement.hidden = !poor;
+}
+enc2El('encDistrict').addEventListener('change', syncDistrict2);
 document.getElementById('encTerrain').addEventListener('change', syncEncTerrain);
 document.getElementById('encRoad').addEventListener('change', syncEncPassInfo2);
 syncEncTerrain();

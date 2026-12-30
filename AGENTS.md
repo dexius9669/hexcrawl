@@ -9,8 +9,8 @@ No build, test, lint, typecheck, or git hooks. Files:
   settlement generation only** (see "Rule sources" below).
 - `F&F_Hexcrawl.html` — a single-file, dependency-free generator (open directly
   in a browser). The tab bar is: «Гекс» (single-hex generation and history),
-  «Карта» (map), «Встречи» (wilderness encounters plus collapsed travel
-  tools), «Логова», «Сокровища». Internal tab ids remain `roll`, `map`,
+  «Карта» (map), «Встречи» (wilderness, city and village encounters,
+  plus collapsed travel tools), «Логова», «Сокровища». Internal tab ids remain `roll`, `map`,
   `encounter`, `lair`, `treasure`.
 - `index.html` and the legacy `DaD_Hexcrawl.html` redirect to `F&F_Hexcrawl.html`.
   Keep direct links and bookmarks working.
@@ -71,7 +71,7 @@ and agree on substantial UI changes with the author first.
 
 ## Rule sources by purpose
 
-- **Map and settlements** ("Броски по таблице", "Генератор карты"):
+- **Map and settlement generation** ("Броски по таблице", "Генератор карты"):
   `DaD.md` is authoritative; never invent biome or settlement rules beyond it.
   Hex-internal placement is a separate presentation aid: the CoZ section
   «Детали гекса» (`CoZ_книга.md` lines 831–873, source outside this repo)
@@ -93,7 +93,11 @@ and agree on substantial UI changes with the author first.
   Use Appendix III for individual finds. Verify the edition on the title page.
 - **Human encounters** — «Поиски Славы и Удачи» 3.3.24 XIX, Appendix I,
   «Люди». Use the five articles, direct civilian names, wilderness occupations
-  and the manual «Воинский отряд» (city). Settlement encounters remain manual.
+  and «Воинский отряд» (city).
+- **City and village encounters** — 3.3.24 XIX, «Исследование Поселений»
+  and «Встречи» for reaction. Use Appendix I for «Воинский отряд»
+  (the city row), «Заклинатель» and creature cards. Settlement generation
+  on the map does not determine which districts are available.
 - **Personal property** — 3.3.24 XIX, Appendix III, «Что при человеке»,
   and Appendix I, «Люди» and «Заклинатель». Both tabs use `INCOME2` for
   one person. Roll 2d6 once for unknown standing. A custom income changes
@@ -235,6 +239,23 @@ Hardcoded JS data tables (Russian names):
   `triple` (d6 1–2/3–4/5–6), `d6` (stated ranges), `cond` (referee choice), `sub`
   (conditional replacement on d6 4–6). Time limits apply to the last option.
   Redistribute its probability equally over the available options.
+- `DISTRICTS2` — 12 shared city and village columns, day/night thresholds
+  and seven rows per column. `townRun2` checks 2d6 once, with both +1
+  modifiers allowed in either poor district. Only on success can a
+  threatening party cancel the encounter (1–3 on d6). Use fresh 2d6
+  for the cell. Keep this branch separate from `ENC2_TABLES`.
+- `townResolve2` handles the selected result only. Resolve alternatives
+  one group at a time. Offer the daytime result as a manual exception
+  at night. Never add weights for tavern visitors. Even at night a
+  village gang becomes a gathering, festival or ceremony without a count.
+  Local guards get d6. Traders, peasants and patrols have no given count.
+  A horse or mule is single. Keep both sides of a fight on the original
+  roll. Number edits and redraws must preserve extra rolls.
+- `townExtra2` rolls only on request. Keep pickpockets within the new
+  beggars. The referee chooses the recruiter type and reaction modifier.
+  Use «В родных местах» by default for personal property. An unknown
+  group size does not block the roll for one person. Do not assign a
+  lair or treasure to a local event.
 - `BESTIARY2` — per-article cards: wounds, attacks, morale, speed per round.
   `num` sets a fixed count, a roll, a range, manual input or a special
   procedure (`party` → `articleEncounter2`). Use `nv` for variant overrides
@@ -284,7 +305,7 @@ Hardcoded JS data tables (Russian names):
   ordinary price in silver before sale. An unaffiliated statue affects
   nobody. Use `rollStatueEffect2` only on request after a failed save.
 
-Flow: `enc2Run` → `resolveCell2` → `inhabitantInfo2` → `enc2Finalize`
+Wilderness flow: `enc2Run` → `resolveCell2` → `inhabitantInfo2` → `enc2Finalize`
 (`numPrefill2`, immediate count) → `enc2Continue` (treasure basis, `ledger2`).
 Pure calculation functions (`parseCache2`, `cacheCoins2`, `rollCache2`,
 `rollGem2`, `rollJewelry2`, `rollThing2`, `rollDragonHoard2`, `humanMoney2`,
@@ -378,11 +399,12 @@ separate from rendering so they can be tested with forced dice.
   A merchant or craftsperson can buy outside a city. For a local price,
   enter the adjusted appraisal in bronze before the buyer’s share in
   «Выручка от продажи». Changing buyers or opening details never rolls dice.
-- City and open ocean have no Appendix I column — the encounter is entered
-  manually. For an ambiguous hex (canyon, open water, forest density) the
-  referee picks the inhabitant column and the day's passability; the tab works
-  without a map. A road removes movement slowdown only, not the encounter
-  threshold.
+- Use «Свой вариант» for open ocean and any manual encounter. The referee
+  selects the terrain for ambiguous hexes. The tab works without a map.
+- A road changes difficult terrain to broken terrain for both movement
+  and encounters (`encPassFor2`). It removes the slowdown and lowers the
+  chance of an encounter from 4–6 to 5–6 on d6. Open terrain still needs
+  a 6. This is the author's explicit ruling.
 - The old procedures (discovery/evasion percentages, surprise, presence
   40–60%, letter treasures A–I, personal pocket change, `LAIR_TYPES`,
   `RESTING`) were removed from the encounter tab by the migration plan, which
