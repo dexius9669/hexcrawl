@@ -1233,7 +1233,7 @@ canvas { display: block; cursor: pointer; }
     font-size: var(--text-md);
 }
 
-#encTown { display: contents; }
+#encTown, #encOutskirts { display: contents; }
 #encounterTab .toolbar > * { min-width: 0; max-width: 100%; }
 #encounterTab .toolbar button { white-space: normal; height: auto; min-height: var(--control-h); }
 #encReactionMod { width: 5rem; }
@@ -1794,6 +1794,7 @@ div.enc-cache {
                 <option value="swamp">Болото</option>
                 <option value="city">Город</option>
                 <option value="village">Деревня</option>
+                <option value="outskirts">Окрестности поселения</option>
                 <option value="manual">Свой вариант (океан…)</option>
             </select>
         </label>
@@ -1811,6 +1812,19 @@ div.enc-cache {
             <label class="check" hidden><input type="checkbox" id="encWealthy"> Явно состоятельный (+1)</label>
             <label class="check" hidden><input type="checkbox" id="encForeign"> Явный чужеземец (+1)</label>
             <span id="encVillageHint" class="hint" hidden>Выберите место по его назначению. Богатый квартал и склады доступны, если они есть в деревне.</span>
+        </div>
+        <div id="encOutskirts" class="controls" hidden>
+            <label>Окружающая местность
+                <select id="encOuterTerrain"></select>
+            </label>
+            <label>Место в окрестностях
+                <select id="encOuterPlace">
+                    <option value="Бедный квартал">Поля, пастбища и сады</option>
+                    <option value="Главная улица">Дорога</option>
+                    <option value="Частный дом">Отдельное жилище</option>
+                    <option value="Кладбище">Кладбище</option>
+                </select>
+            </label>
         </div>
         <span id="encDailyWrap">
             <label>Способ движения
@@ -1834,7 +1848,7 @@ div.enc-cache {
     </div>
 
     <div class="enc-output" id="encOutput">
-        <p class="hint">Выберите место и нажмите «Определить встречу». В Дикой Местности встречу проверяют раз в день на к6. В городе и деревне бросают 2к6, частоту проверок определяет Рефери.</p>
+        <p class="hint">Выберите место и нажмите «Определить встречу». В Дикой Местности и окрестностях поселения встречу проверяют раз в день на к6. В городе и деревне бросают 2к6, частоту проверок определяет Рефери.</p>
     </div>
 
     <div class="step2-box" id="encStep2" style="display:none;">
@@ -6547,8 +6561,12 @@ function encPassFor2(terrain, road) {
     if (road && id === 'difficult') id = 'broken';
     return PASS2.filter(function (p) { return p.id === id; })[0];
 }
+function encTerrain2() {
+    const terrain = enc2El('encTerrain').value;
+    return terrain === 'outskirts' ? enc2El('encOuterTerrain').value : terrain;
+}
 function syncEncPassInfo2() {
-    const terrain = document.getElementById('encTerrain').value;
+    const terrain = encTerrain2();
     const roadEl = document.getElementById('encRoad');
     const roadWrap = document.getElementById('encRoadWrap');
     const info = document.getElementById('encPassInfo');
@@ -8034,6 +8052,16 @@ function enc2RenderStep1(redrawLair = true) {
         }
         service.push(encAdd('Время встречи', 'К6 = ' + d.timeRoll + ' → <b>' + st.time + '</b>.'));
     }
+    if (st.outskirts) {
+        if (!st.tableRoll) {
+            main.push(encAdd('Вечер или ночь', 'Уточните время встречи.<div class="toolbar">' +
+                '<button type="button" onclick="outskirtsTable2(false)">Вечер (ещё светло)</button>' +
+                '<button type="button" onclick="outskirtsTable2(true)">Ночь</button></div>'));
+        } else {
+            service.push(encAdd('Выбор таблицы', '2к6 = ' + st.tableRoll + ' → ' +
+                (st.town ? 'Поселения · ' + st.town.district : 'Дикая Местность') + '.'));
+        }
+    }
     if (st.town) {
         main.push(townResult2(st));
         service.push(...st.town.log);
@@ -8243,7 +8271,7 @@ function enc2SubToggle(on) {
     enc2Finalize();
 }
 
-// «Исследование Поселений», XIX. Столбцы общие для города и деревни.
+// «Исследование Поселений», XIX. Общие столбцы города, деревни и окрестностей.
 const DISTRICTS2 = {
     'Кладбище': { day: 12, night: 10, cells: [
         'Сверхъестественное существо', 'Животные', 'Смотритель / могильщики', 'Погребальная процессия', 'Горожане / чужеземцы', 'Преступники / стража', 'Толпа / иное'
@@ -8324,6 +8352,7 @@ const TOWN_ANIMALS2 = [
     ['Крысы', 'к6'], ['Кошка', 1], ['Необычное животное']
 ];
 const TOWN_NOTES2 = {
+    'Работники': 'При необходимости с охраной. Её численность определяет Рефери.',
     'Частная охрана': 'Подготовленные воины на службе у частного лица или сообщества.',
     'Чужеземцы': 'Путешественники, купцы, паломники и другие приезжие. Возможны спутники или охрана.',
     'Вербовщик': 'Ищет людей для службы или поручения. Условия найма определяет Рефери.',
@@ -8356,7 +8385,12 @@ function townRun2(st) {
     if (scare !== null) town.log.push(encAdd('Угрожающий отряд', 'К6 = ' + scare +
         (hit ? '. Встреча состоится.' : '. Отряд отпугнул окружающих.')));
     if (!hit) return enc2RenderStep1();
+    townEncounter2(st, place);
+}
 
+function townEncounter2(st, place) {
+    const town = st.town;
+    const night = st.time === 'ночь';
     st.sum = rollSum(2, 6);
     const cell = townCell2(place, st.sum);
     town.log.push(encAdd('Характер встречи', '2к6 = ' + st.sum + ' → ' + cell + '.'));
@@ -8393,6 +8427,12 @@ function townResolve2(name) {
         return townChoice2([name], 'Ночью среди посетителей чаще встречаются пьяницы и азартные игроки',
             ['Пьяница', 'Азартный игрок']);
     }
+    if (st.outskirts) {
+        if (name === 'Преступники') {
+            return townChoice2(['Разбойники', 'Браконьеры'], 'Вместо преступников');
+        }
+        if (name === 'Уличная шайка') name = 'Работники';
+    }
     if (town.village) {
         if (name === 'Уличная шайка') {
             return townChoice2(['Сельский сход', 'Праздник', 'Религиозная церемония'], 'Вместо уличной шайки');
@@ -8416,11 +8456,12 @@ function townResolve2(name) {
         town.log.push(encAdd('Преступники', 'К6 = ' + r + ' → ' + name + '.'));
     } else if (['Горожане', 'Местные жители', 'Нищие'].includes(name)) count = 'к3';
     else if (name === 'Стража') count = 'к6';
-    else if (name === 'Уличная шайка') count = '2к6';
+    else if (name === 'Уличная шайка' || name === 'Работники') count = '2к6';
     else if (name === 'Толпа') {
         kind = 'event';
         party.value = 10 * roll(6);
         party.hint = '10 × к6 человек.';
+        if (st.outskirts) party.hint += ' Возможны религиозная церемония, сев или сбор урожая.';
     } else if (name === 'Драка') {
         kind = 'event';
         const attack = roll(6), defense = d3_2();
@@ -8437,7 +8478,7 @@ function townResolve2(name) {
     if (town.unspecified || ['Иное', 'Погребальная процессия', 'Сельский сход', 'Праздник', 'Религиозная церемония'].includes(name)) {
         return enc2RenderStep1();
     }
-    if (name === 'Заклинатель' || name === 'Воинский отряд') return enc2Finalize();
+    if (name === 'Заклинатель' || name === 'Воинский отряд' || name === 'Разбойники') return enc2Finalize();
     if (count) {
         party.value = count === 'к3' ? d3_2() : count === 'к6' ? roll(6) : count === '2к6' ? rollSum(2, 6) : count;
         if (typeof count === 'string') party.hint = count + '.';
@@ -8499,7 +8540,8 @@ function townActions2(st) {
 
 function townResult2(st) {
     const town = st.town;
-    const title = (town.village ? 'Деревня' : 'Город') + ' · ' + town.district + ' · ' + st.time;
+    const title = (st.outskirts ? 'Окрестности · ' + st.outskirts.place :
+        (town.village ? 'Деревня' : 'Город') + ' · ' + town.district) + ' · ' + st.time;
     if (!town.hit) return '<p class="result-lead">Встречи нет</p><p class="result-note">' + title + '. Обычная жизнь продолжается.</p>';
     if (town.pending) {
         const { options, exceptions, title: prompt } = town.pending;
@@ -8532,7 +8574,7 @@ function townSpecies2() {
 }
 
 function enc2Run() {
-    const col = enc2El('encTerrain').value;
+    const col = encTerrain2();
     const name = col === 'manual' ? enc2El('encManualName').value.trim() : '';
     if (col === 'manual' && !name) { alert('Укажите, кто встретился.'); return; }
     enc2State = { col: col, time: null, daily: null, manual: null, result: null };
@@ -8554,10 +8596,31 @@ function enc2Run() {
     const tr = roll(6);
     enc2State.daily.timeRoll = tr;
     enc2State.time = timeOfDay2(tr);
+    if (enc2El('encTerrain').value === 'outskirts') {
+        const option = enc2El('encOuterPlace').selectedOptions[0];
+        enc2State.outskirts = { place: option.text, district: option.value };
+        if (tr >= 5) return enc2RenderStep1();
+        return outskirtsTable2(false);
+    }
+    wildernessEncounter2();
+}
+
+// Дневная проверка уже прошла. Вечер и ночь уточняются без нового броска.
+function outskirtsTable2(night) {
+    const st = enc2State;
+    if (st.daily.timeRoll >= 5) st.time = night ? 'ночь' : 'вечер';
+    st.tableRoll = rollSum(2, 6);
+    if (st.tableRoll >= (night ? 6 : 8)) return wildernessEncounter2();
+    const district = st.outskirts.district;
+    st.town = { district, hit: true, extras: {}, log: [] };
+    townEncounter2(st, district);
+}
+
+function wildernessEncounter2() {
     const a = roll(6), b = roll(6);
     enc2State.d6 = [a, b];
     enc2State.sum = a + b;
-    enc2State.cellState = resolveCell2(col, a + b, enc2State.time);
+    enc2State.cellState = resolveCell2(enc2State.col, a + b, enc2State.time);
     if (enc2State.cellState.inhabitant) {
         enc2State.inhabitant = enc2State.cellState.inhabitant;
         enc2State.note = enc2State.cellState.note || null;
@@ -10217,6 +10280,7 @@ function syncEncTerrain() {
     enc2El('encManualWrap').style.display = col === 'manual' ? '' : 'none';
     enc2El('encDailyWrap').style.display = col === 'manual' || town ? 'none' : '';
     enc2El('encTown').hidden = !town;
+    enc2El('encOutskirts').hidden = col !== 'outskirts';
     if (!town) return syncEncPassInfo2();
     const district = enc2El('encDistrict');
     const last = district.value;
@@ -10232,6 +10296,10 @@ function syncDistrict2() {
     const poor = poorDistrict2(enc2El('encDistrict').value);
     for (const id of ['encWealthy', 'encForeign']) enc2El(id).parentElement.hidden = !poor;
 }
+for (const option of enc2El('encTerrain').options) {
+    if (ENC2_TABLES[option.value]) enc2El('encOuterTerrain').append(option.cloneNode(true));
+}
+enc2El('encOuterTerrain').addEventListener('change', syncEncPassInfo2);
 enc2El('encDistrict').addEventListener('change', syncDistrict2);
 document.getElementById('encTerrain').addEventListener('change', syncEncTerrain);
 document.getElementById('encRoad').addEventListener('change', syncEncPassInfo2);

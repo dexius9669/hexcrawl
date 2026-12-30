@@ -9,7 +9,7 @@ No build, test, lint, typecheck, or git hooks. Files:
   settlement generation only** (see "Rule sources" below).
 - `F&F_Hexcrawl.html` — a single-file, dependency-free generator (open directly
   in a browser). The tab bar is: «Гекс» (single-hex generation and history),
-  «Карта» (map), «Встречи» (wilderness, city and village encounters,
+  «Карта» (map), «Встречи» (wilderness, settlements and their outskirts,
   plus collapsed travel tools), «Логова», «Сокровища». Internal tab ids remain `roll`, `map`,
   `encounter`, `lair`, `treasure`.
 - `index.html` and the legacy `DaD_Hexcrawl.html` redirect to `F&F_Hexcrawl.html`.
@@ -98,6 +98,9 @@ and agree on substantial UI changes with the author first.
   and «Встречи» for reaction. Use Appendix I for «Воинский отряд»
   (the city row), «Заклинатель» and creature cards. Settlement generation
   on the map does not determine which districts are available.
+- **Settlement outskirts** — 3.3.24 XIX, «Окрестности поселений» and
+  «Исследование Дикой Местности» → «Ход». Keep the author's road ruling
+  below. Use Appendix I for wilderness encounters and «Разбойники».
 - **Personal property** — 3.3.24 XIX, Appendix III, «Что при человеке»,
   and Appendix I, «Люди» and «Заклинатель». Both tabs use `INCOME2` for
   one person. Roll 2d6 once for unknown standing. A custom income changes
@@ -256,6 +259,17 @@ Hardcoded JS data tables (Russian names):
   Use «В родных местах» by default for personal property. An unknown
   group size does not block the roll for one person. Do not assign a
   lair or treasure to a local event.
+- In outskirts mode keep the actual terrain in `enc2State.col`. Use the
+  same daily check and time die as in the wilderness. On 5–6 let the
+  referee clarify evening or night before `outskirtsTable2` rolls 2d6.
+  On 8+ (6+ at night) use `wildernessEncounter2`. Otherwise call
+  `townEncounter2` directly, skipping district checks, bonuses and
+  deterrence. Both branches roll fresh 2d6 for the encounter.
+- The four `encOuterPlace` options map fields, road, dwelling and cemetery
+  to settlement columns. The road column is independent of the travel
+  checkbox. After night substitutions replace criminals with bandits
+  (actual terrain) or poachers (count unspecified), and gangs with 2d6
+  workers. Leave guards and the activity of a crowd to the referee.
 - `BESTIARY2` — per-article cards: wounds, attacks, morale, speed per round.
   `num` sets a fixed count, a roll, a range, manual input or a special
   procedure (`party` → `articleEncounter2`). Use `nv` for variant overrides
@@ -305,7 +319,7 @@ Hardcoded JS data tables (Russian names):
   ordinary price in silver before sale. An unaffiliated statue affects
   nobody. Use `rollStatueEffect2` only on request after a failed save.
 
-Wilderness flow: `enc2Run` → `resolveCell2` → `inhabitantInfo2` → `enc2Finalize`
+Wilderness flow: `enc2Run` → `wildernessEncounter2` → `resolveCell2` → `enc2Finalize`
 (`numPrefill2`, immediate count) → `enc2Continue` (treasure basis, `ledger2`).
 Pure calculation functions (`parseCache2`, `cacheCoins2`, `rollCache2`,
 `rollGem2`, `rollJewelry2`, `rollThing2`, `rollDragonHoard2`, `humanMoney2`,
