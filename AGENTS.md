@@ -17,40 +17,38 @@ No build, test, lint, typecheck, or git hooks. Files:
   `VISUAL_REDESIGN_REPORT.md`, `TEST_REPORT.md`,
   `FUTURE_RULES_MIGRATION.md`, `screenshots/` (before/after, Chromium 1440).
 
-## Visual system (iteration I, 2026-12-12)
+## Visual system (desktop, 10.4)
 
-Use `docs/DESIGN_SYSTEM.md` for the current generator. The character sheet
-has since changed. The book-style reference for the agreed desktop update
-is `fame-fortune_charsheet/src/ui/style.css` at `e6d267e`. Keep the current
-palette and scale until the dedicated visual iteration.
+Use `docs/DESIGN_SYSTEM.md`. Reference: `fame-fortune_charsheet` at
+`e6d267e`, especially `src/main.tsx` and the final book rules in
+`src/ui/style.css`. Keep the generator standalone.
 
-- **Tokens.** `--bg`, `--surface-1..3`, `--border(-strong)`, `--text`,
-  `--text-2`, `--accent`, `--accent-ink`, `--positive`, `--negative`,
-  `--negative-text`, `--info`, `--warning`; `--s1..--s6` = 4/8/12/16/24/32 px;
-  controls 40 px, large 44 px, fields 42 px, radius 3 px, border 1 px.
-  Body text is 18 px (`--text-base`); do not shrink it for compactness and do
-  not uppercase field labels.
-- **Themes.** `:root[data-theme="light"]`; default is `dark` (attribute set in
-  `<html>`). The inline `<head>` script reads
-  `localStorage['psiu:fame-fortune:theme']` before the stylesheet so there is
-  no flash. `#themeToggle` toggles and persists; `meta[theme-color]` follows.
-- **Fonts.** Gentium Book Plus (400/700, cyrillic + latin), Averia Serif
-  Libre, Aladin, Noto Sans Runic, all embedded as base64 `woff2` with the OFL
-  notices in the file header. Averia/Aladin have no Cyrillic: Russian
-  headings fall back to Gentium by design.
-- **Shell.** `.app-shell[data-screen="…"]` uses 1132 px for `roll`, `encounter`,
-  `lair` and `treasure`. The map uses the full width.
-  Do not wrap everything in one card. `showTab()` owns tab state: it toggles
-  `.tab-btn.active`, `aria-selected`, `tabindex`, the `hidden` attribute of
-  `.tab` sections and `data-screen`; it also schedules the map resize.
-- **Components.** Primary `button.action`; secondary `button`/`.tool-btn`;
-  text `button.text-button`; danger `button.btn-clear`/`.danger`; menu
-  `details.map-more`; fields `.controls`/`.fields`; facts `.facts`;
-  result rows `.enc-step`; nested treasure `details.enc-cache`; empty
-  `.empty`/`.hint`.
-- **Map palette exception.** The canvas keeps `--map-paper` `#f4efe3`, pastel
-  fills and vector glyphs in both themes; the theme changes the interface
-  around the map only. PNG export uses `MAP_PALETTE`, not CSS variables.
+- **Colors.** Use the sheet's `--desk`, `--paper`, `--paper-2/3`, `--ink`,
+  `--ink-2/3`, `--rule`, `--rule-light/strong`, `--control-border`.
+  Reserve semantic colors for states. Primary buttons invert ink and paper.
+  Use square corners, 40 px fields, 40/44 px buttons, 2 px focus outlines
+  and dashed borders for disabled controls.
+- **Themes.** Read `psiu:fame-fortune:theme` in the head before CSS.
+  Default to `dark`. Only the text button `#themeToggle` saves a change.
+  Keep `data-theme`, color scheme, theme-color and canvas synchronized.
+- **Fonts.** Seven embedded WOFF2 subsets with SIL OFL 1.1 in the header.
+  Noto Serif 400, 700 and 400 italic (Cyrillic and Latin) and Noto Sans
+  Runic 400 for ᚠ. Game text including `.rline`, values, lists and table
+  data is 18 px at 1.56. Use 13–15 px for auxiliary labels. Keep tabular
+  numerals, 22 px section headings and long prose at most 842 px wide.
+- **Shell.** Four text tabs use up to 1132 px. The map uses the full width.
+  Keep the five tabs on one desktop row with a bold 2 px underline on
+  the active tab. Preserve ArrowLeft/Right, Home/End, focus and skip link.
+  `showTab()` controls `.active`, `aria-selected`, `tabindex`, `hidden`,
+  `data-screen` and canvas resize. Keep the brand link local.
+- **Components.** Use `button.action`, `button`/`.tool-btn`, `.text-button`,
+  `.btn-clear`/`.danger`, `.controls` and `.check`. Keep native details and
+  summary markers, `.facts`, `.enc-step`, `.enc-cache` and old history HTML.
+- **Map colors.** Use the active paper and ink for canvas background, name
+  labels and PNG scale. Keep terrain fills and vector glyphs recognizable
+  across themes. Numbers use dark ink with a light outline on pastel
+  terrain. Wait for embedded fonts before exporting and keep the fine
+  grid clear of the footer. Theme changes only redraw the current view.
 - **Map canvas.** `.canvas-container` has an explicit height;
   `onMapShown()` waits for `requestAnimationFrame` before `resizeCanvas()`,
   because the shell width changes between tabs. Do not add a width transition
