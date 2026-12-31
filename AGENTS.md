@@ -347,8 +347,12 @@ separate from rendering so they can be tested with forced dice.
   Store dependent results in `composition` as text or a function of the
   corrected count. Recalculate only unambiguous splits, hide ambiguous
   ones and restore the original on return. Never reroll on correction.
-  Clear previous output when a terrain condition changes the inhabitant.
-- Human counts use `footCount2`. Count only guards for a convoy.
+- For thickets 11 and swamp 9 roll the substitution die once. On 4–6
+  resolve the place through `pending` before rolling the party. On 1–3
+  take the original result directly. Never start a second party on redraw.
+- Human counts use `footCount2`. Count only guards for a convoy. Keep
+  each requested terrain's troop composition and gear on the current
+  party (`byTerrain`). Returning to that terrain costs no rolls.
 - Article ranges are suggestions. Keep the author's dice conventions
   where the article gives a range. Use 2d20×10 for 20–400, d20×10 for
   10–200, d6×10 for 10–60, 3d10 for 3–30, 2d10 for 2–20, 2d6 for 2–12,
@@ -379,6 +383,20 @@ separate from rendering so they can be tested with forced dice.
   details and plans, and restore them on return to the original count.
   Before the first calculation use unambiguous corrections for the
   selected group. Later count edits do not recalculate its treasure.
+  Show the count used for the displayed loot while it differs. Distinguish
+  the dwarf tribe from the field party and the troll king from residents.
+- In `enc2Continue` validate all applicable fields before generating even
+  the inline lair. Require integers for counts, caches (1–10), carried
+  anakim gems (1–10) and silver (10–100). Preserve fractional monthly
+  income and the optional town count. Report errors at the field and
+  leave the previous result intact.
+- `st.loot` holds one result per basis of this encounter only. Keep the
+  original parts before grouping, the single `ledger2` calculation and
+  the rendered result together. Reuse its view, buyer, sale proceeds and
+  expanded groups. When resizing the same batch, retain the buyer and
+  compute proceeds from the new appraisal. Never persist encounter data.
+  A new encounter starts empty. A prompt for missing composition or
+  age step must allow a later calculation.
 - Both wyrm entry points allow visits before step selection. On the first
   hoard request with a selected step, roll all seven categories independently.
   Use `dragonAppearanceRoll2` twice for bronze and other treasures. Add each
@@ -395,10 +413,15 @@ separate from rendering so they can be tested with forced dice.
   has one separately appraised 5,000-silver stone and, in the palace, one
   hoard. The anakim castle replaces carried cash and gems with a step-20
   «Любовь» hoard. Reuse the encounter’s location answer.
-  In `enc2Continue`, reuse the displayed hoard via `lootKey` for the
-  anakim castle and for `young` when the encounter itself sets that basis
-  (djinn, ifrit, rakshasa). Leave manual hoards and the anakim's carried
-  wealth outside this check.
+  For nagas only check for a palace on a quiet lake or bay shore
+  (11–12 on 2d6, then d6 residents). Use the encounter's `lair` flag
+  for both the card and the hoards. Do not offer a second palace toggle.
+- Repeating a request or returning from another basis never rerolls the
+  same property. Use «Другой человек» for a new person and «Новый бросок»
+  for manual caches, manual djinn hoards and carried anakim gems.
+  Keep article hoards with their encounter. A cash correction preserves
+  gems. For gems and caches use a prefix and extend only as needed.
+  Keep satyr pipes independent of the number of caches.
 - Cache: the first d6 is the **column**, the second the **row**; a six counts
   as zero **for coins only**; silver and bronze multiply the product by 30;
   "2Б"/"2С" double their metal. "Ещё 2"/"Ещё 3" spawn independent child caches;

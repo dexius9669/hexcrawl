@@ -1847,7 +1847,7 @@ div.enc-cache {
         </label>
         <span id="encCacheCountWrap" style="display:none;">
             <label>Тайников
-                <input type="number" id="encCacheCount" min="1" max="10" value="1">
+                <input type="number" id="encCacheCount" min="1" max="10" required value="1">
             </label>
         </span>
         <div class="controls" id="encHumanPanel" hidden>
@@ -1863,6 +1863,7 @@ div.enc-cache {
         </div>
         <span id="encArtPanel" style="display:none;flex-basis:100%;"></span>
         <button class="action" id="encContinue" type="button">Определить логово и добычу</button>
+        <button id="encReroll" type="button" hidden>Новый бросок</button>
     </div>
 
     <details class="details" id="encTravelTools">
@@ -6652,8 +6653,11 @@ function resolveCell2(colId, sum, time) {
     } else if (cell.t === 'sub') {
         const r = roll(6);
         st.extra = { kind: 'sub', roll: r };
-        st.subOn = false;
-        st.inhabitant = cell.c;
+        if (r < 4) st.inhabitant = cell.c;
+        else st.pending = { kind: 'cond', options: [
+            { label: cell.cond, c: cell.sub },
+            { label: colId === 'thickets' ? 'Вне тропы' : 'Вдали от гати', c: cell.c }
+        ] };
     }
     return st;
 }
@@ -6922,6 +6926,7 @@ function enc2DragonStep(step) {
     d.ageStep = step;
     enc2El('encDragonStats').innerHTML = dragonStepHtml2(d);
     enc2El('encDragonPair').innerHTML = dragonPairHtml2(d);
+    enc2LootActions();
 }
 
 function dragonCard2(d) {
@@ -7052,7 +7057,9 @@ function humanCard2(st, n) {
 function enc2TroopTerrain(terrain) {
     const p = enc2State.encounter;
     if (!p.choices.includes(terrain) || (p.troops && p.troops.terrain === terrain)) return;
-    p.troops = rollTroops2(terrain, p.fighters);
+    if (!p.byTerrain) p.byTerrain = new Map();
+    if (!p.byTerrain.has(terrain)) p.byTerrain.set(terrain, rollTroops2(terrain, p.fighters));
+    p.troops = p.byTerrain.get(terrain);
     enc2RefreshParty();
 }
 
@@ -7852,7 +7859,6 @@ function articleEncounter2(info, terrain) {
         const count = palace ? roll(6) : 1;
         return {
             ...group(count, palace ? 'Подводный дворец.' : 'Вне логова.'),
-            palace,
             lair: palace,
             lairContext: palace ? { kind: 'card', key: 'Нага', count } : null
         };
@@ -8022,11 +8028,9 @@ function enc2ConfigureStep2() {
     // Панель описанного клада.
     const art = enc2El('encArtPanel');
     if (tr && tr.k === 'anakim' && !st.encounter.lair) {
-        art.innerHTML = '<label>Самоцветов при нём (1–10): <input type="number" id="encArtGems" min="1" max="10"></label> <label>Серебряных при нём (10–100): <input type="number" id="encArtCash" min="10" max="100"></label>';
+        art.innerHTML = '<label>Самоцветов при нём (1–10): <input type="number" id="encArtGems" min="1" max="10" required></label> <label>Серебряных при нём (10–100): <input type="number" id="encArtCash" min="10" max="100" required></label>';
         enc2El('encArtGems').value = roll(10);
         enc2El('encArtCash').value = roll(10) * 10;
-    } else if (tr && tr.k === 'naga') {
-        art.innerHTML = '<label><input type="checkbox" id="encArtPalace"> Дворец наг (к6 наг, на каждую — клад джинна)</label>';
     } else if (info.key === 'Дварф') {
         art.innerHTML = '<label><input type="checkbox" id="encDwarfLair"> Добыча в логове</label>';
         const dwarfLair = enc2El('encDwarfLair');
@@ -8034,14 +8038,13 @@ function enc2ConfigureStep2() {
     } else if (info.key === 'Тролль' && st.encounter.mayHaveKing) {
         art.innerHTML = '<label><input type="checkbox" id="encTrollKing" onchange="enc2King(this.checked)"> В отряде есть король</label>';
     } else art.innerHTML = '';
-    if (tr && tr.k === 'naga') enc2El('encArtPalace').checked = Boolean(st.encounter.palace);
     const human = info.kind === 'human';
     enc2El('encNumLabel').textContent = st.encounter.label || (st.numValue === '' ? 'Численность' : 'Поправка численности');
     const local = !!st.town && !st.town.original;
     enc2El('encNumHelp').hidden = human || local;
+    enc2El('encNum').required = !(st.town && human);
     basisEl.parentElement.hidden = local;
     enc2El('encContinue').hidden = local && !human;
-    enc2El('encContinue').textContent = local ? 'Имущество одного человека' : 'Определить логово и добычу';
     enc2El('encTier').value = '';
     enc2El('encIncomeKnown').value = '';
     enc2El('encMoneyCtx').value = local ? 'local' : 'journey';
@@ -8056,6 +8059,48 @@ function enc2SyncBasis() {
     const showArt = (b === 'article' || b === 'party') && art.innerHTML;
     art.style.display = showArt ? 'inline-flex' : 'none';
     art.style.gap = '14px'; art.style.flexWrap = 'wrap'; art.style.alignItems = 'center';
+    enc2LootActions();
+    enc2LootNotice();
+}
+
+// На каждую основу остаётся один результат текущей встречи. Численность отряда
+// не входит в ключ — поправка после расчёта не должна пересоздать добычу.
+function enc2LootRequest() {
+    const st = enc2State;
+    const basis = enc2El('encTreasureBasis').value;
+    let key = basis;
+    if (basis === 'party') {
+        if (enc2El('encDwarfLair')?.checked) key = 'tribe';
+        if (enc2El('encTrollKing')?.checked) key = 'king';
+    }
+    const fields = [enc2El('encNum')];
+    let size = null, cash = null, step = null;
+    const carried = basis === 'article' && st.info.key === 'Анаким' && !st.encounter.lair;
+    if (basis === 'cache') {
+        fields.push(enc2El('encCacheCount'));
+        size = enc2El('encCacheCount').valueAsNumber;
+    } else if (carried) {
+        fields.push(enc2El('encArtGems'), enc2El('encArtCash'));
+        size = enc2El('encArtGems').valueAsNumber;
+        cash = enc2El('encArtCash').valueAsNumber;
+    } else if (basis === 'human') fields.push(enc2El('encIncomeKnown'));
+    else if (basis === 'dragon') step = st.dragon.ageStep;
+    const saved = st.loot.get(key);
+    const update = saved && (saved.size !== size || saved.cash !== cash || saved.step !== step ||
+        (saved.unknownSatyrs && encounterCount2() === st.numValue));
+    const manual = (basis === 'cache' || basis === 'young') && basis !== st.encounter.basis;
+    const reroll = saved && (manual || carried || basis === 'human');
+    return { basis, key, fields, size, cash, step, saved, update, reroll };
+}
+
+function enc2LootActions() {
+    const st = enc2State;
+    const { basis, saved, update, reroll } = enc2LootRequest();
+    const local = st.town && !st.town.original;
+    enc2El('encReroll').hidden = !reroll;
+    enc2El('encReroll').textContent = basis === 'human' ? 'Другой человек' : 'Новый бросок';
+    enc2El('encContinue').textContent = update ? 'Обновить добычу' : saved ? 'Показать добычу' :
+        local ? 'Имущество одного человека' : 'Определить логово и добычу';
 }
 
 function enc2ServiceBlock(service) {
@@ -8064,7 +8109,7 @@ function enc2ServiceBlock(service) {
         : '';
 }
 
-function enc2RenderStep1(redrawLair = true) {
+function enc2RenderStep1() {
     const st = enc2State;
     const main = [];
     const service = [];
@@ -8107,10 +8152,6 @@ function enc2RenderStep1(redrawLair = true) {
             else btns = p.options.map(function (o, i) { return '<button class="tool-btn" onclick="enc2Pick(' + i + ')">' + o + '</button>'; }).join(' ');
             main.push(encAdd('Выбор по обстановке', 'Выберите вариант: ' + btns));
         }
-        if (st.cellState.cell.t === 'sub') {
-            const on = st.cellState.subOn;
-            main.push(encAdd('Место встречи', '<label class="check"><input type="checkbox" ' + (on ? 'checked' : '') + ' onchange="enc2SubToggle(this.checked)"> ' + st.cellState.cell.cond + '</label> → ' + (on && st.cellState.extra.roll >= 4 ? '<b>' + st.cellState.cell.sub + '</b> (замена)' : '<b>' + st.cellState.cell.c + '</b> (основной результат)')));
-        }
     }
     if (st.info) {
         if (st.info.kind === 'dragon') main.push(encAdd('Дракон', dragonCard2(st.dragon)));
@@ -8131,9 +8172,8 @@ function enc2RenderStep1(redrawLair = true) {
     const actionsOpen = st.town && st.step1snapshot && enc2El('townActions')?.open;
     if (st.town) main.push(townActions2(st));
     st.step1snapshot = main.join('') + enc2ServiceBlock(service);
-    enc2El('encOutput').innerHTML = st.step1snapshot + (st.step2html || '');
+    enc2El('encOutput').innerHTML = st.step1snapshot;
     if (actionsOpen && enc2El('townActions')) enc2El('townActions').open = true;
-    if (redrawLair && st.step2html) enc2RefreshLair2(st);
     enc2El('encStep2').style.display = st.info && !chooseLair ? '' : 'none';
 }
 
@@ -8149,6 +8189,30 @@ function enc2RefreshParty() {
     if (!st?.info) return;
     enc2El('encParty').innerHTML = encounterSteps2(st);
     enc2RefreshLair2(st);
+    enc2LootActions();
+    enc2LootNotice();
+}
+
+function enc2LootNotice() {
+    const result = enc2State.result;
+    if (!result) return;
+    const notes = [];
+    if (result.count != null && result.count !== encounterCount2()) {
+        notes.push('Добыча рассчитана для ' + result.count + ' ' +
+            plural(result.count, ['обитателя', 'обитателей', 'обитателей']) + '.');
+    }
+    if (result.key === 'king' && !enc2El('encTrollKing').checked) notes.push('В расчёт включён король.');
+    if (result.key === 'party' && enc2El('encTrollKing')?.checked) notes.push('Доля короля не включена.');
+    if (result.key === 'human' && result.settings !== enc2PersonSettings() && enc2El('encTreasureBasis').value === 'human') {
+        notes.push('Показано прежнее имущество. Для новых условий выберите «Другой человек».');
+    }
+    const notice = enc2El('encLootNotice');
+    notice.textContent = notes.join(' ');
+    notice.hidden = !notes.length;
+}
+
+function enc2PersonSettings() {
+    return [enc2El('encTier').value, enc2El('encIncomeKnown').value, enc2El('encMoneyCtx').value].join('/');
 }
 
 function enc2RefreshLair2(st) {
@@ -8212,7 +8276,7 @@ function articleCaches2(tr) {
 
 function enc2Finalize() {
     const st = enc2State;
-    st.result = st.step2html = st.encounter = st.inlineLair = null;
+    st.result = st.encounter = st.inlineLair = null;
     st.info = inhabitantInfo2(st.inhabitant);
     const creature = st.info.kind === 'creature' && BESTIARY2[st.info.key];
     if (st.cellState && st.info.kind === 'manual') {
@@ -8266,7 +8330,10 @@ function enc2Finalize() {
 function enc2SetParty(pf) {
     const st = enc2State;
     st.encounter = pf;
+    st.loot = new Map();
     st.numValue = pf.value;
+    enc2El('encNum').setCustomValidity('');
+    enc2El('encCacheCount').setCustomValidity('');
     enc2El('encNum').value = pf.value;
     enc2ConfigureStep2();
     enc2RenderStep1();
@@ -8288,15 +8355,6 @@ function enc2Pick(i) {
     else if (p.base === 'Человек (охотник или лесоруб)') st.inhabitant = 'Человек (' + p.options[i].toLowerCase() + ')';
     else st.inhabitant = p.options[i];
     st.cellState.pending = null;
-    st.context = null;
-    enc2Finalize();
-}
-
-function enc2SubToggle(on) {
-    const st = enc2State;
-    st.cellState.subOn = on;
-    if (st.cellState.extra.roll < 4) return;
-    st.inhabitant = on ? st.cellState.cell.sub : st.cellState.cell.c;
     st.context = null;
     enc2Finalize();
 }
@@ -8915,38 +8973,10 @@ function enc2LairInlineHtml2(st, n) {
     return '<details class="enc-cache"><summary>' + LAIR_PEOPLES2[ctx.key] + '</summary>' + html + '</details>';
 }
 
-function enc2Continue() {
-    const st = enc2State;
-    if (!st || !st.info) return;
-    const human = st.info.kind === 'human';
-    const n = encounterCount2();
-    const personal = st.town && human;
-    if (n === null && !personal) {
-        alert('Укажите целое число от 1 до 9999.');
-        return;
-    }
+// Логово принадлежит встрече. Смена основы добычи не заменяет план и осмотренные комнаты.
+function enc2ShowLair(st, n) {
+    if (enc2El('encLoot')) return;
     const steps = [];
-    const e = st.info.kind === 'creature' ? BESTIARY2[st.info.key] : null;
-    const basis = enc2El('encTreasureBasis').value;
-    const cnt = clamp(parseInt(enc2El('encCacheCount').value) || 1, 1, 10);
-    // Численность влияет только на первый расчёт. У новой встречи свой результат.
-    let lootKey = null;
-    if (basis === 'cache' && st.encounter.basis === 'cache') lootKey = 'cache-' + cnt;
-    if (basis === 'young' && st.encounter.basis === 'young') lootKey = basis;
-    if (basis === 'article' && e.tr.k === 'anakim' && st.encounter.lair) lootKey = basis;
-    if (basis === 'article' && e.tr.k === 'naga') lootKey = 'naga-' + enc2El('encArtPalace').checked;
-    if (basis === 'article' && e.tr.k === 'lycan') lootKey = basis;
-    if (basis === 'skin' || basis === 'lair') lootKey = basis;
-    if (basis === 'party') {
-        lootKey = basis;
-        if (st.info.key === 'Дварф') lootKey += '-' + enc2El('encDwarfLair').checked;
-        if (st.encounter.mayHaveKing) lootKey += '-' + enc2El('encTrollKing').checked;
-    }
-    if (lootKey && lootKey === st.encounter.lootKey) {
-        enc2RefreshParty();
-        return;
-    }
-    // Логово.
     const inlineLair = enc2LairInlineHtml2(st, n);
     if (inlineLair) {
         steps.push('<div id="encLair">' + inlineLair + '</div>');
@@ -8965,8 +8995,49 @@ function enc2Continue() {
     } else if (st.info.key === 'Гамадриада') {
         steps.push(encAdd('Роща гамадриад', 'Каждый дуб расположен случайно в пределах 30 м от центра рощи. В каждом живёт гамадриада.'));
     }
-    // Добыча.
+    enc2El('encOutput').insertAdjacentHTML('beforeend', steps.join('') +
+        '<p id="encLootNotice" role="status" hidden></p><div id="encLoot"></div>');
+}
+
+function enc2ShowLoot(result) {
+    const st = enc2State;
+    if (st.result !== result) {
+        st.result = result;
+        const out = enc2El('encLoot');
+        out.textContent = '';
+        out.append(result.view);
+    }
+    enc2LootNotice();
+    enc2LootActions();
+}
+
+function enc2Continue(fresh = false) {
+    const st = enc2State;
+    if (!st?.info) return;
+    const human = st.info.kind === 'human';
+    const personal = st.town && human;
+    const e = st.info.kind === 'creature' ? BESTIARY2[st.info.key] : null;
+    const request = enc2LootRequest();
+    const { basis, key, fields, size, cash, step } = request;
+    // Ни логово, ни добыча не бросаются до проверки всех применимых полей.
+    for (const field of fields) {
+        // Браузер может принять дробь с малым отклонением от шага 1.
+        if (field.id !== 'encIncomeKnown') {
+            const empty = !field.required && !field.value && !field.validity.badInput;
+            const n = field.valueAsNumber;
+            const valid = Number.isInteger(n) && n >= Number(field.min) && n <= Number(field.max);
+            field.setCustomValidity(empty || valid ? '' : 'Укажите целое число от ' + field.min + ' до ' + field.max + '.');
+        }
+        if (!field.reportValidity()) return;
+    }
+    const n = encounterCount2();
+    const saved = fresh && request.reroll ? null : request.saved;
+    if (saved && !request.update) return enc2ShowLoot(saved);
+    enc2ShowLair(st, n);
     const parts = [];
+    const stock = saved?.stock || [];
+    const steps = [];
+    let save = true;
     let treasureHtml = '';
     if (basis === 'none') {
         treasureHtml = 'Сокровищ нет.';
@@ -8982,10 +9053,10 @@ function enc2Continue() {
         treasureHtml = 'Оценка одной уже снятой шкуры.';
     } else if (basis === 'party') {
         treasureHtml = partyTreasure2(st, n, parts);
-        // Подсказка при неизвестном составе не должна мешать расчёту после исправления.
-        if (!parts.length && !st.encounter.lairContext?.satyrs) lootKey = null;
     } else if (basis === 'cache') {
-        parts.push(...lairCacheParts2(cnt));
+        // При сокращении берём начало партии, при увеличении бросаем только за недостающие тайники.
+        if (stock.length < size) stock.push(...lairCacheParts2(size - stock.length));
+        parts.push(...stock.slice(0, size));
         treasureHtml = cachePartsHtml2(parts);
         if (st.encounter.sheep) parts.push(sheepValue2(st.encounter.sheep));
     } else if (basis === 'young') {
@@ -8996,6 +9067,7 @@ function enc2Continue() {
     } else if (basis === 'dragon') {
         const d = st.dragon;
         if (d.ageStep === null) {
+            save = false;
             treasureHtml = 'Чтобы определить клад, выберите возрастную ступень в карточке дракона.';
         } else {
             if (!d.hoard) d.hoard = {};
@@ -9005,7 +9077,6 @@ function enc2Continue() {
         }
     } else if (basis === 'human') {
         const income = enc2El('encIncomeKnown');
-        if (!income.reportValidity()) return;
         const tier = rollIncome2(enc2El('encTier').value);
         const monthly = income.value === '' ? tier.monthly : income.valueAsNumber;
         const m = humanMoney2(monthly, enc2El('encMoneyCtx').value);
@@ -9020,17 +9091,13 @@ function enc2Continue() {
             parts.push(hoard);
             treasureHtml = hoardHtml2(hoard.data, ANAKIM_HOARD_TITLE2);
         } else if (tr.k === 'anakim') {
-            const gn = parseInt(enc2El('encArtGems').value);
-            const gv = parseInt(enc2El('encArtCash').value);
-            if (!gn || gn < 1 || gn > 10 || !gv || gv < 10 || gv > 100) { alert('Анаким: самоцветов 1–10, серебряных 10–100 — выберите значения в пределах статьи.'); return; }
-            const gems = [];
-            for (let i = 0; i < gn; i++) gems.push(rollGem2());
+            while (stock.length < size) stock.push(rollGem2());
+            const gems = stock.slice(0, size);
             parts.push({ kind: 'gems', data: gems });
-            parts.push({ kind: 'coins', data: { bronze: 0, silver: gv, gold: 0 } });
-            treasureHtml = 'При анакиме: <b>' + gv + '</b> серебряных.' + gemSummaryHtml2(summarizeGems2(gems));
+            parts.push({ kind: 'coins', data: { bronze: 0, silver: cash, gold: 0 } });
+            treasureHtml = 'При анакиме: <b>' + cash + '</b> серебряных.' + gemSummaryHtml2(summarizeGems2(gems));
         } else if (tr.k === 'naga') {
-            const palace = enc2El('encArtPalace').checked;
-            parts.push(...nagaLoot2(n, palace));
+            parts.push(...nagaLoot2(n, st.encounter.lair));
             treasureHtml = 'Лобные самоцветы наг — <b>' + n + '</b> по 5 000 серебряных.' + djinnHoardsHtml2(parts);
         } else if (tr.k === 'lycan') {
             const coins = lycanCoins2(n);
@@ -9049,24 +9116,47 @@ function enc2Continue() {
         }
     }
     const satyrs = st.encounter.lairContext?.satyrs;
+    let unknownSatyrs = false;
     if (satyrs && (basis === 'cache' || basis === 'party')) {
         // Гости стойбища не зависят от числа кентавров. Спутники выпали за каждую нимфу или дриаду.
-        if (st.info.key === 'Кентавр' || n === st.numValue) {
-            parts.push(...satyrPipes2(satyrs));
+        if (st.info.key === 'Кентавр' || n === st.numValue || saved?.count === st.numValue) {
+            if (!st.encounter.pipes) st.encounter.pipes = satyrPipes2(satyrs);
+            parts.push(...st.encounter.pipes);
             treasureHtml += ' У каждого сатира по одной свирели.';
-        } else treasureHtml += ' Число сатиров уточняет Рефери.';
+        } else {
+            unknownSatyrs = true;
+            treasureHtml += ' Число сатиров уточняет Рефери.';
+        }
     }
-    st.encounter.lootKey = lootKey;
+    // Не закрепляем подсказку о неизвестном составе как готовую добычу.
+    if (basis === 'party' && !parts.length) save = false;
+    const ledger = parts.length ? ledger2(parts) : null;
     steps.push(encAdd(personal ? 'Что при человеке' : 'Добыча', treasureHtml));
-    st.result = parts.length ? { ledger: ledger2(parts) } : null;
-    if (st.result) steps.push(encAdd(personal ? 'Ведомость одного человека' : 'Ведомость', ledgerHtml2(st.result.ledger, true, 'Итого')));
-    st.step2html = steps.join('');
-    enc2RenderStep1(false);
+    if (ledger) steps.push(encAdd(personal ? 'Ведомость одного человека' : 'Ведомость', ledgerHtml2(ledger, true, 'Итого')));
+    // При возврате к партии переносим её узел вместе с выбором покупателя и раскрытыми группами.
+    const view = document.createElement('div');
+    view.innerHTML = steps.join('');
+    const dependsOnCount = (basis === 'party' && key !== 'tribe') ||
+        (basis === 'article' && ['naga', 'lycan'].includes(e.tr.k)) ||
+        (basis === 'young' && st.encounter.lairContext?.castle) ||
+        (basis === 'cache' && satyrs && st.info.key !== 'Кентавр');
+    const result = { key, parts, ledger, view, step, size, cash, stock, unknownSatyrs, buyer: saved?.buyer };
+    if (dependsOnCount && ledger) {
+        result.count = st.info.key === 'Тролль' || (satyrs && !unknownSatyrs) ? st.numValue : n;
+    }
+    if (basis === 'human') result.settings = enc2PersonSettings();
+    if (save) st.loot.set(key, result);
+    enc2ShowLoot(result);
+    if (result.buyer && enc2El('encBuyer')) {
+        enc2El('encBuyer').value = result.buyer;
+        enc2Sale(result.buyer);
+    }
 }
 
 function enc2Sale(id) {
     const st = enc2State;
-    if (!st || !st.result) return;
+    if (!st?.result?.ledger) return;
+    st.result.buyer = id;
     const buyer = BUYERS2.find(function (b) { return b.id === id; });
     enc2El('encSaleOut').innerHTML = buyer ? treasureSaleAmount2(st.result.ledger.appraisedBronze, buyer) : '';
 }
@@ -10266,7 +10356,14 @@ for (const prefix of ['enc', 'treasure']) {
 document.getElementById('encTreasureBasis').addEventListener('change', enc2SyncBasis);
 document.getElementById('encButton').addEventListener('click', enc2Run);
 document.getElementById('encNum').addEventListener('input', enc2RefreshParty);
-document.getElementById('encContinue').addEventListener('click', enc2Continue);
+enc2El('encContinue').addEventListener('click', () => enc2Continue());
+enc2El('encReroll').addEventListener('click', () => enc2Continue(true));
+enc2El('encStep2').addEventListener('input', event => {
+    if (event.target.type === 'number') event.target.setCustomValidity('');
+    if (['encNum', 'encTreasureBasis', 'encTrollKing'].includes(event.target.id)) return;
+    enc2LootActions();
+    enc2LootNotice();
+});
 document.getElementById('encDragonButton').addEventListener('click', enc2DragonManual);
 
 
