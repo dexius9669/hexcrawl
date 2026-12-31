@@ -465,7 +465,7 @@ separate from rendering so they can be tested with forced dice.
   a fine cell belongs to the parent whose centre contains it, so a parent gets
   about 34–38 cells (36–38 is typical), not exactly 37. Fine cells inherit the
   parent terrain.
-- Detail mode (default for 5×5) draws the fine grid, one small terrain symbol
+- Detail mode («Суб-гексы», off on map tab entry and new maps) draws the fine grid, one small terrain symbol
   per fine cell, thick parent boundaries and global `q.r` numbers (for the
   selected parent, or for all cells when the zoom makes them readable). Parent
   mode draws parent fills/symbols/numbers. Fine symbols are hidden when a cell

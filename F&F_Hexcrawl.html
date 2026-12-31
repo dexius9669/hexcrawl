@@ -1714,7 +1714,7 @@ div.enc-cache {
             <span class="zoom-label" id="zoomLabel">100%</span>
             <button class="tool-btn" id="zoomIn" type="button" title="Увеличить">+</button>
             <button class="tool-btn" id="zoomFit" type="button">Вписать</button>
-            <label class="check"><input type="checkbox" id="detailToggle"> Детализация</label>
+            <label class="check"><input type="checkbox" id="detailToggle"> Суб-гексы</label>
             <label class="check"><input type="checkbox" id="snapToggle" checked> Привязка</label>
         </div>
         <div class="tool-group" role="group" aria-label="Файлы">
@@ -3703,7 +3703,7 @@ function initMap(opts) {
         p.h.settlement = o;
     });
 
-    detailMode = width * height <= 25;
+    detailMode = false;
     document.getElementById('detailToggle').checked = detailMode;
     view.initialized = false;
     if (resizeCanvas()) fitMapView();
@@ -3865,7 +3865,7 @@ function applyMapState(data, source) {
         });
     });
     objectSeq = maxSeq + 1;
-    detailMode = data.detailMode != null ? !!data.detailMode : (width * height <= 25);
+    detailMode = source === 'import' && !!data.detailMode;
     snapSubhex = data.snapSubhex !== false;
     document.getElementById('detailToggle').checked = detailMode;
     document.getElementById('snapToggle').checked = snapSubhex;
@@ -10357,6 +10357,13 @@ function showTab(name) {
         t.hidden = t.id !== name + 'Tab';
     });
     const shell = document.getElementById('appShell');
+    if (name === 'map' && shell.dataset.screen !== 'map' && detailMode) {
+        detailMode = false;
+        document.getElementById('detailToggle').checked = false;
+        setPaintMode(false);
+        updateHexPanel();
+        updateObjectPanel();
+    }
     if (shell) shell.dataset.screen = name;
     if (name === 'map') onMapShown();
 }
