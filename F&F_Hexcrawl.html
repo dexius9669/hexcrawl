@@ -657,8 +657,6 @@ input[type="checkbox"]:disabled { outline: 1px dashed var(--control-border); }
 .controls > label:not(.check),
 .controls > span > label:not(.check),
 .toolbar > label:not(.check),
-.step2-box > label,
-.step2-box > span > label:not(:has(> input[type="checkbox"])),
 #treasureInventory label:has(select),
 .object-editor label {
     display: flex;
@@ -1099,27 +1097,40 @@ th, td { padding: 6px var(--s2); vertical-align: top; }
 thead { border-bottom: 1px solid var(--rule); font-size: var(--text-md); }
 tbody tr + tr { border-top: 1px solid var(--rule-light); }
 #encWater tr > :not(:first-child) { text-align: center; }
-#encPassInfo { font-size: var(--text-base); color: var(--ink); }
+#encPassInfo { font-size: var(--text-base); color: var(--ink); max-width: none; }
 
-/* Шаг 2 встречи */
-.step2-box {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-    gap: var(--s2) var(--s4);
-    margin: var(--s3) 0 0;
-    padding: var(--s3) 0 0;
-    border-top: var(--border-w) solid var(--rule);
-    align-items: end;
+/* Встреча — состав остаётся над действиями. */
+#encHeading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: var(--s2);
+    margin-bottom: var(--s2);
 }
-
-.step2-box > p {
-    margin: 0;
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-    line-height: var(--leading-body);
+#encHeading h2 { flex: 1; min-width: 12rem; margin: 0; overflow-wrap: anywhere; }
+.enc-place { display: block; font-size: var(--text-base); line-height: var(--leading-body); color: var(--ink-2); font-weight: 400; }
+#encNum { width: 6rem; font-size: var(--text-base); font-weight: 700; }
+#encManualName, #townSpecies { width: 19rem; max-width: 100%; }
+#encPrevious, #encLootNotice {
+    color: var(--warning);
+    background: var(--warning-bg);
+    padding: var(--s2) var(--s3);
+    margin: var(--s2) 0;
 }
-
-.step2-box > .controls { margin: 0; }
+#encStep2 .details, #encStep2 .controls, #encLairButton, #encDragonStats:not(:empty) {
+    margin-block: var(--s3);
+}
+#encLair:not(:empty), #encLoot:not(:empty) { margin-block: var(--s3); }
+#encParty > div + div { margin-top: var(--s2); }
+#encParty td:not(:first-child), #encParty th:not(:first-child) { text-align: center; }
+#encActions { border-top: 1px solid var(--rule); padding-top: var(--s3); }
+#encActions .controls { margin: 0; }
+#encSpecial .controls { margin-bottom: var(--s2); }
+#encDragonTools > summary, #encSpecial > summary { border-bottom-color: var(--rule); }
+#encTravelTools { margin-top: var(--s4); }
 
 /* ============================================================
    Логова и сокровища
@@ -1337,15 +1348,8 @@ div.enc-cache {
 }
 
 @media (min-width: 1001px) {
-    .step2-box > label:has(#encTreasureBasis) { grid-column: span 2; }
     .history-body .facts > div { grid-template-columns: 8rem minmax(0, 1fr); }
 }
-.step2-box > p,
-.step2-box > #encHumanPanel,
-.step2-box > #encArtPanel { grid-column: 1 / -1; }
-
-.step2-box > button { grid-column: 1 / -1; justify-self: start; }
-
 /* Сведения о гексе в узкой колонке карты */
 .map-side .facts > div {
     grid-template-columns: minmax(0, 1fr);
@@ -1591,7 +1595,7 @@ div.enc-cache {
                 <option value="city">Город</option>
                 <option value="village">Деревня</option>
                 <option value="outskirts">Окрестности поселения</option>
-                <option value="manual">Свой вариант (океан…)</option>
+                <option value="manual">Свой вариант</option>
             </select>
         </label>
         <div id="encTown" class="controls" hidden>
@@ -1607,7 +1611,7 @@ div.enc-cache {
             <label class="check"><input type="checkbox" id="encThreat"> Угрожающий отряд</label>
             <label class="check" hidden><input type="checkbox" id="encWealthy"> Явно состоятельный (+1)</label>
             <label class="check" hidden><input type="checkbox" id="encForeign"> Явный чужеземец (+1)</label>
-            <span id="encVillageHint" class="hint" hidden>Выберите место по его назначению. Богатый квартал и склады доступны, если они есть в деревне.</span>
+            <span id="encVillageHint" class="hint" hidden>Богатый квартал и склады — если они есть в деревне.</span>
         </div>
         <div id="encOutskirts" class="controls" hidden>
             <label>Окружающая местность
@@ -1630,7 +1634,7 @@ div.enc-cache {
         </span>
         <span id="encManualWrap" style="display:none;">
             <label>Кто встретился
-                <input type="text" id="encManualName" placeholder="местная встреча Рефери">
+                <input type="text" id="encManualName" list="encNames" autocomplete="off" placeholder="Имя или свой вариант">
             </label>
         </span>
         <button class="action" id="encButton" type="button">Определить встречу</button>
@@ -1658,37 +1662,68 @@ div.enc-cache {
         </details>
     </div>
 
-    <div class="enc-output" id="encOutput">
-        <p class="hint">Выберите место и нажмите «Определить встречу». В Дикой Местности и окрестностях поселения встречу проверяют раз в день на к6. В городе и деревне бросают 2к6, частоту проверок определяет Рефери.</p>
-    </div>
-
-    <div class="step2-box" id="encStep2" style="display:none;">
-        <p id="encNumHelp">Численность можно уточнить. Диапазоны в статьях служат ориентиром.</p>
-        <label><span id="encNumLabel">Поправка численности</span>
-            <input type="number" id="encNum" min="1" max="9999">
-        </label>
-        <label>Основа добычи
-            <select id="encTreasureBasis"></select>
-        </label>
-        <span id="encCacheCountWrap" style="display:none;">
-            <label>Тайников
-                <input type="number" id="encCacheCount" min="1" max="10" required value="1">
+    <datalist id="encNames"></datalist>
+    <details class="details" id="encDragonTools">
+        <summary>Создать дракона вручную</summary>
+        <div class="controls">
+            <label>Величина
+                <select id="encDragonSpecies">
+                    <option value="wyrm">По таблице 2к6</option>
+                    <option value="great">Великий вирм</option>
+                </select>
             </label>
-        </span>
-        <div class="controls" id="encHumanPanel" hidden>
-            <label>Положение
-                <select id="encTier"></select>
-            </label>
-            <label>Особый доход, сер. в месяц
-                <input type="number" id="encIncomeKnown" min="0" step="0.01" placeholder="По таблице">
-            </label>
-            <label>Обстановка
-                <select id="encMoneyCtx"></select>
+            <button class="action" id="encDragonButton" type="button">Создать дракона</button>
+        </div>
+    </details>
+    <p id="encPrevious" role="status" hidden></p>
+    <div class="enc-output" id="encOutput"></div>
+    <div class="enc-output" id="encStep2" hidden>
+        <div id="encHeading">
+            <h2 class="result-lead" id="encTitle"></h2>
+            <label><span id="encNumLabel">Численность</span>
+                <input type="number" id="encNum" min="1" max="9999" placeholder="—">
             </label>
         </div>
-        <span id="encArtPanel" style="display:none;flex-basis:100%;"></span>
-        <button class="action" id="encContinue" type="button">Определить логово и добычу</button>
-        <button id="encReroll" type="button" hidden>Новый бросок</button>
+        <div id="encParty"></div>
+        <div id="encMore"></div>
+        <button id="encLairButton" type="button" aria-controls="encLair" hidden>Показать логово</button>
+        <div id="encLair"></div>
+        <div id="encRegular"></div>
+        <details class="details" id="encSpecial">
+            <summary>Назначить добычу вручную</summary>
+            <div class="controls">
+                <label>Основа добычи
+                    <select id="encTreasureBasis"></select>
+                </label>
+            </div>
+            <div id="encOverride"></div>
+        </details>
+        <div id="encActions" class="controls" hidden>
+            <label id="encAge" hidden>Возрастная ступень
+                <select id="encDragonStep" onchange="enc2DragonStep(Number(this.value))"></select>
+            </label>
+            <span id="encCacheCountWrap" hidden>
+                <label>Тайников
+                    <input type="number" id="encCacheCount" min="1" max="10" required value="1">
+                </label>
+            </span>
+            <div class="controls" id="encHumanPanel" hidden>
+                <label>Положение
+                    <select id="encTier"></select>
+                </label>
+                <label>Особый доход, сер. в месяц
+                    <input type="number" id="encIncomeKnown" min="0" step="0.01" placeholder="По таблице">
+                </label>
+                <label>Обстановка
+                    <select id="encMoneyCtx"></select>
+                </label>
+            </div>
+            <span id="encArtPanel" hidden></span>
+            <button class="action" id="encContinue" type="button">Определить добычу</button>
+            <button id="encReroll" type="button" hidden>Новый бросок</button>
+        </div>
+        <p id="encLootNotice" role="status" hidden></p>
+        <div id="encLoot"></div>
     </div>
 
     <details class="details" id="encTravelTools">
@@ -1699,7 +1734,7 @@ div.enc-cache {
                 <div class="toolbar">
                     <button class="tool-btn" id="dirButton" type="button">Бросить направление</button>
                 </div>
-                <div id="dirResult" class="travel-output">Нажмите кнопку, чтобы бросить направление.</div>
+                <div id="dirResult" class="travel-output"></div>
             </div>
             <div class="tool-block">
                 <h4>Проверка направления</h4>
@@ -1718,24 +1753,11 @@ div.enc-cache {
                     </label>
                     <button class="tool-btn" id="lostButton" type="button">Проверить направление</button>
                 </div>
-                <div id="lostResult" class="travel-output" aria-live="polite">Выберите условия пути и направление отряда.</div>
+                <div id="lostResult" class="travel-output" aria-live="polite"></div>
             </div>
         </div>
     </details>
 
-    <details class="details" id="encDragonTools">
-        <summary>Создать дракона вручную</summary>
-        <div class="controls">
-            <label>Величина
-                <select id="encDragonSpecies">
-                    <option value="wyrm">По таблице 2к6</option>
-                    <option value="great">Великий вирм</option>
-                </select>
-            </label>
-            <button class="action" id="encDragonButton" type="button">Создать дракона</button>
-        </div>
-        <p class="hint">Возрастную ступень выберите в карточке дракона.</p>
-    </details>
 </section>
 
 <section id="lairTab" class="tab" role="tabpanel" aria-labelledby="tabLairBtn" hidden>
@@ -4708,7 +4730,7 @@ const ENC2_TABLES = {
         6: { t: 'd6', o: [{ r: [1, 3], c: 'Человек (проводник)' }, { r: [4, 5], c: 'Обоз' }, { r: [6, 6], c: 'Разбойники' }] },
         7: { t: 'pair', a: 'Гадюка', b: 'Волк' },
         8: { t: 'one', c: 'Мул с поклажей' },
-        9: { t: 'pair', a: 'Джинн', b: 'Ифрит', noteA: 'у оазиса или поселения. В иных условиях — Ифрит' },
+        9: { t: 'pair', a: 'Джинн', b: 'Ифрит', question: 'Рядом есть оазис или поселение?' },
         10: { t: 'pair', a: 'Сфинкс со звериной головой', b: 'Виверна' },
         11: { t: 'one', c: 'Гуль' },
         12: { t: 'one', c: 'Гидра' }
@@ -4736,7 +4758,7 @@ const ENC2_TABLES = {
         8: { t: 'one', c: 'Гадюка' },
         9: { t: 'pair', a: 'Коза или овца', b: 'Гоблин', night: true },
         10: { t: 'triple', a: 'Питон', b: 'Ал', c: 'Беитир' },
-        11: { t: 'pair', a: 'Морской змей (малый)', b: 'Ликантроп (медведь)', noteA: 'только в большом озере. В иных условиях — Ликантроп (медведь)' },
+        11: { t: 'pair', a: 'Морской змей (малый)', b: 'Ликантроп (медведь)', question: 'Это большое озеро?' },
         12: { t: 'one', c: 'Дракон (великий вирм)' }
     },
     swamp: {
@@ -4791,9 +4813,9 @@ function fmtRoll2(r) {
 
 const BESTIARY2 = {
     'Бесплотный эдимму': { w: '6', a: '1 (прикосновение)', m: 'не проверяет', speed: 'бесплотное перемещение 12 м (24 м)',
-        num: { k: 'dice', n: 1, d: 3 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
+        num: { k: 'dice', n: 1, d: 3 }, tr: { k: 'none' } },
     'Зелёный пёс фэйри': { w: '6', a: '1 (укус)', m: '+2', speed: '24 м (48 м)',
-        num: { k: 'dice', n: 1, d: 6 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
+        num: { k: 'dice', n: 1, d: 6 }, tr: { k: 'none' } },
     'Норгген': { w: '2', a: '—', m: '0', speed: '6 м (12 м)',
         num: { k: 'party' }, tr: { k: 'referee', note: 'Среди сокровищ норггенов нет оружия.' } },
     'Призрак': { w: '—', a: '—', m: 'не проверяет', speed: 'бесплотное перемещение 12 м (24 м)',
@@ -4802,19 +4824,19 @@ const BESTIARY2 = {
     'Асраи': { w: '— (особые условия гибели)', a: '1 (прикосновение)', m: '0', speed: 'вплавь 18 м (36 м), по земле не передвигаются',
         num: { k: 'party' } },
     'Афанк': { w: '5', a: '1 (укус)', m: '0', speed: 'по земле 6 м (12 м), вплавь 24 м (48 м)',
-        num: { k: 'dice', n: 1, d: 6 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
+        num: { k: 'dice', n: 1, d: 6 }, tr: { k: 'none' } },
     'Беитир': { w: '10', a: '1 (укус)', m: '0', speed: 'по земле 9 м (18 м), вплавь 30 м (60 м)',
         num: { k: 'd6map', map: [[1, 3, 1], [4, 6, 2]] }, tr: { k: 'referee', note: 'Можно добыть один Беитириус и шкуру на один комплект одежды.' } },
     'Виверна': { w: '5', a: '1 (укус или жало)', m: '0', speed: 'по земле 12 м (24 м), полёт 24 м (48 м)',
         num: { k: 'dice', n: 1, d: 3 }, tr: { k: 'referee', note: 'Яд добывают у живой обездвиженной виверны, которой до гибели осталось одно ранение. Если осталось 1–3 дозы, получают все. При четырёх дозах бросьте к6. На 1–3 получают три дозы, на 4–6 — четыре. После гибели яд в хвосте утрачивает силу.' } },
     'Гнилой гончий': { w: '3', a: '1 (укус)', m: '0', speed: '18 м (36 м)',
-        num: { k: 'dice', n: 1, d: 6, off: 1 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
+        num: { k: 'dice', n: 1, d: 6, off: 1 }, tr: { k: 'none' } },
     'Каменный автоматон': { w: '5 (разрушение)', a: '1 (удар, два ранения)', m: 'не проверяет', speed: '6 м, бег невозможен',
         num: { k: 'fix', v: 1 }, tr: { k: 'none', note: 'Собственных сокровищ нет. Охраняемое имущество определяет Рефери отдельно.' } },
     'Курганный мертвец': { w: '11', a: '1 (оружием или прикосновением)', m: 'не проверяет', speed: '12 м (24 м)',
         num: { k: 'dice', n: 1, d: 3 }, tr: { k: 'referee', note: 'В кургане лежат погребальные сокровища — оружие, украшения и другие вещи умершего.' } },
     'Оживлённый мертвец': { w: '3 (обездвиживание)', a: '1 (руками или оружием)', m: 'не проверяет', speed: '6 м, бег невозможен',
-        num: { k: 'dice', n: 2, d: 6 }, tr: { k: 'none', note: 'Собственных сокровищ нет.' } },
+        num: { k: 'dice', n: 2, d: 6 }, tr: { k: 'none' } },
     'Паук, гигантский': { w: '5', a: '1 (укус) или 2 (ногами)', m: '0', speed: '12 м (24 м)',
         num: { k: 'dice', n: 1, d: 6 }, tr: { k: 'referee', note: 'С одного паука можно получить до трёх неизрасходованных доз яда.' } },
 
@@ -4848,9 +4870,9 @@ const BESTIARY2 = {
     'Гадюка': { w: '1', a: '1 (укус)', m: 'не проверяет, уползает', speed: 'по земле и вплавь 3 м (6 м)',
         num: { k: 'dice', n: 2, d: 6 }, tr: { k: 'none' } },
     'Гамадриада': { w: '— (жизнь заключена в дубе)', a: '—', m: 'не проверяет', speed: '12 м (24 м)',
-        num: { k: 'dice', n: 1, d: 6, note: 'дубы в роще' }, tr: { k: 'referee', note: 'Общий бросок на сокровища по статье не назначен.' } },
+        num: { k: 'dice', n: 1, d: 6, note: 'дубы в роще' }, tr: { k: 'referee' } },
     'Гидра': { w: '1 за голову, 2 за центральную', a: 'по числу голов, один БА на цель', m: 'не проверяет', speed: '12 м (24 м)',
-        num: { k: 'manual', note: 'Всегда в логове.' }, tr: { k: 'referee', note: 'Общий бросок на сокровища по статье не назначен.' } },
+        num: { k: 'manual', note: 'Всегда в логове.' }, tr: { k: 'referee' } },
     'Гиппогриф': { w: '5', a: '2 (клюв и копыта)', m: '0', speed: 'по земле 18 м (36 м), полёт 27 м (54 м)',
         num: { k: 'dice', n: 1, d: 6 }, tr: { k: 'none' } },
     'Гиппокамп': { w: '6', a: '2 (передние копыта)', m: '0', speed: 'ползком по земле 1,5 м (3 м), вплавь 36 м (72 м)',
@@ -4957,7 +4979,7 @@ const BESTIARY2 = {
     'Тигр': { w: '5', a: '3 (укус и два когтя)', m: '−1', speed: '21 м (42 м)',
         num: { k: 'dice', n: 1, d: 6 },
         tr: { k: 'skin', animal: 'тигра', dice: [2, 6] } },
-    'Трау': { w: '12, детёныш 9', a: '2', m: '+1', speed: '18 м (36 м)',
+    'Трау': { w: '12', a: '2', m: '+1', speed: '18 м (36 м)',
         num: { k: 'party' },
         tr: { k: 'party' } },
     'Тролль': { w: '6', a: '1', m: '+1', speed: '15 м (30 м)',
@@ -4966,11 +4988,11 @@ const BESTIARY2 = {
             'Король': { w: '6', a: '3', m: '+2' }
         },
         num: { k: 'party' }, tr: { k: 'referee' } },
-    'Тур': { w: '12 (бык), 9 (корова), 2–7 (телёнок)', a: '2 (рога и топтание)', m: '−1', speed: '24 м (48 м), телёнок до 50% величины быка 12 м (24 м)',
+    'Тур': { w: '12', a: '2 (рога и топтание)', m: '−1', speed: '24 м (48 м)',
         num: { k: 'party' }, tr: { k: 'none' } },
     'Тэнгу': { w: '3', a: '1–2 (копьё или короткий лук)', m: '+1', speed: 'по земле 12 м (24 м), полёт 36 м (72 м)',
         num: { k: 'party' },
-        tr: { k: 'referee', note: 'Общий бросок на сокровища по статье не назначен.' } },
+        tr: { k: 'referee' } },
     'Фея': { w: '1', a: '1 (маленький лук)', m: '0', speed: 'по земле 9 м (18 м), полёт 18 м (36 м)',
         num: { k: 'party' }, tr: { k: 'referee',
             note: 'Для казны замка фей в Иномирье сделайте вдвое больше бросков, чем для эльфийского замка того же размера. Исходное число бросков определяет Рефери.' } },
@@ -4980,7 +5002,7 @@ const BESTIARY2 = {
         num: { k: 'party' }, tr: { k: 'cache', count: 2 } },
     'Чёрный эльф': { w: '3', a: '1 (по оружию)', m: '0', speed: '12 м (24 м)',
         num: { k: 'party' },
-        tr: { k: 'referee', note: 'Общий бросок на сокровища по статье не назначен.' } },
+        tr: { k: 'referee' } },
     'Эльф': { w: '3', a: '1 (лук или клинок)', m: '0', speed: '15 м (30 м)',
         num: { k: 'party' }, tr: { k: 'referee' } },
     'Подменыш': { w: '5', a: '1', m: '0', speed: '12 м (24 м)',
@@ -5175,7 +5197,7 @@ function humanEncounter2(key, col) {
         const r = rollSum(2, 6);
         key = r <= 5 ? 'Купцы' : r <= 7 ? 'Обоз' : 'Крестьяне';
     }
-    const party = { key, basis: 'human', value: '', hint: 'Численность определяет Рефери.' };
+    const party = { key, basis: 'human', value: '' };
     if (['Солдаты', 'Разбойники', 'Воинский отряд'].includes(key)) {
         const r = rollSum(2, 6);
         party.value = roll(6) * (r <= 5 ? 1 : r <= 10 ? 10 : 100);
@@ -5188,13 +5210,11 @@ function humanEncounter2(key, col) {
         party.goods = Array.from({ length: merchants }, () => roll(6) * 10);
         party.value = merchants + party.fighters;
         party.label = 'Всего людей';
-        party.hint = 'Купцы и охрана.';
     } else if (key === 'Обоз') {
         party.wagons = roll(6);
         party.value = party.fighters = roll(6) * 10;
         party.cargo = roll(6) * 100;
         party.label = 'Охрана';
-        party.hint = 'Только охранники обоза.';
     } else if (key === 'Крестьяне') {
         party.value = roll(6) * 10;
         party.hint = 'Обычно вооружены ножами, кинжалами или рабочими орудиями.';
@@ -5202,7 +5222,6 @@ function humanEncounter2(key, col) {
         party.caster = rollCaster2();
         party.value = 1 + party.caster.warriors;
         party.label = 'Всего людей';
-        party.hint = 'Заклинатель и его спутники.';
     }
     if (party.fighters) {
         const terrain = key === 'Воинский отряд' ? 'Город' : TROOP_TERRAIN2[col];
@@ -5381,7 +5400,7 @@ function dragonVisit2() {
     if (r.sum <= 3) {
         const minutes = roll(6);
         return { roll: r, txt: 'вирм отсутствует, вернётся через ' + minutes + ' ' +
-            plural(minutes, ['минуту', 'минуты', 'минут']) + ' (к6 = ' + minutes + ')' };
+            plural(minutes, ['минуту', 'минуты', 'минут']) };
     }
     return { roll: r, txt: r.sum <= 8 ? 'вирм спит' : 'вирм бодрствует' };
 }
@@ -6418,9 +6437,8 @@ function syncEncPassInfo2() {
     const roadWrap = document.getElementById('encRoadWrap');
     const method = enc2El('encMethod').value;
     const showRoad = method !== 'water' && encPassFor2(terrain, false).id === 'difficult';
-    roadWrap.style.display = showRoad ? '' : 'none';
-    if (!showRoad) roadEl.checked = false;
-    const pass = encPassFor2(terrain, roadEl.checked);
+    roadWrap.hidden = !showRoad;
+    const pass = encPassFor2(terrain, showRoad && roadEl.checked);
     enc2El('encWater').hidden = method !== 'water';
     const text = travelText2(travelSpeed2(method, terrain, pass));
     enc2El('encPassInfo').textContent = (text ? text + ' ' : '') +
@@ -6449,10 +6467,10 @@ function timeOfDay2(r) { return r <= 2 ? 'утро' : (r <= 4 ? 'день' : 'в
 
 let enc2State = null;
 
-// Разбор ячейки встречи. Возвращает шаги бросков и обитателя либо ожидающий выбор.
+// Ячейка даёт обитателя или вопрос до определения состава.
 function resolveCell2(colId, sum, time) {
     const cell = ENC2_TABLES[colId][sum];
-    const st = { cell: cell, extra: null, pending: null, inhabitant: null };
+    const st = { pending: null, inhabitant: null };
     if (cell.t === 'one') {
         st.inhabitant = cell.c;
         st.note = cell.note || null;
@@ -6467,27 +6485,28 @@ function resolveCell2(colId, sum, time) {
         // Один и тот же к6 для вечера и ночи. Уточняем время лишь при разных исходах.
         if (cell.night && time === 'вечер или ночь' && st.inhabitant !== pick(choices.length)) {
             st.pending = { kind: 'cond', options: [
-                { label: 'Вечером', c: st.inhabitant },
-                { label: 'Ночью', c: pick(choices.length) }
+                { label: 'Вечером', time: 'вечер', c: st.inhabitant },
+                { label: 'Ночью', time: 'ночь', c: pick(choices.length) }
             ] };
             st.inhabitant = null;
+        } else if (cell.question && st.inhabitant === cell.a) {
+            st.inhabitant = null;
+            st.pending = { kind: 'cond', question: cell.question, options: [
+                { label: 'Да', c: cell.a }, { label: 'Нет', c: cell.b }
+            ] };
         } else if (cell.cond && st.inhabitant === cell.b) {
             st.inhabitant = null;
             st.pending = { kind: 'cond', options: [{ label: cell.cond, c: cell.b }, { label: 'Вдали от воды', c: cell.a }] };
         }
     } else if (cell.t === 'd6') {
         const r = roll(6);
-        st.extra = { kind: 'd6', roll: r };
-        let opt = null;
-        for (let i = 0; i < cell.o.length; i++) if (r >= cell.o[i].r[0] && r <= cell.o[i].r[1]) opt = cell.o[i];
-        st.opt = opt;
+        const opt = cell.o.find(({ r: [lo, hi] }) => lo <= r && r <= hi);
         if (opt.choice) st.pending = { kind: 'choice', options: opt.choice, base: opt.c };
         else { st.inhabitant = opt.c; st.note = opt.note || null; }
     } else if (cell.t === 'cond') {
         st.pending = { kind: 'cond', options: cell.o };
     } else if (cell.t === 'sub') {
         const r = roll(6);
-        st.extra = { kind: 'sub', roll: r };
         if (r < 4) st.inhabitant = cell.c;
         else st.pending = { kind: 'cond', options: [
             { label: cell.cond, c: cell.sub },
@@ -6497,12 +6516,53 @@ function resolveCell2(colId, sum, time) {
     return st;
 }
 
+function nameKey2(name) {
+    return name.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ')
+        .replace(/\s*\(\s*/g, ' (').replace(/\s*\)/g, ')').replace(/\s*,\s*/g, ', ');
+}
+
+// Справочник общий для свободного ввода и местных встреч. Уточнения не бросают состав.
+const encounterNames2 = new Map();
+function addName2(label, name = label) {
+    const key = nameKey2(label);
+    if (!encounterNames2.has(key)) encounterNames2.set(key, { label, names: [] });
+    const { names } = encounterNames2.get(key);
+    if (!names.includes(name)) names.push(name);
+}
+for (const name of [...Object.keys(BESTIARY2), ...Object.keys(ENC2_ALIAS), ...Object.values(DRAGON2_NAMES),
+    'Дракон (бескрылый вирм)', ...HUMAN2, ...HUMAN_JOBS2]) addName2(name);
+for (const [name, [base, variant]] of Object.entries(ENC2_ALIAS)) {
+    const short = name.match(/\(([^)]+)\)$/)?.[1];
+    if (!short || (variant && ['Ликантроп', 'Морской змей'].includes(base))) continue;
+    if ((base === 'Нимфа' && !variant) || short.startsWith('на усмотрение')) continue;
+    for (const word of short.split(', ')) addName2(word, variant ? name : base);
+}
+for (const [label, name] of Object.entries({
+    'Дракон': DRAGON2_NAMES.wyrm, 'Вирм': DRAGON2_NAMES.wyrm, 'Вурм': DRAGON2_NAMES.wyrm,
+    'Дракон (вурм)': DRAGON2_NAMES.wyrm, 'Великий вирм': DRAGON2_NAMES.great,
+    'Бескрылый вирм': 'Дракон (бескрылый вирм)', 'Гигантский паук': 'Паук, гигантский',
+    'Бык Ниневии': 'Тур', 'Малый морской змей': 'Морской змей (малый)',
+    'Астральный фэйри': 'Альв', 'Призраки': 'Группа призраков'
+})) addName2(label, name);
+function resolveName2(raw) {
+    const key = nameKey2(raw);
+    const matches = encounterNames2.get(key)?.names;
+    if (!matches) return [raw.trim()];
+    const name = matches[0];
+    if (name === 'Нимфа' || name === 'Нимфа (нереида, ореада или наяда)')
+        return ['Нимфа (наяда)', 'Нимфа (ореада)', 'Нимфа (нереида)'];
+    if (name === 'Коза или овца') return ['Коза', 'Овца'];
+    if (name === 'Ликантроп' || name === 'Ликантроп (оборотень)')
+        return ['Ликантроп (человек)', 'Ликантроп (волк)', 'Ликантроп (лев)', 'Ликантроп (медведь)'];
+    if (name === 'Единорог') return Object.keys(ENC2_ALIAS).filter(n => ENC2_ALIAS[n][0] === name);
+    return matches;
+}
+
 function inhabitantInfo2(name) {
-    if (name === 'Дракон (вурм)') name = DRAGON2_NAMES.wyrm;
+    const names = encounterNames2.get(nameKey2(name))?.names;
+    if (names?.length === 1) name = names[0];
     const species = {
-        'Дракон': 'wyrm',
         'Дракон (вирм)': 'wyrm',
-        'Дракон (Вирм)': 'wyrm',
         'Дракон (великий вирм)': 'great',
         'Дракон (бескрылый вирм)': 'wyrm'
     }[name];
@@ -6519,7 +6579,7 @@ function inhabitantInfo2(name) {
     if (HUMAN_JOBS2.includes(lower) || /^человек \([^)]+\)$/.test(lower)) {
         return { kind: 'human', key: 'Человек', display };
     }
-    return { kind: 'manual', display: name };
+    return { kind: 'manual', display };
 }
 /* ================= ENCOUNTER UI ================= */
 
@@ -6740,7 +6800,7 @@ function ledgerHtml2(L, showSale = true, title = 'Итог по всем тай�
 
 function dragonStepHtml2(d) {
     const stats = dragonStepStats2(d);
-    if (!stats) return '<span class="hint">Выберите ступень для расчёта величины, дыхания и запаса магической силы.</span>';
+    if (!stats) return '';
     return 'Фактическая величина: <b>' + stats.actual + '</b> · Дальность дыхания: <b>' + stats.cone +
         ' м</b> · Сила: <b>' + stats.strength + '</b><br>Мгновенная гибель: <b>' + stats.fatal +
         '</b><br>Запас магической силы: <b>' + stats.reserve + '</b> · Предел Напряжения: <b>' + stats.limit + '</b>';
@@ -6770,29 +6830,40 @@ function dragonCard2(d) {
     for (let n = d.age.steps[0]; n <= d.age.steps[1]; n++) {
         options.push('<option value="' + n + '"' + (n === d.ageStep ? ' selected' : '') + '>' + n + '-я · ' + (n * 30) + ' лет</option>');
     }
-    lines.push('<b>' + DRAGON2_NAMES[d.species] + '</b> · Возраст: ' + d.age.name + ' · Пол: ' + (d.female ? 'самка' : 'самец'));
+    enc2El('encDragonStep').innerHTML = options.join('');
+    lines.push('Возраст: ' + d.age.name + ' · Пол: ' + (d.female ? 'самка' : 'самец'));
     lines.push('Величина: <b>' + d.size + '</b> · Показатель размера: <b>' + d.factor + '</b>');
-    lines.push('<label>Возрастная ступень <select id="encDragonStep" onchange="enc2DragonStep(Number(this.value))">' +
-        options.join('') + '</select></label><span id="encDragonStats" aria-live="polite">' + dragonStepHtml2(d) + '</span>');
     lines.push('Ранения: <b>' + d.wounds + '</b> · Атаки: <b>' + d.attacks + '</b> (когти, укус) · Мораль: <b>' + d.morale + '</b> · БЗ: <b>+' + d.protection + '</b>');
     if (d.age.name === 'древний') lines.push('Древнего вирма ранит только магия или зачарованное оружие.');
     const distance = n => '<b>' + String(n).replace('.', ',') + ' м</b> (ускоренно ' + n * 2 + ' м)';
     lines.push('Скорость за раунд: по земле ' + distance(d.ground) + (d.wings ? ', в полёте ' + distance(d.flight) : ''));
     lines.push('Огненное дыхание: конус 45°, фаза дальнего боя. Перерыв — три следующих раунда.');
-    lines.push('Голова: <b>' + d.head + '</b> · Чешуя: <b>' + d.scales + '</b>');
-    lines.push('Признаки: ' + (d.wings ? 'крылья, ' : 'бескрылый, ') + d.features.join(', ') + '.');
-    lines.push(d.belly ? 'Брюхо защищено как остальное тело.' : 'Брюхо можно атаковать в обход чешуи.');
+    const details = [];
+    details.push('Голова: <b>' + d.head + '</b> · Чешуя: <b>' + d.scales + '</b>');
+    details.push('Признаки: ' + (d.wings ? 'крылья, ' : 'бескрылый, ') + d.features.join(', ') + '.');
+    details.push(d.belly ? 'Брюхо защищено как остальное тело.' : 'Брюхо можно атаковать в обход чешуи.');
     const mod = n => '(' + (n > 0 ? '+' : '') + String(n).replace('-', '−') + ')';
-    lines.push('Ум: <b>' + d.mind + '</b> · Принадлежность: <b>' + d.side + '</b> ' + mod(d.score));
-    lines.push('Врождённая магия: ' + (d.spells ? 'все ' + d.spells + ' по базовой стоимости' : 'дар есть, применять Чары не может') + '.');
-    lines.push('Магические спасброски: <b>+' + d.age.save + '</b> · Восстановление запаса: <b>' + (d.magicInterest ? 14 : 30) + ' суток</b>');
-    lines.push('Интересы: <b>' + d.interests.map(i => i.name).join(', ') + '</b>');
-    lines.push('Нрав: ' + d.temper.map(([name, value]) => name + ' ' + mod(value)).join(', '));
-    lines.push('Эгоизм ' + mod(d.ego.mod) + ': ' + d.ego.txt + '.');
-    if (d.ego.mod <= 0) lines.push('Обычно до 15 гексов от логова. Условия: клад от 1 000 золотых, от четырёх магических предметов, вещь по интересу.');
-    lines.push('Алчность ' + mod(d.greed.mod) + ': ' + d.greed.txt + '. Вещи по интересам оговариваются до раздела.');
-    lines.push('Логово: <b>' + d.lair + '</b>.<span id="encDragonPair" aria-live="polite">' + dragonPairHtml2(d) + '</span>');
-    return lines.join('<br>');
+    details.push('Ум: <b>' + d.mind + '</b> · Принадлежность: <b>' + d.side + '</b> ' + mod(d.score));
+    details.push('Врождённая магия: ' + (d.spells ? 'все ' + d.spells + ' по базовой стоимости' : 'дар есть, применять Чары не может') + '.');
+    details.push('Магические спасброски: <b>+' + d.age.save + '</b> · Восстановление запаса: <b>' + (d.magicInterest ? 14 : 30) + ' суток</b>');
+    details.push('Интересы: <b>' + d.interests.map(i => i.name).join(', ') + '</b>');
+    details.push('Нрав: ' + d.temper.map(([name, value]) => name + ' ' + mod(value)).join(', '));
+    details.push('Эгоизм ' + mod(d.ego.mod) + ': ' + d.ego.txt + '.');
+    if (d.ego.mod <= 0) details.push('Обычно до 15 гексов от логова. Условия: клад от 1 000 золотых, от четырёх магических предметов, вещь по интересу.');
+    details.push('Алчность ' + mod(d.greed.mod) + ': ' + d.greed.txt + '. Вещи по интересам оговариваются до раздела.');
+    return lines.join('<br>') +
+        '<details class="details"><summary>Облик, магия и нрав</summary>' + details.join('<br>') + '</details>' +
+        '<b>Логово · ' + d.lair + '</b>. Встреча с вирмом не открывает его логово.' +
+        '<span id="encDragonPair" aria-live="polite">' + dragonPairHtml2(d) + '</span>' +
+        '<details class="enc-cache"><summary>Владения и устройство логова</summary>' +
+        'Вирм считает своими земли в пределах 30 гексов от логова. Обычно между логовами не менее 30 гексов.<br>' +
+        'Главный вход ведёт в просторный зал. Ширина входа от 15 м, высота от 6 м. При необходимости увеличьте размеры.' +
+        (d.wings ? ' Есть выход для вылета.' : '') +
+        '<br>Не меньше четырёх пятых клада лежит в главном зале, до остального дракон добирается за две минуты.</details>' +
+        '<div class="toolbar"><button type="button" onclick="enc2Visit()">Отряд пришёл в логово</button>' +
+        '<span class="hint">Если неизвестно, где хозяин и чем он занят</span></div>' +
+        '<div id="encVisitOut" role="status"></div>' +
+        '<div id="encDragonStats" aria-live="polite"></div>';
 }
 
 const SVARTALF2 = 'Живут под землёй, видят в полной естественной темноте, магией не владеют. ' +
@@ -6800,40 +6871,61 @@ const SVARTALF2 = 'Живут под землёй, видят в полной е
     'Обычное искусственное освещение безопасно. Десятая часть носит кольчуги (+2 к БЗ), остальные — кожаные доспехи (+1 к БЗ). ' +
     'В засаде на каждого заманенного путника нападают четверо в пределах местных сил.';
 
-function creatureCard2(info) {
-    const e = BESTIARY2[info.key];
+function aurochsCard2(p, n) {
+    const bull = 'Бык считает нападением приближение на 18 м или ближе.';
+    if (n !== p.value) return bull;
+    const e = BESTIARY2['Тур'];
+    if (!p.calves) return 'Ранения ' + e.w + ' · Атаки ' + e.a + ' · Мораль ' + e.m +
+        '<br>Скорость за раунд ' + e.speed + '<br>' + bull;
+    const rows = p.calves.map((count, i) => count ? '<tr><td>' + (i + 1) * 10 + '%</td><td>' + count +
+        '</td><td>' + (i + 2) + '</td><td>' + (i < 5 ? '12 м (24 м)' : e.speed) + '</td></tr>' : '');
+    return 'Ранения быка ' + e.w + ', коровы 9 · Атаки ' + e.a + ' · Мораль ' + e.m +
+        '<br>Скорость взрослых за раунд ' + e.speed + '. Величина коровы — 75% величины быка.' +
+        '<table><thead><tr><th>Телята, % от быка</th><th>Число</th><th>Ранения</th><th>Скорость за раунд</th></tr></thead>' +
+        '<tbody>' + rows.join('') + '</tbody></table>Стадо вступает в бой только в ответ на нападение. ' + bull;
+}
+
+function creatureCard2(st, n) {
+    const { info, encounter: p } = st;
+    const key = info.key;
+    if (key === 'Тур') return aurochsCard2(p, n);
+    const e = BESTIARY2[key];
+    const form = e.forms?.[info.variant] || e;
     const lines = [];
-    const form = e.forms && e.forms[info.variant] || e;
-    const allShapes = info.key === 'Ликантроп' && !info.variant;
-    const stats = (w, a, m) => ' · Ранения ' + w + ' · Атаки ' + a + ' · Мораль ' + m;
-    let name = info.display + (info.note ? ' (' + info.note + ')' : '');
-    if (info.key === 'Тролль') name += ' (рядовой)';
-    if (info.key === 'Сфинкс' && !info.variant) name += ' (с человеческой головой)';
-    if (allShapes) name += ' · человек';
-    lines.push('<b>' + esc2(name) + '</b>' + stats(info.wounds || form.w || e.w, form.a || e.a, form.m || e.m));
-    if (info.key === 'Тролль') {
-        for (const [title, rank] of Object.entries(e.forms)) {
-            lines.push(title + stats(rank.w, rank.a, rank.m));
-        }
-        lines.push('Без предводителя рядовые не проверяют Мораль.');
-    }
     let speed = form.speed || e.speed;
-    if (allShapes) {
-        for (const [animal, body] of Object.entries(e.forms)) {
-            lines.push(animal + ' · Ранения ' + body.w + ' · Атаки ' + body.a);
+    let wounds = info.wounds || form.w || e.w;
+    if (key === 'Кабан' && n <= 5) speed = '15 м (30 м)';
+    if (key === 'Кентавр' && !p.lair) wounds = '6';
+    if (key === 'Обезьяна' && n === 1) wounds = '4 (самка)';
+    const morale = key === 'Медведь' && n === 1 ? '−1' : form.m || e.m;
+    if (key === 'Рух' && p.adult) wounds = p.adult === 'самец' ? '18' : '15';
+    const stats = (w, a, m) => 'Ранения ' + w + ' · Атаки ' + a + ' · Мораль ' + m;
+    const chicksOnly = key === 'Рух' && p.lairContext?.parents === 0;
+    if (!chicksOnly) {
+        const label = key === 'Тролль' ? 'Рядовой · ' : key === 'Рух' && p.lair ? 'Взрослые · ' : '';
+        lines.push(label + stats(wounds, form.a || e.a, morale));
+        if (key === 'Тролль') {
+            if (n === st.numValue && p.members['владыки']) {
+                const lord = e.forms['Владыка'];
+                lines.push('Владыка · ' + stats(lord.w, lord.a, lord.m));
+            }
+            if (enc2El('encTrollKing')?.checked) {
+                const king = e.forms['Король'];
+                lines.push('Король · ' + stats(king.w, king.a, king.m));
+            }
+            if (!p.members['владыки']) lines.push('Без предводителя рядовые не проверяют Мораль.');
         }
-        speed = 'человек ' + e.speed + ', зверь ' + e.forms['волк'].speed;
+        lines.push('Скорость за раунд ' + speed);
     }
-    lines.push('Скорость за раунд: ' + speed);
     if (e.tr?.note) lines.push(e.tr.note);
-    if (['unicorn', 'hind', 'nemean'].includes(e.tr?.k)) lines.push('Если добыча получена, выберите «Описанный клад статьи».');
-    if (info.key === 'Нага') lines.push('У каждой наги 3 дозы яда.');
+    if (key === 'Нага') lines.push('У каждой наги 3 дозы яда.');
+    if (key === 'Чёрный эльф') lines.push(SVARTALF2);
     return lines.join('<br>');
 }
 
 function casterLines2(caster, changed) {
     const lines = [];
-    if (!changed) lines.push('Воинов в сопровождении — ' + caster.warriors + '.');
+    if (!changed) lines.push('Заклинатель — 1, воинов в сопровождении — ' + caster.warriors + '.');
     lines.push('Ум ' + caster.mind + ' · Предел Напряжения ' + caster.limit +
         ' · Верховой езде ' + (caster.riding ? 'обучен' : 'не обучен') + '.');
     lines.push('Путь — ' + (caster.path || 'ещё не определён') + '. Формулы до замен: ' +
@@ -6852,13 +6944,11 @@ function troopLine2(label, n, gear) {
 function humanCard2(st, n) {
     const p = st.encounter;
     const t = p.troops;
-    const title = st.info.key === 'Мирные жители' ? p.key : st.info.display;
-    const changed = n !== p.value;
-    const lines = ['<b>' + esc2(title) + '</b> · Ранения 3 · Атаки 1 (по оружию) · Мораль 0'];
+    const changed = p.value !== '' && n !== p.value;
+    const lines = [];
     const speed = [];
     if (!t || t.foot || p.goods || p.wagons) speed.push('пешком 12 м (бег 24 м)');
     if (t && t.horse) speed.push('верхом 24 м (галоп 48 м)');
-    lines.push('За раунд на суше — ' + speed.join(', ') + '.');
 
     let unclear = changed && !!(p.goods || p.caster);
     if (st.town?.note) lines.push(st.town.note);
@@ -6866,7 +6956,7 @@ function humanCard2(st, n) {
     if (p.goods && !changed) {
         lines.push('Купцов — ' + p.goods.length + ', охранников — ' + p.fighters + '.');
         lines.push('Торговое имущество — <b>' + p.goods.reduce((a, b) => a + b) + ' зол.</b>' +
-            (p.goods.length > 1 ? ' (' + p.goods.join(' + ') + ')' : '') + '.');
+            (p.goods.length > 1 ? ' По купцам — ' + groupedMembers2(p.goods).join(', ') + ' зол.' : '.'));
     }
     if (p.wagons) lines.push('Повозок — ' + p.wagons + '. Весь груз — <b>' + p.cargo + ' зол.</b>');
     if (p.choices) {
@@ -6877,15 +6967,18 @@ function humanCard2(st, n) {
     }
     if (t) {
         const count = p.goods ? p.fighters : n;
-        const foot = unclear ? null : footCount2(t, count);
+        const foot = unclear || count == null ? null : footCount2(t, count);
         unclear = foot == null;
         if (t.terrain === 'На воде') lines.push('Отряд передвигается на судах.');
         if (t.boats) lines.push('Пехота на лодках, если позволяет местность.');
         const guards = p.goods || p.wagons;
-        if (t.foot) lines.push(troopLine2(guards ? 'Пешие охранники' : 'Пешие', foot, t.foot));
-        if (t.horse) lines.push(troopLine2(guards ? 'Конные охранники' : 'Конные', unclear ? null : count - foot, t.horse));
+        if (t.foot && foot !== 0) lines.push(troopLine2(guards ? 'Пешие охранники' : 'Пешие', foot, t.foot));
+        if (t.horse && (unclear || count !== foot)) lines.push(troopLine2(guards ? 'Конные охранники' : 'Конные', unclear ? null : count - foot, t.horse));
     }
     if (unclear) lines.push('Состав уточняет Рефери.');
+    if (p.hint) lines.push(p.hint);
+    lines.push('Ранения 3 · Атаки 1 (по оружию) · Мораль 0');
+    lines.push('Скорость за раунд · ' + speed.join(', '));
     return lines.join('<br>');
 }
 
@@ -7022,7 +7115,7 @@ function faeParty2(key) {
         const check = guard ? null : roll(6);
         lair = guard !== null || check === 1;
         title += guard ? '. Главный вход обнаружен.' :
-            '. Если положение входа неизвестно, к6 = ' + check + ' → вход ' + (lair ? 'обнаружен.' : 'не обнаружен.');
+            (lair ? '. Вход обнаружен.' : '. Вход не обнаружен.');
         if (lair) lairContext = { kind: 'complex', key, guard };
     } else if (key === 'Тролль') {
         lair = roll(6) === 1;
@@ -7429,6 +7522,12 @@ function boars2(n) {
     return 'Секачи — ' + males + ', свиньи — ' + females + ', поросята — ' + young + '.';
 }
 
+function groupedMembers2(items) {
+    const groups = new Map();
+    for (const item of items) groups.set(item, (groups.get(item) || 0) + 1);
+    return Array.from(groups, ([label, n]) => (n > 1 ? n + ' × ' : '') + label);
+}
+
 function monkeys2(count) {
     const young = Array.from({ length: herdShares2(count, [3, 4, 3])[2] }, () => {
         const sex = roll(6) % 2 ? 'самка' : 'самец';
@@ -7437,10 +7536,10 @@ function monkeys2(count) {
     });
     return n => {
         const [males, females, children] = herdShares2(n, [3, 4, 3]);
-        const details = young.slice(0, children);
+        const details = groupedMembers2(young.slice(0, children));
         if (children > young.length) details.push('остальных определяет Рефери');
-        return 'Самцы — ' + males + ', самки — ' + females + ', детёныши — ' + children +
-            (children ? ' (' + details.join(', ') + ')' : '') + '.';
+        return [males && 'Самцы — ' + males, females && 'Самки — ' + females,
+            children && 'Детёныши — ' + children + ' (' + details.join(', ') + ')'].filter(Boolean).join(', ') + '.';
     };
 }
 
@@ -7464,7 +7563,7 @@ function anakimMind2(mind) {
 }
 
 function tenguSide2(side) {
-    return 'Если принадлежность неизвестна, к6 = ' + side + ' → ' +
+    return 'При неизвестной принадлежности — ' +
         (side === 1 ? 'Свет' : side === 6 ? 'Тьма' : 'нейтралитет') + '.';
 }
 
@@ -7478,11 +7577,14 @@ const RUKH_WOUNDS2 = [
     [9, 11], [10, 12], [12, 14], [13, 16], [15, 18]
 ];
 
-function rollRukh2(highlands) {
+function rollRukh2(highlands, encounter = false) {
     const stageRoll = highlands ? rollDiceExpr2(2, 6) : null;
     const r = stageRoll?.value ?? 0;
     const sex = () => roll(6) <= 2 ? 'самец' : 'самка';
-    if (r <= 7) return { stageRoll, count: 1, composition: 'Взрослая птица — ' + sex() + '.' };
+    if (r <= 7) {
+        const adult = sex();
+        return { stageRoll, count: 1, adult, composition: 'Взрослая птица — ' + adult + '.' };
+    }
 
     const parents = r === 12 ? 0 : 2;
     const eggs = r <= 9 ? d3_2() : 0;
@@ -7498,15 +7600,22 @@ function rollRukh2(highlands) {
             if (r === 11) size += 4;
         }
         const wounds = RUKH_WOUNDS2[size - 1][bird === 'самец' ? 1 : 0];
-        chicks.push('Птенец ' + i + ' — ' + bird + ', ' + size * 10 + '%, ' + wounds + ' ' +
-            plural(wounds, ['ранение', 'ранения', 'ранений']) + '.');
+        const speed = r === 10 ? 'по земле 1,5 м (3 м)' : r === 11 ? 'по земле 6 м (12 м)' :
+            'полёт ' + size * 12 + ' м (' + size * 24 + ' м)';
+        const body = bird + ', ' + size * 10 + '%, ' + wounds + ' ' + plural(wounds, ['ранение', 'ранения', 'ранений']);
+        chicks.push(encounter ? body + ', ' + speed + '.' : 'Птенец ' + i + ' — ' + body + '.');
     }
     const family = parents ? 'Две взрослые птицы' : 'Без родителей';
     const composition = eggs ? family + '. В кладке ' + eggs + ' ' + plural(eggs, ['яйцо', 'яйца', 'яиц']) + '.' :
-        family + ', ' + stage + ' — ' + young + '.<br>' + chicks.join('<br>');
+        family + ', ' + stage + ' — ' + young + '.<br>' + (encounter ? groupedMembers2(chicks) : chicks).join('<br>');
     const care = eggs ? 'Один родитель остаётся с кладкой, второй охотится в пределах шести минут полёта.' :
         parents ? 'Оба родителя охотятся в пределах четырёх минут полёта.' : '';
     return { stageRoll, stage, parents, eggs, young, count: parents + young, composition, care };
+}
+
+function companionsText2(warriors, satyrs) {
+    if (!warriors && !satyrs) return 'Без спутников.';
+    return [warriors && 'Воинов-защитников — ' + warriors, satyrs && 'Сатиров — ' + satyrs].filter(Boolean).join(', ') + '.';
 }
 
 function articleEncounter2(info, terrain) {
@@ -7529,18 +7638,17 @@ function articleEncounter2(info, terrain) {
     }
     case 'Асраи': {
         const count = rollSum(2, 6);
-        return group(count, count === 12 ? 'Замок асраи замечен до встречи.' : 'По статье.');
+        return group(count, count === 12 ? 'Замок асраи замечен до встречи.' : '');
     }
     case 'Тур': {
         if (rollSum(2, 6) >= 8) return { value: 1, composition: 'Один бык.' };
         const cows = roll(6);
-        const calves = Array.from({ length: rollSum(2, 6) }, () => {
-            const r = roll(6);
-            return r * 10 + '% (' + (r + 1) + ' ' + plural(r + 1, ['ранение', 'ранения', 'ранений']) + ')';
-        });
+        const total = rollSum(2, 6);
+        const calves = Array(6).fill(0);
+        for (let i = 0; i < total; i++) calves[roll(6) - 1]++;
         return {
-            value: 1 + cows + calves.length,
-            composition: 'Бык, коровы — ' + cows + ' (9 ранений), телята — ' + calves.length + '. ' + calves.join(', ') + '.'
+            value: 1 + cows + total, calves,
+            composition: 'Бык — 1, коровы — ' + cows + ', телята — ' + total + '.'
         };
     }
     case 'Гоблин': {
@@ -7552,7 +7660,7 @@ function articleEncounter2(info, terrain) {
                 value: count, basis: 'party', lair: false, replacements, hint: 'Вне логова.',
                 composition(n) {
                     const bugbears = replacements(n);
-                    return 'Гоблины без доспехов — ' + (n - bugbears) + ', багбиры — ' + bugbears + '.';
+                    return 'Гоблины без доспехов — ' + (n - bugbears) + (bugbears ? ', багбиры — ' + bugbears : '') + '.';
                 }
             };
         }
@@ -7574,7 +7682,7 @@ function articleEncounter2(info, terrain) {
         const members = lair ? rollLairPopulation2(key).members : null;
         const count = lair ? lairTotal2(members) : rollSum(3, 10);
         return {
-            ...group(count, lair ? 'Логово.' : 'Вне логова, ориентир 3–30.'),
+            ...group(count, lair ? 'Логово.' : 'Вне логова.'),
             lair,
             composition: lair ? n => 'В кольчугах — ' + Math.floor(n / 10) +
                 ', в кожаных доспехах — ' + (n - Math.floor(n / 10)) + '.' : '',
@@ -7586,7 +7694,7 @@ function articleEncounter2(info, terrain) {
         const count = d3_2();
         const total = nest ? 2 * count : count;
         return {
-            ...group(total, (nest ? 'В гнезде число удваивается.' : 'Вне гнезда.'), nest ? 'cache' : 'none', nest ? roll(6) : 0),
+            ...group(total, (nest ? 'В гнезде.' : 'Вне гнезда.'), nest ? 'cache' : 'none', nest ? roll(6) : 0),
             lair: nest,
             lairContext: nest ? { kind: 'card', key: 'Грифон', count: total, inMountains } : null
         };
@@ -7619,14 +7727,14 @@ function articleEncounter2(info, terrain) {
         const city = [4, 5].includes(rollSum(2, 6));
         const count = city ? roll(10) * 40 : roll(10);
         if (city) return {
-            ...group(count, 'Город на деревьях, ориентир 40–400 воинов. ' + tenguSide2(roll(6))),
+            ...group(count, 'Город на деревьях. ' + tenguSide2(roll(6))),
             lair: true,
             lairContext: { kind: 'card', key: 'Тэнгу', count }
         };
         const reinforcements = Array.from({ length: roll(6) }, () => 10 + roll(10));
         const side = roll(6);
         return {
-            ...group(count, 'Дозор, ориентир 1–10 воинов. Подкрепления каждые три минуты — ' +
+            ...group(count, 'Дозор. Подкрепления каждые три минуты — ' +
                 reinforcements.join(', ') + '. ' + tenguSide2(side)),
             lair: false
         };
@@ -7636,7 +7744,7 @@ function articleEncounter2(info, terrain) {
         const total = lair ? 10 + roll(10) : roll(4);
         const females = lair ? Math.min(total, roll(10)) : 0;
         return {
-            ...group(total, lair ? 'Логово.' : 'Вне логова, ориентир 1–4 самца.'),
+            ...group(total, lair ? 'Логово.' : 'Вне логова. Только самцы.'),
             composition: lair ? n => {
                 if (n < females) return null;
                 return 'Самцов — ' + (n - females) + ', самок — ' + females + '.';
@@ -7717,16 +7825,16 @@ function articleEncounter2(info, terrain) {
         const lair = rollSum(2, 6) >= 11;
         const count = roll(20);
         return {
-            ...group(count, '1–20 взрослых' + (lair ? ', найдено логово.' : ', вне логова.'), lair ? 'article' : 'none'),
+            ...group(count, lair ? 'Взрослые в логове.' : 'Взрослые вне логова.', lair ? 'article' : 'none'),
             lair,
             lairContext: lair ? { kind: 'card', key: 'Ликантроп', count, variant: info.variant } : null
         };
     }
     case 'Минотавр':
-        return group(1, 'В логове нападает всегда, вне логова — на 7+ (2к6). В логове при обыске есть сокровища на 4–5.', 'referee');
+        return group(1, 'В логове нападает всегда, вне логова — на 7+ (2к6).', 'referee');
     case 'Рух': {
-        const birds = rollRukh2(inMountains || info.variant === 'высокое плато');
-        if (!birds.stage) return { value: 1, composition: birds.composition, hint: 'Гнездо не обнаружено.', lair: false };
+        const birds = rollRukh2(inMountains || info.variant === 'высокое плато', true);
+        if (!birds.stage) return { value: 1, adult: birds.adult, composition: birds.composition, hint: 'Гнездо не обнаружено.', lair: false };
         const { gemCount: gems } = rollRukhGems2();
         return {
             ...group(birds.count, 'Гнездо.', 'party'),
@@ -7738,7 +7846,6 @@ function articleEncounter2(info, terrain) {
     }
     case 'Нимфа': {
         const variant = info.variant;
-        if (!variant) return group('', 'Уточните вид в названии — «Нимфа (наяда)», «Нимфа (ореада)» или «Нимфа (нереида)».');
         if (variant === 'нереида' && !enc2State.context) {
             return { value: 1, hint: 'Вне замка. Подводный замок можно обнаружить только магией.', composition: 'Без спутников.', lair: false };
         }
@@ -7746,7 +7853,7 @@ function articleEncounter2(info, terrain) {
         const { warriors, satyrs } = rollCompanions2(count, variant);
         return {
             value: count, hint: variant === 'нереида' ? 'В подводном замке.' : 'Во владениях нимф.',
-            composition: 'Спутники — воинов ' + warriors + (variant === 'нереида' ? '' : ', сатиров ' + satyrs) + '.',
+            composition: companionsText2(warriors, satyrs),
             lair: true,
             lairContext: { kind: 'card', key: 'Нимфа', count, variant, warriors, satyrs }
         };
@@ -7772,7 +7879,7 @@ function articleEncounter2(info, terrain) {
         const { warriors, satyrs } = rollCompanions2(count, 'дриада');
         return {
             value: count, hint: 'В роще.',
-            composition: 'Воинов-защитников — ' + warriors + ', сатиров — ' + satyrs + '.',
+            composition: companionsText2(warriors, satyrs),
             lair: true,
             lairContext: { kind: 'card', key: 'Дриада', count, warriors, satyrs }
         };
@@ -7802,84 +7909,66 @@ function articleEncounter2(info, terrain) {
 
 // Численность: предзаполнение и подсказка для шага 2.
 function numPrefill2(info) {
-    if (info.kind === 'dragon') return { value: 1, hint: 'каждый дракон живёт один' };
+    if (info.kind === 'dragon') return { value: 1 };
     if (info.kind === 'manual') return { value: '' };
-    if (info.kind === 'human') return humanEncounter2(info.key, enc2State.col);
+    if (info.kind === 'human') return humanEncounter2(info.key, enc2State.town?.original ? 'manual' : enc2State.col);
     const e = BESTIARY2[info.key];
     const num = e.nv?.[info.variant] || e.num;
     if (num.k === 'party') return articleEncounter2(info, enc2State.col);
     if (num.k === 'manual') return { value: '', hint: num.note };
-    if (num.k === 'fix') return { value: num.v, hint: num.note || 'По статье.' };
+    if (num.k === 'fix') return { value: num.v, hint: num.note };
     if (num.k === 'range') {
         const value = rollDiceExpr2(...RANGE2_DICE[num.min + '-' + num.max]).value;
-        const hint = 'Ориентир по статье — ' + num.min + '–' + num.max + (num.note ? ' (' + num.note + ')' : '') + '.';
+        const hint = num.note;
         if (info.key === 'Кабан') return { value, hint, composition: boars2 };
         if (info.key === 'Обезьяна') return { value, hint, composition: monkeys2(value) };
         return { value, hint };
     }
     if (num.k === 'dice') {
         const value = num.d === 3 ? d3_2() : rollDiceExpr2(num.n, num.d, num.mult, num.off).value;
-        return { value, hint: num.note || 'По статье.' };
+        return { value, hint: num.note };
     }
     if (num.k === 'd6map') {
         const r = roll(6);
-        return { value: num.map.find(([lo, hi]) => lo <= r && r <= hi)[2], hint: 'По статье.' };
+        return { value: num.map.find(([lo, hi]) => lo <= r && r <= hi)[2], hint: '' };
     }
 }
 
 function enc2ConfigureStep2() {
     const st = enc2State;
-    const info = st.info;
-    const basisEl = enc2El('encTreasureBasis');
-    const opts = [];
-    opts.push(['none', 'Сокровищ нет']);
-    opts.push(['cache', 'Обычный тайник (приложение III)']);
-    opts.push(['young', 'Клад джинна (основной клад вирма 1-й ступени)']);
-    if (info.kind === 'dragon') opts.push(['dragon', 'Клад вирма по возрастной ступени']);
-    opts.push(['human', 'Что при человеке (приложение III)']);
-    const e = info.kind === 'creature' ? BESTIARY2[info.key] : null;
-    const tr = e ? e.tr : null;
-    const article = ['anakim', 'naga', 'unicorn', 'hind', 'nemean'].includes(tr?.k) || (tr?.k === 'lycan' && st.encounter.lair);
-    if (info.key === 'Минотавр') opts.push(['lair', 'В логове']);
-    if (tr?.k === 'skin') opts.push(['skin', 'Оценить одну снятую шкуру']);
-    if (article) opts.push(['article', 'Описанный клад статьи']);
-    if (st.encounter && st.encounter.basis === 'party') opts.push(['party', 'Добыча по составу отряда']);
-    opts.push(['referee', 'Решает Рефери (бросок не назначен)']);
-    basisEl.innerHTML = opts.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
-    let preselect = 'referee';
-    if (info.kind === 'dragon') preselect = 'dragon';
-    else if (info.kind === 'manual') preselect = 'referee';
-    else if (tr) {
-        if (tr.k === 'none') preselect = 'none';
-        else if (tr.k === 'djinn') preselect = 'young';
-        else if (tr.k === 'human') preselect = 'human';
-        else if (['anakim', 'naga'].includes(tr.k)) preselect = 'article';
-        else if (tr.k === 'dragon') preselect = 'dragon';
+    const { info, encounter: p } = st;
+    const local = st.town && !st.town.original;
+    const tr = info.kind === 'creature' ? BESTIARY2[info.key].tr : null;
+    const article = ['anakim', 'naga', 'unicorn', 'hind', 'nemean'].includes(tr?.k);
+    const basis = info.kind === 'dragon' ? 'dragon' : info.key === 'Минотавр' ? 'lair' :
+        article ? 'article' : tr?.k === 'skin' ? 'skin' : p.basis || '';
+    st.basis = ['none', 'referee'].includes(basis) ? '' : basis;
+    const select = enc2El('encTreasureBasis');
+    select.replaceChildren(new Option('По встрече', st.basis));
+    for (const [id, label] of [['cache', 'Обычный тайник'], ['young', 'Клад джинна'], ['human', 'Имущество одного человека']]) {
+        if (st.basis !== id) select.add(new Option(label, id));
     }
-    if (st.encounter && st.encounter.basis) preselect = st.encounter.basis;
-    if (tr && tr.k === 'cache') preselect = 'cache';
-    enc2El('encCacheCount').value = (st.encounter && st.encounter.rolls) || (tr && tr.count) || 1;
-    basisEl.value = preselect;
+    enc2El('encSpecial').open = false;
+    enc2El('encSpecial').hidden = !!local;
+    enc2El('encCacheCount').value = p.rolls || tr?.count || 1;
+    enc2El('encLair').replaceChildren();
+    enc2El('encLair').hidden = true;
+    enc2El('encLairButton').textContent = 'Показать логово';
+    enc2El('encLairButton').setAttribute('aria-expanded', 'false');
     // Панель описанного клада.
     const art = enc2El('encArtPanel');
     if (tr && tr.k === 'anakim' && !st.encounter.lair) {
         art.innerHTML = '<label>Самоцветов при нём (1–10): <input type="number" id="encArtGems" min="1" max="10" required></label> <label>Серебряных при нём (10–100): <input type="number" id="encArtCash" min="10" max="100" required></label>';
         enc2El('encArtGems').value = roll(10);
         enc2El('encArtCash').value = roll(10) * 10;
-    } else if (info.key === 'Дварф') {
+    } else if (info.key === 'Дварф' && p.lair) {
         art.innerHTML = '<label><input type="checkbox" id="encDwarfLair"> Добыча в логове</label>';
-        const dwarfLair = enc2El('encDwarfLair');
-        if (dwarfLair) dwarfLair.checked = Boolean(st.encounter && st.encounter.lair);
+        enc2El('encDwarfLair').checked = true;
     } else if (info.key === 'Тролль' && st.encounter.mayHaveKing) {
         art.innerHTML = '<label><input type="checkbox" id="encTrollKing" onchange="enc2King(this.checked)"> В отряде есть король</label>';
     } else art.innerHTML = '';
-    const human = info.kind === 'human';
-    enc2El('encNumLabel').textContent = st.encounter.label || (st.numValue === '' ? 'Численность' : 'Поправка численности');
-    const local = !!st.town && !st.town.original;
-    enc2El('encNumHelp').hidden = human || local;
-    enc2El('encNum').required = !(st.town && human);
-    basisEl.parentElement.hidden = local;
-    enc2El('encContinue').hidden = local && !human;
+    enc2El('encNumLabel').textContent = p.label || 'Численность';
+    enc2El('encNum').readOnly = !!st.dragon;
     enc2El('encTier').value = '';
     enc2El('encIncomeKnown').value = '';
     enc2El('encMoneyCtx').value = local ? 'local' : 'journey';
@@ -7888,14 +7977,23 @@ function enc2ConfigureStep2() {
 
 function enc2SyncBasis() {
     const b = enc2El('encTreasureBasis').value;
-    enc2El('encCacheCountWrap').style.display = b === 'cache' ? '' : 'none';
+    const manual = b !== enc2State.basis;
+    const actions = enc2El('encActions');
+    const slot = enc2El(manual ? 'encOverride' : 'encRegular');
+    slot.append(actions, enc2El('encLootNotice'), enc2El('encLoot'));
+    actions.hidden = !b;
+    enc2El('encAge').hidden = b !== 'dragon';
+    enc2El('encCacheCountWrap').hidden = b !== 'cache';
     enc2El('encHumanPanel').hidden = b !== 'human';
     const art = enc2El('encArtPanel');
-    const showArt = (b === 'article' || b === 'party') && art.innerHTML;
-    art.style.display = showArt ? 'inline-flex' : 'none';
-    art.style.gap = '14px'; art.style.flexWrap = 'wrap'; art.style.alignItems = 'center';
+    art.hidden = !art.childElementCount || !['article', 'party'].includes(b);
+    // Под кнопкой остаётся только результат её собственного действия.
+    const { saved } = enc2LootRequest();
+    if (saved) return enc2ShowLoot(saved);
     enc2LootActions();
-    enc2LootNotice();
+    enc2State.result = null;
+    enc2El('encLoot').replaceChildren();
+    enc2El('encLootNotice').hidden = true;
 }
 
 // На каждую основу остаётся один результат текущей встречи. Численность отряда
@@ -7908,6 +8006,10 @@ function enc2LootRequest() {
         if (enc2El('encDwarfLair')?.checked) key = 'tribe';
         if (enc2El('encTrollKing')?.checked) key = 'king';
     }
+    const needsCount = (basis === 'party' && key !== 'tribe' && st.info.key !== 'Рух') ||
+        (basis === 'article' && ['Нага', 'Ликантроп'].includes(st.info.key)) ||
+        (basis === 'young' && st.encounter.lairContext?.castle) ||
+        (basis === 'cache' && st.encounter.lairContext?.satyrs && st.info.key !== 'Кентавр');
     const fields = [enc2El('encNum')];
     let size = null, cash = null, step = null;
     const carried = basis === 'article' && st.info.key === 'Анаким' && !st.encounter.lair;
@@ -7923,99 +8025,90 @@ function enc2LootRequest() {
     const saved = st.loot.get(key);
     const update = saved && (saved.size !== size || saved.cash !== cash || saved.step !== step ||
         (saved.unknownSatyrs && encounterCount2() === st.numValue));
-    const manual = (basis === 'cache' || basis === 'young') && basis !== st.encounter.basis;
+    const manual = (basis === 'cache' || basis === 'young') && basis !== st.basis;
     const reroll = saved && (manual || carried || basis === 'human');
-    return { basis, key, fields, size, cash, step, saved, update, reroll };
+    return { basis, key, fields, size, cash, step, saved, update, reroll, needsCount };
 }
 
 function enc2LootActions() {
     const st = enc2State;
-    const { basis, saved, update, reroll } = enc2LootRequest();
-    const local = st.town && !st.town.original;
+    const { basis, saved, update, reroll, needsCount } = enc2LootRequest();
+    enc2El('encNum').required = !!needsCount;
     enc2El('encReroll').hidden = !reroll;
     enc2El('encReroll').textContent = basis === 'human' ? 'Другой человек' : 'Новый бросок';
-    enc2El('encContinue').textContent = update ? 'Обновить добычу' : saved ? 'Показать добычу' :
-        local ? 'Имущество одного человека' : 'Определить логово и добычу';
+    const labels = {
+        human: 'Имущество одного человека', skin: 'Оценить снятую шкуру', lair: 'Обыскать логово',
+        dragon: update ? 'Обновить клад' : 'Рассчитать клад', cache: 'Открыть тайники',
+        article: ({ 'Единорог': 'Оценить рог', 'Керинейская лань': 'Оценить рога', 'Немейский лев': 'Оценить снятую шкуру' })[st.info.key],
+        young: 'Определить клад', party: 'Определить добычу'
+    };
+    const button = enc2El('encContinue');
+    button.disabled = basis === 'dragon' && !st.dragon.ageStep;
+    button.textContent = saved && !update ? (basis === 'dragon' ? 'Показать клад' :
+        basis === 'human' ? 'Показать имущество' : 'Показать добычу') :
+        update && basis !== 'dragon' ? 'Обновить добычу' : labels[basis] || 'Определить добычу';
 }
 
-function enc2ServiceBlock(service) {
-    return service.length
-        ? '<details class="details" data-service><summary>Как проверялась встреча</summary>' + service.join('') + '</details>'
-        : '';
+function encounterHeading2(st) {
+    const time = st.time && st.time[0].toUpperCase() + st.time.slice(1);
+    let name = st.dragon ? DRAGON2_NAMES[st.dragon.species] : st.info?.display || st.inhabitant;
+    if (st.info?.key === 'Мирные жители') name = st.encounter.key;
+    if (st.info?.note) name += ' (' + st.info.note + ')';
+    if (st.info?.key === 'Сфинкс' && !st.info.variant) name += ' (с человеческой головой)';
+    return [time, name].filter(Boolean).join(' · ');
 }
 
 function enc2RenderStep1() {
     const st = enc2State;
-    const main = [];
-    const service = [];
-    if (st.daily) {
-        const d = st.daily;
-        service.push(encAdd('Переход', travelText2(d.speed) || 'По воде — по таблице дневных переходов судов.'));
-        service.push(encAdd('Дневная проверка встречи', d.pass.txt + '. К6 = <b>' + d.roll + '</b> → ' + (d.hit ? '<b>встреча есть</b>' : '<b>встречи нет</b>') + '.'));
-        if (!d.hit) {
-            st.step1snapshot = '<p class="result-lead">Встречи нет</p>' +
-                enc2ServiceBlock(service);
-            enc2El('encOutput').innerHTML = st.step1snapshot;
-            enc2El('encStep2').style.display = 'none';
-            return;
-        }
-        service.push(encAdd('Время встречи', 'К6 = ' + d.timeRoll + ' → <b>' + st.time + '</b>.'));
+    const out = enc2El('encOutput');
+    enc2El('encStep2').hidden = !st.info;
+    enc2Previous();
+    if (!st.info) enc2El('encMore').replaceChildren();
+    if (st.daily?.hit === false || st.town?.hit === false) {
+        out.innerHTML = '<p class="result-lead">Встречи нет</p>';
+        return;
     }
-    if (st.outskirts) {
-        if (!st.tableRoll) {
-            main.push(encAdd('Вечер или ночь', 'Уточните время встречи.<div class="toolbar">' +
-                '<button type="button" onclick="outskirtsTable2(false)">Вечер (ещё светло)</button>' +
-                '<button type="button" onclick="outskirtsTable2(true)">Ночь</button></div>'));
-        } else {
-            service.push(encAdd('Выбор таблицы', '2к6 = ' + st.tableRoll + ' → ' +
-                (st.town ? 'Поселения · ' + st.town.district : 'Дикая Местность') + '.'));
-        }
-    }
-    if (st.town) {
-        main.push(townResult2(st));
-        service.push(...st.town.log);
-    } else if (st.manual && st.info?.kind !== 'human') {
-        main.push(encAdd('Встреча задана Рефери', '<b>' + esc2(st.info?.display ?? st.inhabitant) + '</b>. Местную встречу определяет Рефери.'));
-    } else if (st.cellState) {
-        if (st.inhabitant && !st.info && !st.contextQuestion) {
-            main.push(encAdd('Обитатель', '<b>' + esc2(st.inhabitant) + '</b>'));
-        }
-        if (st.cellState.pending) {
+    const heading = encounterHeading2(st);
+    const place = st.outskirts ? 'Окрестности · ' + st.outskirts.place : st.town?.district;
+    const title = esc2(heading) + (place ? '<span class="enc-place">' + esc2(place) + '</span>' : '');
+    if (!st.info) {
+        let prompt = '';
+        if (st.outskirts && !st.tableRoll) {
+            prompt = '<div class="toolbar"><button type="button" onclick="outskirtsTable2(false)">Вечер (ещё светло)</button>' +
+                '<button type="button" onclick="outskirtsTable2(true)">Ночь</button></div>';
+        } else if (st.cellState?.pending) {
             const p = st.cellState.pending;
-            let btns;
-            if (p.kind === 'cond') btns = p.options.map(function (o, i) { return '<button class="tool-btn" onclick="enc2Pick(' + i + ')">' + o.label + ' → ' + o.c + '</button>'; }).join(' ');
-            else btns = p.options.map(function (o, i) { return '<button class="tool-btn" onclick="enc2Pick(' + i + ')">' + o + '</button>'; }).join(' ');
-            main.push(encAdd('Выбор по обстановке', 'Выберите вариант: ' + btns));
-        }
+            prompt = (p.question || '') + '<div class="toolbar">' + p.options.map((o, i) =>
+                '<button type="button" onclick="enc2Pick(' + i + ')">' +
+                (p.kind === 'cond' ? o.label + ' → ' + o.c : o) + '</button>').join('') + '</div>';
+        } else if (st.nameChoices) {
+            prompt = '<div class="toolbar">Уточните вид' + st.nameChoices.map((name, i) =>
+                '<button type="button" onclick="enc2PickName(' + i + ')">' + esc2(name) + '</button>').join('') + '</div>';
+        } else if (st.contextQuestion) {
+            prompt = '<div class="toolbar">' + st.contextQuestion +
+                '<button type="button" onclick="enc2PickContext(true)">Да</button><button type="button" onclick="enc2PickContext(false)">Нет</button></div>';
+        } else if (st.town) prompt = townResult2(st) + townActions2(st);
+        out.innerHTML = (heading ? '<h2 class="result-lead">' + title + '</h2>' : '') + prompt;
+        return;
     }
-    if (st.info) {
-        if (st.info.kind === 'dragon') main.push(encAdd('Дракон', dragonCard2(st.dragon)));
-        else if (st.info.kind === 'creature') main.push(encAdd('Обитатель', creatureCard2(st.info)));
-        main.push('<div id="encParty">' + encounterSteps2(st) + '</div>');
-        if (st.info.key === 'Чёрный эльф') main.push(encAdd('Особенности свартальвов', SVARTALF2));
-    }
-    const chooseLair = st.encounter?.lairContext?.kind === 'choice';
-    if (chooseLair) {
-        main.push(encAdd('Выбор по обстановке',
-            '<button class="tool-btn" onclick="enc2GoblinLair(false)">Лагерь</button> ' +
-            '<button class="tool-btn" onclick="enc2GoblinLair(true)">Пещера</button>'));
-    }
-    if (st.contextQuestion) {
-        main.push(encAdd('Обстановка встречи', '<b>' + st.inhabitant + '</b>. ' + st.contextQuestion +
-            ' <button class="tool-btn" onclick="enc2PickContext(true)">Да</button> <button class="tool-btn" onclick="enc2PickContext(false)">Нет</button>'));
-    }
-    const actionsOpen = st.town && st.step1snapshot && enc2El('townActions')?.open;
-    if (st.town) main.push(townActions2(st));
-    st.step1snapshot = main.join('') + enc2ServiceBlock(service);
-    enc2El('encOutput').innerHTML = st.step1snapshot;
-    if (actionsOpen && enc2El('townActions')) enc2El('townActions').open = true;
-    enc2El('encStep2').style.display = st.info && !chooseLair ? '' : 'none';
+    out.replaceChildren();
+    enc2El('encTitle').innerHTML = title;
+    enc2El('encParty').innerHTML = encounterSteps2(st);
+    const ctx = st.encounter.lairContext;
+    const choose = ctx?.kind === 'choice';
+    enc2El('encMore').innerHTML = (st.town ? townActions2(st) : '') + (st.dragon ? dragonCard2(st.dragon) : '') +
+        (choose ? '<div class="toolbar"><button type="button" onclick="enc2GoblinLair(false)">Лагерь</button>' +
+        '<button type="button" onclick="enc2GoblinLair(true)">Пещера</button></div>' : '');
+    enc2El('encLairButton').hidden = choose || !(ctx || ['Гидра', 'Гамадриада'].includes(st.info.key));
+    enc2El('encRegular').hidden = choose;
+    if (choose) enc2El('encSpecial').hidden = true;
 }
 
 function enc2GoblinLair(cave) {
     const p = enc2State.encounter;
     p.lairContext.kind = cave ? 'complex' : 'camp';
     p.hint = cave ? 'Пещера.' : 'Лагерь.';
+    enc2El('encSpecial').hidden = false;
     enc2RenderStep1();
 }
 
@@ -8052,7 +8145,7 @@ function enc2PersonSettings() {
 
 function enc2RefreshLair2(st) {
     const lair = enc2El('encLair');
-    if (lair) {
+    if (lair.childElementCount && st.encounter.lairContext) {
         const open = lair.firstElementChild?.open;
         lair.innerHTML = enc2LairInlineHtml2(st, encounterCount2());
         if (open != null) lair.firstElementChild.open = open;
@@ -8085,23 +8178,19 @@ function enc2King(checked) {
 
 function encounterSteps2(st) {
     const p = st.encounter;
-    const human = st.info.kind === 'human';
     const n = encounterCount2();
-    const changed = n !== null && st.numValue !== '' && n !== st.numValue;
+    if (st.info.kind === 'human') return humanCard2(st, n);
+    const changed = st.numValue !== '' && n !== st.numValue;
     const lines = [];
-    if (n !== null) lines.push('<b>' + n + '</b>');
-    if (st.numValue === '') lines.push(n === null ? 'Численность определяет Рефери.' : 'Задано Рефери.');
-    if (p.hint && !(human && st.numValue === '')) lines.push(p.hint);
-    // Строка хранит зависимый результат броска, функция уточняет состав без новых бросков.
+    if (p.hint && !(st.info.note && st.info.key === 'Гидра')) lines.push(p.hint[0].toUpperCase() + p.hint.slice(1));
     if (n !== null && p.composition) {
         const text = typeof p.composition === 'function' ? p.composition(n) : (changed ? null : p.composition);
         lines.push(text || 'Состав уточняет Рефери.');
     }
     if (n !== null && p.mayHaveKing && enc2El('encTrollKing').checked) lines.push('Король — 1.');
-    if (changed) lines.push('<span class="muted">Число исправлено Рефери.</span>');
-    const card = human ? encAdd(st.town ? 'Встреча' : 'Людской отряд', humanCard2(st, n ?? st.numValue)) : '';
-    const equipment = n !== null && !changed && p.equipment ? p.equipment : '';
-    return card + encAdd(p.label || 'Численность', lines.join(' · ') + equipment);
+    if (st.info.kind === 'creature') lines.push(creatureCard2(st, n));
+    if (!changed && p.equipment) lines.push(p.equipment);
+    return lines.filter(Boolean).map(line => '<div>' + line + '</div>').join('');
 }
 
 function articleCaches2(tr) {
@@ -8114,11 +8203,6 @@ function enc2Finalize() {
     st.result = st.encounter = st.inlineLair = null;
     st.info = inhabitantInfo2(st.inhabitant);
     const creature = st.info.kind === 'creature' && BESTIARY2[st.info.key];
-    if (st.cellState && st.info.kind === 'manual') {
-        st.info = null;
-        enc2RenderStep1();
-        return;
-    }
     st.info.note = st.note || null;
     st.contextQuestion = null;
     if (creature && st.context == null) {
@@ -8184,6 +8268,7 @@ function enc2Pick(i) {
     const p = st.cellState.pending;
     if (!p) return;
     if (p.kind === 'cond') {
+        if (p.options[i].time) st.time = p.options[i].time;
         st.inhabitant = p.options[i].c;
         st.note = null;
     }
@@ -8302,11 +8387,7 @@ function townRun2(st) {
     const scare = check + bonus >= target && enc2El('encThreat').checked ? roll(6) : null;
     const hit = check + bonus >= target && (scare === null || scare >= 4);
     const district = (st.col === 'village' && VILLAGE_PLACES2[place]) || place;
-    const town = st.town = { village: st.col === 'village', district, hit, extras: {}, log: [] };
-    town.log.push(encAdd('Проверка встречи', 'Порог ' + target + '+. 2к6 = ' + check +
-        (bonus ? ' + ' + bonus + ' = ' + (check + bonus) : '') + '.'));
-    if (scare !== null) town.log.push(encAdd('Угрожающий отряд', 'К6 = ' + scare +
-        (hit ? '. Встреча состоится.' : '. Отряд отпугнул окружающих.')));
+    st.town = { village: st.col === 'village', district, hit, extras: {} };
     if (!hit) return enc2RenderStep1();
     townEncounter2(st, place);
 }
@@ -8314,9 +8395,7 @@ function townRun2(st) {
 function townEncounter2(st, place) {
     const town = st.town;
     const night = st.time === 'ночь';
-    st.sum = rollSum(2, 6);
-    const cell = townCell2(place, st.sum);
-    town.log.push(encAdd('Характер встречи', '2к6 = ' + st.sum + ' → ' + cell + '.'));
+    const cell = townCell2(place, rollSum(2, 6));
     const swap = night && TOWN_NIGHT2[place];
     if (swap && swap[0] === cell) {
         return townChoice2(swap.slice(1), 'Ночная встреча', [cell]);
@@ -8335,9 +8414,8 @@ function townChoice2(options, title, exceptions = []) {
 
 function townPick2(index) {
     const town = enc2State.town;
-    const { options, exceptions, title } = town.pending;
+    const { options, exceptions } = town.pending;
     const name = index == null ? options[roll(options.length) - 1] : options.concat(exceptions)[index];
-    town.log.push(encAdd(title, name));
     town.pending = null;
     townResolve2(name);
 }
@@ -8370,30 +8448,26 @@ function townResolve2(name) {
     if (name === 'Животные') {
         const r = rollSum(2, 6);
         [name, count] = TOWN_ANIMALS2[r - 2];
-        town.log.push(encAdd('Животные', '2к6 = ' + r + ' → ' + name + '.'));
         kind = name === 'Лошадь' || name === 'Мул' ? 'creature' : 'animal';
     } else if (name === 'Преступники') {
         const r = roll(6);
         [name, count] = r === 1 ? ['Наёмный убийца', 1] : r === 2 ? ['Воры', 'к3'] :
             r <= 4 ? ['Головорезы', '2к6'] : ['Карманник', 1];
-        town.log.push(encAdd('Преступники', 'К6 = ' + r + ' → ' + name + '.'));
     } else if (['Горожане', 'Местные жители', 'Нищие'].includes(name)) count = 'к3';
     else if (name === 'Стража') count = 'к6';
     else if (name === 'Уличная шайка' || name === 'Работники') count = '2к6';
     else if (name === 'Толпа') {
         kind = 'event';
         party.value = 10 * roll(6);
-        party.hint = '10 × к6 человек.';
-        if (st.outskirts) party.hint += ' Возможны религиозная церемония, сев или сбор урожая.';
+        if (st.outskirts) party.hint = 'Возможны религиозная церемония, сев или сбор урожая.';
     } else if (name === 'Драка') {
         kind = 'event';
         const attack = roll(6), defense = d3_2();
         party.value = attack + defense;
-        party.composition = 'Нападающих (к6) — ' + attack + ', обороняющихся (к3) — ' + defense + '.';
+        party.composition = 'Нападающих — ' + attack + ', обороняющихся — ' + defense + '.';
     } else if (name === 'Азартный игрок') {
         const r = rollSum(2, 6);
         town.note = r >= 8 ? 'Профессионал.' : 'Любитель.';
-        town.log.push(encAdd('Профессионал на 8+', '2к6 = ' + r + '.'));
     }
     st.inhabitant = name;
     town.note ||= TOWN_NOTES2[name];
@@ -8404,7 +8478,6 @@ function townResolve2(name) {
     if (name === 'Заклинатель' || name === 'Воинский отряд' || name === 'Разбойники') return enc2Finalize();
     if (count) {
         party.value = count === 'к3' ? d3_2() : count === 'к6' ? roll(6) : count === '2к6' ? rollSum(2, 6) : count;
-        if (typeof count === 'string') party.hint = count + '.';
     }
     if (kind === 'human') party.basis = 'human';
     st.info = { kind, key: kind === 'human' ? 'Человек' : name, display: name };
@@ -8413,111 +8486,149 @@ function townResolve2(name) {
 
 function townExtra2(action) {
     const town = enc2State.town;
+    if (Object.hasOwn(town.extras, action) && action !== 'reaction') return;
     let text;
     if (action === 'message') {
         const r = roll(6), knows = roll(6);
         text = (r <= 3 ? 'Деловое предложение' : r <= 5 ? 'Попытка заманить Персонажей в ловушку' : 'Просьба о помощи') +
-            ' (к6 = ' + r + '). Гонец ' + (knows >= 4 ? 'знает больше, чем сказано в послании' : 'не знает больше') +
-            ' (к6 = ' + knows + ').';
+            '. Гонец ' + (knows >= 4 ? 'знает больше, чем сказано в послании' : 'не знает больше') +
+            '.';
     } else if (action === 'alms') {
         const r = rollSum(2, 6);
-        text = '2к6 = ' + r + '. ' + (r < 8 ? 'Больше никто не появился.' :
-            'Новых нищих (2к6) — ' + rollSum(2, 6) + ', из них карманников (к3−1) — ' + (d3_2() - 1) + '.');
+        text = (r < 8 ? 'Больше никто не появился.' :
+            'Новых нищих — ' + rollSum(2, 6) + ', из них карманников — ' + (d3_2() - 1) + '.');
     } else if (action === 'reaction') {
         const field = enc2El('encReactionMod');
         if (!field.reportValidity()) return;
         const mod = Number(field.value);
-        const r = rollSum(2, 6), total = r + mod;
+        const total = rollSum(2, 6) + mod;
         town.mod = mod;
-        text = '2к6 = ' + r + (mod ? (mod > 0 ? ' + ' : ' − ') + Math.abs(mod) + ' = ' + total : '') + '. ' +
-            (total <= 2 ? 'Худшая из возможных' : total <= 5 ? 'Отрицательная' : total <= 8 ? 'Неоднозначная' :
+        text = (total <= 2 ? 'Худшая из возможных' : total <= 5 ? 'Отрицательная' : total <= 8 ? 'Неоднозначная' :
                 total <= 11 ? 'Положительная' : 'Лучшая из возможных') + ' реакция.';
     } else {
         const r = rollSum(2, 6);
         const reason = action === 'reason';
         const row = (reason ? TOWN_REASONS2 : TOWN_SERVICE2).find(([end]) => r <= end);
-        text = '2к6 = ' + r + '. ' + (reason ? row[1] : action === 'military' ?
+        text = (reason ? row[1] : action === 'military' ?
             'Военный вербовщик — ' + row[1] : 'Гражданский вербовщик — ' + row[2]) + '.';
-        if (!reason) action = 'service';
     }
     town.extras[action] = text;
     enc2El('town-' + action).textContent = text;
+    if (action === 'reaction') enc2El('town-btn-reaction').textContent = 'Новая реакция';
+    else enc2El('town-btn-' + action).hidden = true;
 }
 
 function townActions2(st) {
     const town = st.town;
     if (!st.info && !town.unspecified) return '';
-    const button = (action, label) => '<button type="button" onclick="townExtra2(\'' + action + '\')">' + label + '</button>';
+    const button = (action, label) => '<button type="button" id="town-btn-' + action + '"' +
+        (town.extras[action] && action !== 'reaction' ? ' hidden' : '') + ' onclick="townExtra2(\'' + action + '\')">' + label + '</button>';
     const line = (action, html) => '<div class="toolbar">' + html + '</div><div role="status" id="town-' + action + '">' +
         (town.extras[action] || '') + '</div>';
     let html = '';
     if (st.inhabitant === 'Нищие') html += line('alms', button('alms', 'Персонажи дали деньги'));
     if (st.inhabitant === 'Гонец') html += line('message', button('message', 'Гонец ищет Персонажей'));
     if (st.inhabitant === 'Вербовщик') html += 'Определить службу' +
-        line('service', button('military', 'Военный вербовщик') + button('civil', 'Гражданский вербовщик'));
+        line('military', button('military', 'Военный вербовщик')) + line('civil', button('civil', 'Гражданский вербовщик'));
     if (st.info?.kind === 'human') html += line('reason', button('reason', 'Причина обращения'));
     html += line('reaction', '<label>Поправка к реакции <input id="encReactionMod" type="number" value="' +
-        (town.mod || 0) + '"></label>' + button('reaction', 'Определить реакцию'));
-    return '<details class="details" id="townActions"><summary>Дополнительные броски</summary>' + html + '</details>';
+        (town.mod || 0) + '"></label>' + button('reaction', town.extras.reaction ? 'Новая реакция' : 'Определить реакцию'));
+    return '<details class="details" id="townActions"><summary>Действия при встрече</summary>' + html + '</details>';
 }
 
 function townResult2(st) {
     const town = st.town;
-    const title = (st.outskirts ? 'Окрестности · ' + st.outskirts.place :
-        (town.village ? 'Деревня' : 'Город') + ' · ' + town.district) + ' · ' + st.time;
-    if (!town.hit) return '<p class="result-lead">Встречи нет</p><p class="result-note">' + title + '. Обычная жизнь продолжается.</p>';
     if (town.pending) {
         const { options, exceptions, title: prompt } = town.pending;
         const buttons = options.concat(exceptions).map((name, i) =>
             '<button type="button" onclick="townPick2(' + i + ')">' + name + '</button>');
         if (options.length > 1) buttons.splice(options.length, 0, '<button type="button" onclick="townPick2()">Случайно</button>');
         if (exceptions.length === 1) buttons.splice(-1, 0, '<span>По обстоятельствам</span>');
-        return encAdd(title, prompt + '<div class="toolbar">' + buttons.join('') + '</div>');
+        return prompt + '<div class="toolbar">' + buttons.join('') + '</div>';
     }
-    let html = '';
-    if (!st.info || ['animal', 'event'].includes(st.info.kind)) html = '<b>' + (town.original || st.inhabitant) + '</b>';
-    if (town.note && !st.info) html += '. ' + town.note;
-    if (town.unspecified && !town.original) {
-        const names = [...Object.keys(BESTIARY2), ...Object.keys(ENC2_ALIAS), ...Object.values(DRAGON2_NAMES)];
-        html += '. Вид определяет Рефери.<div class="toolbar"><label>Бестиарий <select id="townSpecies">' +
-            '<option value="">Выберите существо</option>' + names.sort((a, b) => a.localeCompare(b, 'ru'))
-                .map(name => '<option>' + esc2(name) + '</option>').join('') +
-            '</select></label><button type="button" onclick="townSpecies2()">Открыть карточку</button></div>';
-    }
-    return html ? encAdd(title, html) : '<p class="result-note">' + title + '</p>';
+    if (!town.unspecified) return town.note || '';
+    return '<div class="toolbar"><label>Кто встретился <input id="townSpecies" list="encNames" autocomplete="off" required></label>' +
+        '<button type="button" onclick="townSpecies2()">Открыть карточку</button></div>';
 }
 
 function townSpecies2() {
-    const name = enc2El('townSpecies').value;
-    if (!name) return;
+    const field = enc2El('townSpecies');
+    if (!field.value.trim()) {
+        field.value = '';
+        return field.reportValidity();
+    }
     const st = enc2State;
     st.town.original = st.inhabitant;
+    enc2ChooseName(field.value.trim());
+}
+
+function enc2ChooseName(name) {
+    const st = enc2State;
     st.inhabitant = name;
+    st.nameChoices = resolveName2(name);
+    if (st.nameChoices.length > 1) return enc2RenderStep1();
+    enc2PickName(0);
+}
+
+function enc2PickName(index) {
+    const st = enc2State;
+    st.inhabitant = st.nameChoices[index];
+    st.nameChoices = null;
     enc2Finalize();
+}
+
+// Только входные условия. Уже созданная встреча продолжает использовать собственные данные.
+function encounterConditions2(dragon) {
+    const mode = enc2El('encTerrain').value;
+    const ids = ['encTerrain'];
+    if (dragon) ids.push('encDragonSpecies');
+    if (mode === 'manual') ids.push('encManualName');
+    else if (mode === 'city' || mode === 'village') {
+        ids.push('encDistrict', 'encPeriod', 'encThreat');
+        if (poorDistrict2(enc2El('encDistrict').value)) ids.push('encWealthy', 'encForeign');
+    } else {
+        if (mode === 'outskirts') ids.push('encOuterTerrain', 'encOuterPlace');
+        ids.push('encMethod');
+        if (!enc2El('encRoadWrap').hidden) ids.push('encRoad');
+    }
+    return JSON.stringify(ids.map(id => {
+        const field = enc2El(id);
+        return field.type === 'checkbox' ? field.checked : nameKey2(field.value);
+    }));
+}
+
+function enc2Previous() {
+    const st = enc2State;
+    const note = enc2El('encPrevious');
+    note.hidden = !st || st.conditions === encounterConditions2(st.manualDragon);
+    note.textContent = note.hidden ? '' : 'Предыдущая встреча · ' + st.place;
+}
+
+function startEncounter2(col, manualDragon = false) {
+    const place = manualDragon ? 'Дракон вручную' : col === 'manual' ? 'Свой вариант' :
+        enc2El('encTerrain').selectedOptions[0].text;
+    enc2El('encWater').open = false;
+    enc2El('encDragonTools').open = false;
+    enc2State = { col, time: null, manualDragon, conditions: encounterConditions2(manualDragon), place };
 }
 
 function enc2Run() {
     const col = encTerrain2();
-    const name = col === 'manual' ? enc2El('encManualName').value.trim() : '';
-    if (col === 'manual' && !name) { alert('Укажите, кто встретился.'); return; }
-    enc2State = { col: col, time: null, daily: null, manual: null, result: null };
-    if (col === 'city' || col === 'village') return townRun2(enc2State);
-    if (col === 'manual') {
-        enc2State.manual = true;
-        enc2State.inhabitant = name;
-        enc2Finalize();
-        return;
+    const name = enc2El('encManualName').value.trim();
+    if (col === 'manual' && !name) {
+        const field = enc2El('encManualName');
+        field.setCustomValidity('Укажите, кто встретился.');
+        return field.reportValidity();
     }
-    const method = enc2El('encMethod').value;
-    const road = enc2El('encRoad').checked;
+    startEncounter2(col);
+    if (col === 'city' || col === 'village') return townRun2(enc2State);
+    if (col === 'manual') return enc2ChooseName(name);
+    const road = !enc2El('encRoadWrap').hidden && enc2El('encRoad').checked;
     const pass = encPassFor2(col, road);
-    const speed = travelSpeed2(method, col, pass);
-    const r = roll(6);
-    const hit = pass.thr.indexOf(r) >= 0;
-    enc2State.daily = { speed: speed, pass: pass, road: road, roll: r, hit: hit, timeRoll: null };
+    const hit = pass.thr.includes(roll(6));
+    enc2State.daily = { hit };
     if (!hit) { enc2RenderStep1(); return; }
     const tr = roll(6);
-    enc2State.daily.timeRoll = tr;
     enc2State.time = timeOfDay2(tr);
     if (enc2El('encTerrain').value === 'outskirts') {
         const option = enc2El('encOuterPlace').selectedOptions[0];
@@ -8531,19 +8642,16 @@ function enc2Run() {
 // Дневная проверка уже прошла. Вечер и ночь уточняются без нового броска.
 function outskirtsTable2(night) {
     const st = enc2State;
-    if (st.daily.timeRoll >= 5) st.time = night ? 'ночь' : 'вечер';
+    if (st.time === 'вечер или ночь') st.time = night ? 'ночь' : 'вечер';
     st.tableRoll = rollSum(2, 6);
     if (st.tableRoll >= (night ? 6 : 8)) return wildernessEncounter2();
     const district = st.outskirts.district;
-    st.town = { district, hit: true, extras: {}, log: [] };
+    st.town = { district, hit: true, extras: {} };
     townEncounter2(st, district);
 }
 
 function wildernessEncounter2() {
-    const a = roll(6), b = roll(6);
-    enc2State.d6 = [a, b];
-    enc2State.sum = a + b;
-    enc2State.cellState = resolveCell2(enc2State.col, a + b, enc2State.time);
+    enc2State.cellState = resolveCell2(enc2State.col, rollSum(2, 6), enc2State.time);
     if (enc2State.cellState.inhabitant) {
         enc2State.inhabitant = enc2State.cellState.inhabitant;
         enc2State.note = enc2State.cellState.note || null;
@@ -8556,9 +8664,8 @@ function wildernessEncounter2() {
 
 function enc2DragonManual() {
     const species = enc2El('encDragonSpecies').value;
-    enc2State = { col: null, time: null, daily: null, manual: null, result: null };
+    startEncounter2('manual', true);
     enc2State.inhabitant = DRAGON2_NAMES[species];
-    enc2State.cellState = null;
     enc2Finalize();
 }
 
@@ -8567,7 +8674,7 @@ function enc2Visit() {
     const v = enc2State.dragon.visit || dragonVisit2();
     enc2State.dragon.visit = v;
     const el = enc2El('encVisitOut');
-    if (el) el.innerHTML = v.txt + '.';
+    if (el) el.textContent = v.txt[0].toUpperCase() + v.txt.slice(1) + '.';
 }
 
 function satyrPipes2(count) {
@@ -8618,7 +8725,7 @@ function partyTreasure2(st, count, parts) {
         return 'У каждого сатира по одной свирели.';
     }
     const changed = count !== st.numValue;
-    const lair = key === 'Дварф' ? enc2El('encDwarfLair').checked : party.lair;
+    const lair = key === 'Дварф' ? !!enc2El('encDwarfLair')?.checked : party.lair;
     const unknown = 'Состав уточняет Рефери. Определите добычу по статье или верните исходную численность.';
     if (key === 'Дварф') {
         const source = lair ? st.inlineLair?.population : party;
@@ -8809,29 +8916,21 @@ function enc2LairInlineHtml2(st, n) {
 }
 
 // Логово принадлежит встрече. Смена основы добычи не заменяет план и осмотренные комнаты.
-function enc2ShowLair(st, n) {
-    if (enc2El('encLoot')) return;
-    const steps = [];
-    const inlineLair = enc2LairInlineHtml2(st, n);
-    if (inlineLair) {
-        steps.push('<div id="encLair">' + inlineLair + '</div>');
-    } else if (st.info.kind === 'dragon') {
-        const d = st.dragon;
-        let lairHtml = 'Встреча с вирмом не означает, что отряд нашёл его логово. ' +
-            'Вирм считает своими земли в пределах 30 гексов от логова. Обычно между логовами не менее 30 гексов.<br>' +
-            'Главный вход ведёт в просторный зал. Ширина входа от 15 м, высота от 6 м. При необходимости увеличьте размеры.';
-        if (d.wings) lairHtml += ' Есть выход для вылета.';
-        lairHtml += '<br>Не меньше четырёх пятых клада лежит в главном зале, до остального дракон добирается за две минуты.' +
-            '<br><button class="tool-btn" onclick="enc2Visit()">Отряд пришёл в логово</button> <span id="encVisitOut" class="muted">' +
-            (d.visit ? d.visit.txt + '.' : 'Бросок нужен, только если Рефери неизвестно, где хозяин и чем он занят.') + '</span>';
-        steps.push(encAdd('Логово дракона', lairHtml));
-    } else if (st.info.key === 'Гидра') {
-        steps.push(encAdd('Логово гидры', 'Гидра нападает на всякого, кто приблизится к логову на 30 м.'));
-    } else if (st.info.key === 'Гамадриада') {
-        steps.push(encAdd('Роща гамадриад', 'Каждый дуб расположен случайно в пределах 30 м от центра рощи. В каждом живёт гамадриада.'));
-    }
-    enc2El('encOutput').insertAdjacentHTML('beforeend', steps.join('') +
-        '<p id="encLootNotice" role="status" hidden></p><div id="encLoot"></div>');
+function enc2ShowLair() {
+    const st = enc2State;
+    const out = enc2El('encLair');
+    const button = enc2El('encLairButton');
+    if (!out.childElementCount) {
+        let html = enc2LairInlineHtml2(st, encounterCount2());
+        if (st.info.key === 'Гидра') html = 'Гидра нападает на всякого, кто приблизится к логову на 30 м.';
+        if (st.info.key === 'Гамадриада') html = 'Каждый дуб расположен случайно в пределах 30 м от центра рощи. В каждом живёт гамадриада.';
+        out.innerHTML = st.encounter.lairContext ? html : '<div>' + html + '</div>';
+        const details = out.querySelector('details');
+        if (details) details.open = true;
+        out.hidden = false;
+    } else out.hidden = !out.hidden;
+    button.textContent = out.hidden ? 'Показать логово' : 'Скрыть логово';
+    button.setAttribute('aria-expanded', String(!out.hidden));
 }
 
 function enc2ShowLoot(result) {
@@ -8854,6 +8953,7 @@ function enc2Continue(fresh = false) {
     const e = st.info.kind === 'creature' ? BESTIARY2[st.info.key] : null;
     const request = enc2LootRequest();
     const { basis, key, fields, size, cash, step } = request;
+    if (!basis || (basis === 'dragon' && !step)) return;
     // Ни логово, ни добыча не бросаются до проверки всех применимых полей.
     for (const field of fields) {
         // Браузер может принять дробь с малым отклонением от шага 1.
@@ -8868,20 +8968,16 @@ function enc2Continue(fresh = false) {
     const n = encounterCount2();
     const saved = fresh && request.reroll ? null : request.saved;
     if (saved && !request.update) return enc2ShowLoot(saved);
-    enc2ShowLair(st, n);
+    if (key === 'tribe') st.inlineLair ??= encounterLair2(st.encounter);
     const parts = [];
     const stock = saved?.stock || [];
     const steps = [];
     let save = true;
     let treasureHtml = '';
-    if (basis === 'none') {
-        treasureHtml = 'Сокровищ нет.';
-    } else if (basis === 'referee') {
-        treasureHtml = 'Добычу определяет Рефери.';
-    } else if (basis === 'lair') {
+    if (basis === 'lair') {
         const card = rollMinotaurLair2();
         parts.push(...card.loot());
-        treasureHtml = card.rolls[0] + cachePartsHtml2(parts);
+        treasureHtml = parts.length ? cachePartsHtml2(parts) : 'Ценностей в логове нет.';
     } else if (basis === 'skin') {
         const bronze = rollSum(...e.tr.dice);
         parts.push({ kind: 'valuable', txt: 'шкура ' + e.tr.animal, bronze });
@@ -8901,15 +8997,10 @@ function enc2Continue(fresh = false) {
         treasureHtml = djinnHoardsHtml2(parts);
     } else if (basis === 'dragon') {
         const d = st.dragon;
-        if (d.ageStep === null) {
-            save = false;
-            treasureHtml = 'Чтобы определить клад, выберите возрастную ступень в карточке дракона.';
-        } else {
-            if (!d.hoard) d.hoard = {};
-            const h = rollDragonHoard2(d.ageStep, d.interests, false, d.hoard);
-            parts.push({ kind: 'hoard', data: h });
-            treasureHtml = hoardHtml2(h, 'Клад вирма · ' + h.mult + '-я ступень');
-        }
+        if (!d.hoard) d.hoard = {};
+        const h = rollDragonHoard2(d.ageStep, d.interests, false, d.hoard);
+        parts.push({ kind: 'hoard', data: h });
+        treasureHtml = hoardHtml2(h, 'Клад вирма · ' + h.mult + '-я ступень');
     } else if (basis === 'human') {
         const income = enc2El('encIncomeKnown');
         const tier = rollIncome2(enc2El('encTier').value);
@@ -8971,12 +9062,8 @@ function enc2Continue(fresh = false) {
     // При возврате к партии переносим её узел вместе с выбором покупателя и раскрытыми группами.
     const view = document.createElement('div');
     view.innerHTML = steps.join('');
-    const dependsOnCount = (basis === 'party' && key !== 'tribe') ||
-        (basis === 'article' && ['naga', 'lycan'].includes(e.tr.k)) ||
-        (basis === 'young' && st.encounter.lairContext?.castle) ||
-        (basis === 'cache' && satyrs && st.info.key !== 'Кентавр');
     const result = { key, parts, ledger, view, step, size, cash, stock, unknownSatyrs, buyer: saved?.buyer };
-    if (dependsOnCount && ledger) {
+    if (request.needsCount && ledger) {
         result.count = st.info.key === 'Тролль' || (satyrs && !unknownSatyrs) ? st.numValue : n;
     }
     if (basis === 'human') result.settings = enc2PersonSettings();
@@ -10103,7 +10190,7 @@ function initLairs2() {
             result.innerHTML = lairOverviewHtml2(current.data);
         }
     });
-    enc2El('encOutput').addEventListener('click', event => inspectTrollHall2(event, enc2State?.inlineLair));
+    enc2El('encLair').addEventListener('click', event => inspectTrollHall2(event, enc2State?.inlineLair));
     result.addEventListener('click', event => {
         const button = event.target.closest('button');
         if (!button || !current) return;
@@ -10188,6 +10275,20 @@ for (const prefix of ['enc', 'treasure']) {
         '<option value="both">Дома, включая деньги в пути</option>';
 }
 
+for (const { label } of [...encounterNames2.values()].sort((a, b) => a.label.localeCompare(b.label, 'ru'))) {
+    enc2El('encNames').append(new Option(label));
+}
+const encounterInputs = enc2El('encTerrain').closest('.controls');
+encounterInputs.addEventListener('input', enc2Previous);
+encounterInputs.addEventListener('change', enc2Previous);
+enc2El('encDragonSpecies').addEventListener('change', enc2Previous);
+enc2El('encManualName').addEventListener('input', event => event.target.setCustomValidity(''));
+enc2El('encLairButton').addEventListener('click', enc2ShowLair);
+enc2El('encSpecial').addEventListener('toggle', event => {
+    if (event.target.open || !enc2State?.info) return;
+    enc2El('encTreasureBasis').selectedIndex = 0;
+    enc2SyncBasis();
+});
 document.getElementById('encTreasureBasis').addEventListener('change', enc2SyncBasis);
 document.getElementById('encButton').addEventListener('click', enc2Run);
 document.getElementById('encNum').addEventListener('input', enc2RefreshParty);

@@ -17,7 +17,7 @@ No build, test, lint, typecheck, or git hooks. Files:
   `VISUAL_REDESIGN_REPORT.md`, `TEST_REPORT.md`,
   `FUTURE_RULES_MIGRATION.md`, `screenshots/` (before/after, Chromium 1440).
 
-## Visual system (desktop, 10.4)
+## Visual system (desktop, 10.4–10.5)
 
 Use `docs/DESIGN_SYSTEM.md`. Reference: `fame-fortune_charsheet` at
 `e6d267e`, especially `src/main.tsx` and the final book rules in
@@ -77,8 +77,8 @@ and agree on substantial UI changes with the author first.
   add terrain or population rules.
 - **Wilderness encounter tables and creature cards** — «Поиски Славы и Удачи» 3.3.24 XIX,
   Appendix I. The 11 terrain columns and the 86 creature profiles have migrated.
-  A table hit without a card shows the name alone. Every card has a count
-  rule and allows referee input.
+  Keep free names and optional counts. A generated dragon represents one wyrm.
+  Use the encounter's actual composition when selecting statistics.
 - **Creature numbers and nonhuman parties** — 3.3.24 XIX, Appendix I,
   «Таблицы случайных встреч в Дикой Местности» and the individual articles.
   Verify the title page. Use only explicit counts, dice and ranges. Leave
@@ -283,8 +283,11 @@ Hardcoded JS data tables (Russian names):
   and local ambush limits.
   `RANGE2_DICE` — author's clean-dice map for article ranges; `d3_2`,
   `rollDiceExpr2`, `fmtRoll2` — dice helpers (d3 = ceil(d6/2)).
-- `HUMAN2` and `HUMAN_JOBS2` match complete names ignoring case and outer
-  spaces. Allow «Человек (занятие)» and escape all user text. Keep the seven
+- Use `encounterNames2` for both «Свой вариант» and the town species input.
+  Normalize whitespace, case and е/ё with `nameKey2`. Resolve ambiguous
+  names before rolling. Keep the table's specific forms and distinguish
+  ordinary animals from lycanthropes. Preserve `HUMAN2`, `HUMAN_JOBS2`,
+  «Человек (занятие)» and unknown names. Escape user text on every screen. Keep the seven
   retired party names manual, including «Свита» and «Скитальцы». Preserve
   personal property. Only article-specific lairs have procedures.
 - `humanEncounter2` rolls the party once. `rollTroops2` and `troopGear2` serve
@@ -328,7 +331,8 @@ Hardcoded JS data tables (Russian names):
   nobody. Use `rollStatueEffect2` only on request after a failed save.
 
 Wilderness flow: `enc2Run` → `wildernessEncounter2` → `resolveCell2` → `enc2Finalize`
-(`numPrefill2`, immediate count) → `enc2Continue` (treasure basis, `ledger2`).
+(`numPrefill2`, immediate count). `enc2ShowLair` and `enc2Continue`
+(treasure basis, `ledger2`) are separate requests.
 Pure calculation functions (`parseCache2`, `cacheCoins2`, `rollCache2`,
 `rollGem2`, `rollJewelry2`, `rollThing2`, `rollDragonHoard2`, `humanMoney2`,
 `humanMagic2`, `saleBronze2`, `ledger2`, `genDragon2`, `travelSpeed2`) are kept
@@ -339,9 +343,18 @@ separate from rendering so they can be tested with forced dice.
 - The merged cell "Побережье / Реки и озёра, 7" must stay identical in both
   columns; an empty river result is a bug.
 - Single-face d6 ranges are written `[n, n]`, not `[n]`.
-- Show the count and composition once in `encounterSteps2`, both before
-  and after continuation. Use `encounterCount2` for everyone (1–9999).
-  A blank field allows reading the card. Keep independent facts in `hint`.
+- Keep the time, name, local setting and count in `encHeading` and the
+  composition in `encParty` throughout the encounter. Omit time for manual
+  entries. On a miss show only «Встречи нет». Never print a roll log.
+  Compare active inputs with `encounterConditions2` to mark previous results.
+  Use stored terrain, district, time and participants for pending choices.
+- Only a time choice in `enc2Pick` changes the time. For desert 9 (djinn)
+  and rivers 11 (small serpent) ask about the oasis/settlement or large
+  lake before generating the party. A negative answer selects the ifrit
+  or bear lycanthrope respectively. Keep the original choice die.
+- Use `encounterCount2` for counts (1–9999). Show guards for «Обоз» and
+  total people for «Купцы». Show the herd's calves by size, wounds and
+  speed. Up to and including 50% is half speed. Keep independent facts in `hint`.
   Store dependent results in `composition` as text or a function of the
   corrected count. Recalculate only unambiguous splits, hide ambiguous
   ones and restore the original on return. Never reroll on correction.
@@ -383,10 +396,17 @@ separate from rendering so they can be tested with forced dice.
   selected group. Later count edits do not recalculate its treasure.
   Show the count used for the displayed loot while it differs. Distinguish
   the dwarf tribe from the field party and the troll king from residents.
-- In `enc2Continue` validate all applicable fields before generating even
-  the inline lair. Require integers for counts, caches (1–10), carried
+- Offer only the matching action. Keep overrides in «Назначить добычу вручную».
+  The dragon visit belongs to its lair, the hoard to its age step. Display
+  each result immediately after its controls. Preserve the existing view
+  when returning to a saved basis. Only a tribe request needs to generate
+  a dwarf complex for treasure before opening it.
+- In `enc2Continue` validate applicable fields before any rolls. Require
+  a count only for dependent requests. A blank count permits viewing a
+  lair, appraising a hide or rolling one person's property. Require
+  integers for supplied counts, caches (1–10), carried
   anakim gems (1–10) and silver (10–100). Preserve fractional monthly
-  income and the optional town count. Report errors at the field and
+  income. Report errors at the field and
   leave the previous result intact.
 - `st.loot` holds one result per basis of this encounter only. Keep the
   original parts before grouping, the single `ledger2` calculation and
