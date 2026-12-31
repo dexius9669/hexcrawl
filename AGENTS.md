@@ -4,9 +4,6 @@
 
 No build, test, lint, typecheck, or git hooks. Files:
 
-- `DaD.md` — full OCR'd text of *"Dragons at Dawn: Supplement I — Twilight"*
-  (Daniel Hugh Boggs, 2011), ~7,555 lines. Source of truth **for map and
-  settlement generation only** (see "Rule sources" below).
 - `F&F_Hexcrawl.html` — a single-file, dependency-free generator (open directly
   in a browser). The tab bar is: «Гекс» (single-hex generation and history),
   «Карта» (map), «Встречи» (wilderness, settlements and their outskirts,
@@ -22,10 +19,10 @@ No build, test, lint, typecheck, or git hooks. Files:
 
 ## Visual system (iteration I, 2026-12-12)
 
-The generator shares the character sheet's design system
-(`fame-fortune_charsheet/src/ui/style.css`, `origin/main` =
-`4d9b5ca55c03ef9c7ba1be75235afd7ba98534bf`). The authority is
-`docs/DESIGN_SYSTEM.md`; do not introduce a second palette or scale.
+Use `docs/DESIGN_SYSTEM.md` for the current generator. The character sheet
+has since changed. The book-style reference for the agreed desktop update
+is `fame-fortune_charsheet/src/ui/style.css` at `e6d267e`. Keep the current
+palette and scale until the dedicated visual iteration.
 
 - **Tokens.** `--bg`, `--surface-1..3`, `--border(-strong)`, `--text`,
   `--text-2`, `--accent`, `--accent-ink`, `--positive`, `--negative`,
@@ -41,8 +38,8 @@ The generator shares the character sheet's design system
   Libre, Aladin, Noto Sans Runic, all embedded as base64 `woff2` with the OFL
   notices in the file header. Averia/Aladin have no Cyrillic: Russian
   headings fall back to Gentium by design.
-- **Shell.** `.app-shell[data-screen="…"]` sets the working width: `roll` =
-  1132 px, `encounter`/`lair`/`treasure` = 832 px, `map` = full width.
+- **Shell.** `.app-shell[data-screen="…"]` uses 1132 px for `roll`, `encounter`,
+  `lair` and `treasure`. The map uses the full width.
   Do not wrap everything in one card. `showTab()` owns tab state: it toggles
   `.tab-btn.active`, `aria-selected`, `tabindex`, the `hidden` attribute of
   `.tab` sections and `data-screen`; it also schedules the map resize.
@@ -72,7 +69,9 @@ and agree on substantial UI changes with the author first.
 ## Rule sources by purpose
 
 - **Map and settlement generation** ("Броски по таблице", "Генератор карты"):
-  `DaD.md` is authoritative; never invent biome or settlement rules beyond it.
+  *Dragons at Dawn: Supplement I — Twilight* (Daniel Hugh Boggs, 2011).
+  References to `DaD.md` below refer to an external OCR copy absent from
+  this tree. Keep biome and settlement rules tied to that source.
   Hex-internal placement is a separate presentation aid: the CoZ section
   «Детали гекса» (`CoZ_книга.md` lines 831–873, source outside this repo)
   supplies the edge + d6-sixths procedure; the continuous 1/6-grid (≈1.7 km
@@ -227,21 +226,18 @@ and agree on substantial UI changes with the author first.
 - **Getting lost** — 3.3.24 XIX, «Исследование Дикой Местности» → «Ход».
   At the start of the day in unfamiliar terrain, roll a secret d6.
   The party gets lost on 1–2, or 1–3 in deserts and swamps. The referee
-  selects «Без проверки» for roads, rivers, familiar terrain or clear
-  landmarks. Skip all dice in this case. Otherwise require a course before
-  rolling. On failure choose uniformly among the five other directions.
-  Keep the six-way random direction and lair placement independent, along
-  with the «По дороге» checkbox for movement and encounters.
-- **Base travel speeds** still use *«Поиски Славы и Удачи» 2.0*,
-  «Исследование Дикой Местности» (pp. 35–36). The source ODT lives **outside**
-  this repo, in the book working folder
-  `Документы/DnD_Materials/Рулбуки/seekingfamenfortune/Поиски Славы и Удачи_2.0.odt`;
-  do not commit the book or its exports here. The migration plan
-  «Гекскроул — анализ перехода на правила 2.0.md» (same folder) holds the
-  control examples and acceptance criteria.
-- The encounter tab includes a compact travel block for random directions and getting lost.
-- Do not derive encounter rules from `DaD.md`, and do not derive map rules from
-  the 2.0 book. The old "all rules from DaD.md" instruction is obsolete.
+  skips the check on roads and rivers, in familiar terrain or with clear
+  landmarks. Require a course before rolling. On failure choose uniformly
+  among the five other directions. Keep random direction, getting lost and
+  the road checkbox independent.
+- **Movement** — 3.3.24 XIX, «Исследование Дикой Местности» →
+  «Передвижение», «Ход» and «Дневные переходы судов». Use `TRAVEL2` for
+  both the selector and land speeds. Foot and elephant 2, pony or mule 3,
+  horse or camel 4, cart 3 hexes per day. Halve without rounding in
+  difficult terrain. A cart needs a passable road in mountains and clear
+  passage in woods. Always allow the daily encounter check, even in camp.
+  For water show the six vessels and the final current adjustment (+1
+  downstream, −1 upstream). Leave the voyage to the referee.
 
 ## Where the encounter rules live in the HTML
 
@@ -283,13 +279,16 @@ Hardcoded JS data tables (Russian names):
 - `BESTIARY2` — per-article cards: wounds, attacks, morale, speed per round.
   `num` sets a fixed count, a roll, a range, manual input or a special
   procedure (`party` → `articleEncounter2`). Use `nv` for variant overrides
-  and `ENC2_ALIAS` for names. Keep lair text and treasure basis independent.
+  and `ENC2_ALIAS` for names. Keep encounter `lair` flags, `lairContext`
+  and the wyrm’s lair type separate from treasure. Keep habitat notes on
+  the relevant cards. Use `SVARTALF2` for both tabs, including light, armor
+  and local ambush limits.
   `RANGE2_DICE` — author's clean-dice map for article ranges; `d3_2`,
   `rollDiceExpr2`, `fmtRoll2` — dice helpers (d3 = ceil(d6/2)).
 - `HUMAN2` and `HUMAN_JOBS2` match complete names ignoring case and outer
   spaces. Allow «Человек (занятие)» and escape all user text. Keep the seven
   retired party names manual, including «Свита» and «Скитальцы». Preserve
-  personal property and the existing random lair buttons.
+  personal property. Only article-specific lairs have procedures.
 - `humanEncounter2` rolls the party once. `rollTroops2` and `troopGear2` serve
   soldiers, bandits and guards. Reroll only mixed composition for a lone
   fighter. Roll one ratio for all full tens. Ask for terrain only when missing.
@@ -300,6 +299,7 @@ Hardcoded JS data tables (Russian names):
   check for this group only. Personal property covers one person. Keep goods,
   cargo and article items outside the ledger.
 - `genDragon2` rolls one dragon for both encounters and «Создать дракона».
+  Accept «Дракон (вурм)» as an input alias and show «Дракон (вирм)».
   «Дракон (вирм)» uses the full 2d6 size table, including great on 11–12.
   «Дракон (великий вирм)» fixes only the size. Sex modifies the size factor
   only. Wounds and speed use the original age row and size column.
@@ -319,7 +319,7 @@ Hardcoded JS data tables (Russian names):
   duplicates. Add all three modifiers to egoism and greed for alignment.
   Mind gates spell use at 10. The magic interest affects recovery and the
   daily limit even when it is the second or third interest.
-- `TRAVEL2` / `PASS2` — daily movement and encounter thresholds (pp. 35–36).
+- `PASS2` / `TERRAIN_PASS2` — passability and daily encounter thresholds.
 - Treasure: `CACHE2` (6×6 cache table), `GEM2_TYPES`, `THING2_TABLE`,
   `THING2_BASE`, `THING2_WEAPONS`, `BARREL2`, `MAGIC2_CATS`, `INCOME2`, `BUYERS2`.
   `rollBasePrice2` returns bronze (2d6, extra d6 on 12). Tusks, barrels,
@@ -366,8 +366,7 @@ separate from rendering so they can be tested with forced dice.
   and monkeys. Roll companions per nymph or dryad, separately from the
   main count. Ask about a castle only for nereids among nymphs.
   The asrai castle depends on the original 12, never an edited number.
-- An explicit oryx or wingless lindwurm result fixes that form. Swamp 6
-  is always goblins.
+- An explicit oryx result fixes that form. Swamp 6 is always goblins.
 - Except for dwarf tribes, inline lairs take the population from the encounter.
   Do not repeat the "Броски населения и спутников" block or roll a separate
   treasure check (dryad, nymph). The encounter’s "Добыча" step
@@ -380,9 +379,6 @@ separate from rendering so they can be tested with forced dice.
   details and plans, and restore them on return to the original count.
   Before the first calculation use unambiguous corrections for the
   selected group. Later count edits do not recalculate its treasure.
-- Imported AiF bestiary prices use the silver standard: AiF gold amounts are
-  expressed in silver, AiF silver amounts in bronze. Creature hoards and their
-  ledger entries use the same units. Keep the XIX Appendix III cache as written.
 - Both wyrm entry points allow visits before step selection. On the first
   hoard request with a selected step, roll all seven categories independently.
   Use `dragonAppearanceRoll2` twice for bronze and other treasures. Add each
@@ -403,8 +399,6 @@ separate from rendering so they can be tested with forced dice.
   anakim castle and for `young` when the encounter itself sets that basis
   (djinn, ifrit, rakshasa). Leave manual hoards and the anakim's carried
   wealth outside this check.
-- Gorynych's head count is a referee input. Lun/lindwurm follow their
-  article clauses. Never roll a random variety on top of a named creature.
 - Cache: the first d6 is the **column**, the second the **row**; a six counts
   as zero **for coins only**; silver and bronze multiply the product by 30;
   "2Б"/"2С" double their metal. "Ещё 2"/"Ещё 3" spawn independent child caches;
@@ -417,7 +411,9 @@ separate from rendering so they can be tested with forced dice.
   Use coin counts, never `coinEqBronze`. Exclude mounted stones, large
   stones and materials from loose gems. Add item load once, even without
   a price. Books take one unit. Documents depend on volume and jewelry on
-  size. Leave unspecified loads to the referee. A trace adds no load.
+  size. Add each identified normal-sized suit of magic armor once, even
+  in child caches (hauberk 2, full mail 3, reinforced mail 4). Leave a
+  shield’s type and category-only loads to the referee. A trace adds no load.
 - Keep coins whole (1 gold = 100 silver = 10 000 bronze) and separate
   from appraisal. A flawed gem has a known zero value. Preserve unpriced
   finds and exclude referenced hoards and conditional premiums. Offer
@@ -444,10 +440,10 @@ separate from rendering so they can be tested with forced dice.
 - UI text is Russian; generated settlement and castle names use the Russian
   two-part toponym generator (adjective + noun); encounter names are Russian
   (XIX for the terrain tables).
-- **Hex scale is a deliberate house rule: 10 km edge-to-edge**, not the
-  book's 5 miles. `lairPlaceHandler` rolls 1d6 sixths of the 10 km hex from the
-  chosen edge and 6 means the opposite edge (10 km); this is correct and must
-  not be "fixed" to `6 = 0`. The map tab's «Добавить» checkbox
+- **Hex scale** is 10 km edge-to-edge. In «Логова», `lairPlaceHandler`
+  rolls an edge and d6 sixths from it (one sixth ≈ 1.7 km). Six means the
+  opposite edge, 10 km. Only update `lairPlaceResult`. Preserve the lair,
+  its loot and both travel results. The map tab's «Добавить» checkbox
   «Определить внутри гекса» uses the same rule. The UI and Markdown export
   state `1 гекс = 10 км`.
 - The map tab is a paper/pastel drawing: warm paper, ink outlines, vector
@@ -484,9 +480,9 @@ separate from rendering so they can be tested with forced dice.
   and `km`, painted subhex overrides, lines and detail/snap flags. A v3 state
   migrates once (`miles` × 10/6 → `km`, q/r and overrides preserved); a v2
   state also moves each object to the nearest fine cell. PNG export uses fine
-  mode in detail mode for maps up to 20×20 (the 5×5 default) and parent mode
-  otherwise; fine numbers appear only for the selected parent. Markdown includes
-  all positions and painted cells. For maps from XVIII, use JSON import.
+  mode when detail is on and width × height is at most 400 parent hexes.
+  Otherwise it uses parent mode. Only the selected parent shows fine numbers.
+  Markdown includes all positions and painted cells. For maps from XVIII, use JSON import.
   The app does not read `psiu:map:XVIII` or preserve `poi` numbers.
 - For both import and restore, `prepareMapState` builds the complete map
   and fine grid before `applyMapState` replaces anything. Require one
@@ -513,8 +509,8 @@ separate from rendering so they can be tested with forced dice.
   the PNG/MD/JSON export buttons.
 - Settlement ranges (e.g. "4–40 hamlets") are sub-rolled to concrete numbers
   via dice (4–40 → 4d10, 20–80 farmsteads → 2d4×10, 2–10 villages → 2d5,
-  10–60 farmsteads → 1d6×10, city populations → 1dN×1000), mirroring the lair
-  size convention. "Keep" is rendered as "Твердыня" — a short tower/fortified
+  10–60 farmsteads → 1d6×10, city populations → 1dN×1000).
+  "Keep" is rendered as "Твердыня" — a short tower/fortified
   structure housing town militia, armory and jail (`DaD.md:484`), distinct from
   "Замок" — a castle with retainers.
 - Terrain generation must NOT invent biome rules beyond the book. Arctic
@@ -531,6 +527,10 @@ separate from rendering so they can be tested with forced dice.
   Rivers have a source and a mouth.
 
 ## No build / how to verify
+
+Iteration 10 covers desktop only. Check affected scenarios at 1366×768 and
+1920×1080 with 1280×720 and 2560×1440 as boundaries. Leave mobile layout
+and testing outside this iteration.
 
 No test suite; the JS is inline in `F&F_Hexcrawl.html`. Sanity-check by extracting each
 `<script>` body and running `new Function(js)` under Node:
