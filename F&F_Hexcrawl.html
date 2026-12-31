@@ -505,28 +505,11 @@ a:focus-visible {
     font-size: var(--text-3xl);
 }
 
-.header-actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--s2);
-}
-
-.header-actions button,
-.header-actions a {
+.masthead .theme-toggle {
+    margin-left: auto;
+    padding-inline: var(--s3);
     font-size: var(--text-md);
 }
-
-.header-actions .theme-toggle { padding-inline: var(--s3); }
-.header-actions .sheet-link {
-    padding: var(--s1) var(--s2);
-    color: var(--text-2);
-    font-size: var(--text-sm);
-    text-decoration: underline dotted;
-    text-underline-offset: 3px;
-}
-
-.header-actions .sheet-link:hover { color: var(--accent); }
 
 /* Навигация по вкладкам */
 .tab-bar {
@@ -1371,8 +1354,6 @@ footer a:hover { color: var(--accent); }
     .brand { font-size: var(--text-lg); }
     .brand small { font-size: var(--text-xs); }
 
-    .header-actions { width: 100%; justify-content: flex-start; }
-
     .tab-bar {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1426,7 +1407,6 @@ footer a:hover { color: var(--accent); }
 
 @media (max-width: 420px) {
     .tab-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .header-actions .sheet-link { width: 100%; }
     .map-legend { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -1511,14 +1491,7 @@ div.enc-cache {
     font-size: var(--text-md);
 }
 
-@media (max-width: 760px) {
-    .masthead { flex-wrap: wrap; }
-    .header-actions { width: auto; margin-left: auto; flex-wrap: nowrap; }
-    .header-actions .sheet-link { white-space: nowrap; }
-}
-
 @media (max-width: 420px) {
-    .header-actions { width: 100%; margin-left: 0; }
     .brand { font-size: var(--text-md); }
 }
 
@@ -1594,10 +1567,7 @@ div.enc-cache {
         <span class="brand-mark" aria-hidden="true">ᚠ</span>
         <span>Поиски Славы и Удачи<small>Генератор гекскроула</small></span>
     </a>
-    <div class="header-actions">
-        <a class="sheet-link" href="https://dexius9669.github.io/fame-fortune_charsheet/">Лист персонажа</a>
-        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Включить светлую тему" title="Сменить тему">☼</button>
-    </div>
+    <button type="button" class="theme-toggle" id="themeToggle" aria-label="Включить светлую тему" title="Сменить тему">☼</button>
 </header>
 
 <nav class="tab-bar" role="tablist" aria-label="Разделы генератора">
