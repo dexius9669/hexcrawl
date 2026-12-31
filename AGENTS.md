@@ -17,7 +17,7 @@ No build, test, lint, typecheck, or git hooks. Files:
   `VISUAL_REDESIGN_REPORT.md`, `TEST_REPORT.md`,
   `FUTURE_RULES_MIGRATION.md`, `screenshots/` (before/after, Chromium 1440).
 
-## Visual system (desktop, 10.4–10.5)
+## Visual system (desktop, 10.4–10.6)
 
 Use `docs/DESIGN_SYSTEM.md`. Reference: `fame-fortune_charsheet` at
 `e6d267e`, especially `src/main.tsx` and the final book rules in
@@ -279,10 +279,10 @@ Hardcoded JS data tables (Russian names):
   procedure (`party` → `articleEncounter2`). Use `nv` for variant overrides
   and `ENC2_ALIAS` for names. Keep encounter `lair` flags, `lairContext`
   and the wyrm’s lair type separate from treasure. Keep habitat notes on
-  the relevant cards. Use `SVARTALF2` for both tabs, including light, armor
+  the relevant cards. Use `SVARTALF_LAIR2` for both lair views, including light, armor
   and local ambush limits.
   `RANGE2_DICE` — author's clean-dice map for article ranges; `d3_2`,
-  `rollDiceExpr2`, `fmtRoll2` — dice helpers (d3 = ceil(d6/2)).
+  `rollDiceExpr2` — dice helpers (d3 = ceil(d6/2)).
 - Use `encounterNames2` for both «Свой вариант» and the town species input.
   Normalize whitespace, case and е/ё with `nameKey2`. Resolve ambiguous
   names before rolling. Keep the table's specific forms and distinguish
@@ -382,13 +382,31 @@ separate from rendering so they can be tested with forced dice.
   main count. Ask about a castle only for nereids among nymphs.
   The asrai castle depends on the original 12, never an edited number.
 - An explicit oryx result fixes that form. Swamp 6 is always goblins.
-- Except for dwarf tribes, inline lairs take the population from the encounter.
-  Do not repeat the "Броски населения и спутников" block or roll a separate
-  treasure check (dryad, nymph). The encounter’s "Добыча" step
-  is the single treasure source. Skip loot rolls in inline lair descriptions.
-  Reuse the rolled pieces in cards, grouped details
-  and the combined troll ledger. Group by type and article multiplier.
-  The "Логова" tab keeps the full roll log. Reuse the same inline lair until
+- Both tabs use `lairOverviewHtml2` for complexes and `lairCardHtml2` for
+  ordinary lairs. Show the total before its breakdown. Use the encounter's
+  count and composition once, except for the separate dwarf tribe. Preserve
+  the dwarf squads and host. The encountered guard is the first squad,
+  already included in the main post. Display the actual post, even if empty.
+  Guests, captives and approaching reinforcements stay outside the total.
+- Keep all levels initially closed. An entrance button targets the existing
+  room code within its own tab. Code N.0 is a navigation label for the
+  junction, never an extra room. Only trolls enter through 1.1. Preserve
+  capacities, entrance and door runes, junctions and links to adjacent levels.
+  `room.captives` and `room.visit` are data. A zero visit is final. Inspecting
+  a hall debits only the remaining reserve. Keep the original population.
+- Never print generation logs or derive game facts from formatted text.
+  `rollMinotaurSearch2` returns `found` and `parts`. In encounters only
+  «Обыскать логово» runs the search. Opening a reference for a cyclops,
+  trau or minotaur neither discovers a lair nor rolls for treasure.
+  Keep roc care, elf equipment and satyr pipes with their original owners.
+- Move the existing `encRegular` node to the population when showing a lair
+  and back before hiding or replacing it. Keep the result below its button.
+  Never roll additional inline loot. Use the original parts for grouped
+  details and the combined troll ledger. Group by type and article multiplier.
+  In «Логова», compare the active people, nymph variant and applicable troll
+  options to the last submitted selection. Keep the previous result and
+  handlers until submission, including when removing the warning.
+- Reuse the same inline lair until
   the inhabitant or encounter changes. Refresh it on count or king edits
   without rerolling. Recalculate unambiguous counts, hide incompatible
   details and plans, and restore them on return to the original count.
