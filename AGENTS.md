@@ -488,6 +488,18 @@ separate from rendering so they can be tested with forced dice.
   otherwise; fine numbers appear only for the selected parent. Markdown includes
   all positions and painted cells. For maps from XVIII, use JSON import.
   The app does not read `psiu:map:XVIII` or preserve `poi` numbers.
+- For both import and restore, `prepareMapState` builds the complete map
+  and fine grid before `applyMapState` replaces anything. Require one
+  parent per in-bounds coordinate. Reject invalid terrain, objects, lines
+  and overrides without changing the controls, selection or saved map.
+  Keep v2–v4 readable. Save an accepted import once as v4.
+- If the saved map is unreadable, keep the temporary map out of storage
+  until the referee generates or imports a replacement. On write failure
+  keep the map available for JSON export and show a separate warning.
+  Only flush pending or failed saves on unload.
+- Preserve `dadHexHistory` (HTML entries) and `dadHexCounter`. Keep unsaved
+  rolls in memory and retry with the next roll. Never overwrite unreadable
+  history with an empty list. A failed clear must leave the display intact.
 - `generateSettlement` returns `type` (`farm`/`hamlet`/`village`/`city`/
   `cityLarge`) and `fort`, not an emoji. The roll log uses the population text
   and a `[замок]`/`[твердыня]`/`[стена]` suffix; do not restore `settlement.icon`.

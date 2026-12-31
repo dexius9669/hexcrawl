@@ -1612,6 +1612,7 @@ div.enc-cache {
         </div>
         <div class="panel roll-history-panel">
             <div class="section-heading"><h2>История</h2><button class="text-button danger" id="clearHistory" type="button">Очистить</button></div>
+            <div id="historyWarning" class="danger" role="alert"></div>
             <div class="history-list" id="rollHistoryList"><p class="empty">История пуста.</p></div>
         </div>
     </div>
@@ -1703,6 +1704,7 @@ div.enc-cache {
         </details>
     </div>
 
+    <div id="mapSaveWarning" class="danger" role="alert"></div>
     <div class="map-layout">
         <div class="canvas-container" role="region" tabindex="0" aria-label="Карта гексов">
             <canvas id="hexCanvas"></canvas>
@@ -2208,6 +2210,8 @@ let dragState = null;
 let panState = null;
 let objectSeq = 1;
 let saveTimer = null;
+let mapSaveBlocked = false;
+let mapSaveFailed = false;
 let placementNote = '';
 let detailMode = false;
 let snapSubhex = true;
@@ -2499,9 +2503,9 @@ function fineCenter(q, r) {
     };
 }
 
-function buildFineGrid() {
-    fineCells = [];
-    fineCellByKey = {};
+function buildFineGrid(hexes, overrides) {
+    const fineCells = [];
+    const fineCellByKey = {};
     hexes.forEach(function (h) {
         h.fineCells = [];
         h.subCount = 0;
@@ -2526,16 +2530,16 @@ function buildFineGrid() {
             }
         }
     });
-    Object.keys(subhexOverrides).forEach(function (key) {
+    for (const [key, value] of Object.entries(overrides)) {
         const cell = fineCellByKey[key];
-        const value = subhexOverrides[key];
-        if (cell && SUB_TERRAIN[value]) cell.override = value;
-        else delete subhexOverrides[key];
-    });
+        if (!cell || !SUB_TERRAIN_OPTIONS.includes(value)) return null;
+        cell.override = value;
+    }
     hexes.forEach(function (h) {
         h.subCount = h.fineCells.length;
         h.paintedCount = h.fineCells.filter(function (c) { return !!c.override; }).length;
     });
+    return { fineCells, fineCellByKey };
 }
 
 function pointInFineHex(cell, x, y) {
@@ -3662,7 +3666,7 @@ function initMap(opts) {
         }
     }
 
-    buildFineGrid();
+    ({ fineCells, fineCellByKey } = buildFineGrid(hexes, subhexOverrides));
     pendingSettlements.forEach(function (p) {
         const point = bookPoint(p.h, p.edge, p.km);
         const cell = fineCellAtPoint(p.h, point.x, point.y) || nearestFineCell(p.h, point.x, point.y);
@@ -3682,6 +3686,7 @@ function initMap(opts) {
     placementNote = 'Карта сгенерирована. 1 гекс = ' + fmtKm(MAP_KM) + '; мелкий гекс ≈' + fmtKm(FINE_KM) + '.';
     document.getElementById('placementNote').textContent = placementNote;
     updateToolButtons();
+    if (!opts || !opts.silent) mapSaveBlocked = false;
     saveMapState();
 }
 
@@ -3746,9 +3751,18 @@ function serializeMapState() {
 }
 
 function saveMapState() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    if (mapSaveBlocked) return;
+    const warning = document.getElementById('mapSaveWarning');
     try {
         localStorage.setItem(MAP_STATE_KEY, JSON.stringify(serializeMapState()));
-    } catch (e) { }
+        mapSaveFailed = false;
+        warning.textContent = '';
+    } catch (e) {
+        mapSaveFailed = true;
+        warning.textContent = 'Карта не сохранена в браузере. До закрытия вкладки выгрузите её кнопкой «JSON».';
+    }
 }
 
 function scheduleSave() {
@@ -3756,84 +3770,110 @@ function scheduleSave() {
     saveTimer = setTimeout(saveMapState, 250);
 }
 
-function applyMapState(data, source) {
-    if (!data || (data.version !== 2 && data.version !== 3 && data.version !== 4) || !data.meta || !Array.isArray(data.hexes)) return false;
-    const version = data.version;
-    const meta = data.meta;
-    const width = clamp(parseInt(meta.width, 10) || 5, 5, 50);
-    const height = clamp(parseInt(meta.height, 10) || 5, 5, 50);
-    const biome = clamp(parseInt(meta.biome, 10) || 4, 1, 6);
-    mapMeta = {
-        biome: biome,
-        ocean: !!meta.ocean,
-        width: width,
-        height: height,
-        density: parseInt(meta.density, 10) || defaultDensityForBiome(biome)
-    };
+function validMapObject(o, version) {
+    if (!o || !Object.keys(MAP_OBJECT_TYPES).includes(o.kind)) return false;
+    if (o.kind === 'settlement' && !Object.keys(SETTLEMENT_TYPE_LABELS).includes(o.type)) return false;
+    if (o.edge != null && (!Number.isInteger(o.edge) || o.edge < 0 || o.edge > 5)) return false;
+    if (o.fort != null && !['none', 'castle', 'keep', 'wall'].includes(o.fort)) return false;
+    if (o.castleNames != null && (!Array.isArray(o.castleNames) || !o.castleNames.every(n => typeof n === 'string'))) return false;
+    if (['id', 'type', 'fort', 'pop', 'detail', 'name', 'note'].some(k => o[k] != null && typeof o[k] !== 'string')) return false;
+    if (['km', 'miles', 'ox', 'oy'].some(k => o[k] != null && !Number.isFinite(o[k]))) return false;
+    if (o.km < 0 || o.km > MAP_KM || o.miles < 0 || o.miles > 6) return false;
+    return version === 2 ? Number.isFinite(o.u) && Number.isFinite(o.v)
+        : Number.isInteger(o.q) && Number.isInteger(o.r);
+}
 
-    document.getElementById('biomeSelect').value = String(mapMeta.biome);
-    document.getElementById('oceanToggle').checked = mapMeta.ocean;
-    document.getElementById('oceanWrap').style.display = mapMeta.biome === 1 ? '' : 'none';
-    document.getElementById('mapSettleDensity').value = String(mapMeta.density);
-    document.getElementById('mapWidth').value = width;
-    document.getElementById('mapHeight').value = height;
-    document.getElementById('biomeDisplay').innerText = 'Биом: ' + biomeLabel(mapMeta.biome, mapMeta.ocean);
+// Собираем карту отдельно. До конца проверки не меняем ни рабочие данные, ни форму.
+function prepareMapState(data) {
+    if (!data || ![2, 3, 4].includes(data.version) || !data.meta || !Array.isArray(data.hexes)) return null;
+    const { version, meta, features = [], subhexOverrides = {} } = data;
+    const { width, height, biome } = meta;
+    if (![width, height].every(n => Number.isInteger(n) && n >= 5 && n <= 50) ||
+        data.hexes.length !== width * height || !Number.isInteger(biome) || biome < 1 || biome > 6 ||
+        (meta.density != null && ![2, 4, 6].includes(meta.density))) return null;
+    if ([meta.ocean, data.detailMode, data.snapSubhex].some(v => v != null && typeof v !== 'boolean')) return null;
+    if (!subhexOverrides || typeof subhexOverrides !== 'object' || Array.isArray(subhexOverrides)) return null;
+    if (!Array.isArray(features) || !features.every(f => f && Object.keys(DRAW_STYLES).includes(f.type) &&
+        Array.isArray(f.points) && f.points.length >= 2 &&
+        f.points.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)))) return null;
 
-    objectSeq = 1;
-    hexes = data.hexes.map(function (hd) {
-        const col = clamp(parseInt(hd.col, 10) || 0, 0, 49);
-        const row = clamp(parseInt(hd.row, 10) || 0, 0, 49);
+    const hexes = [];
+    const coords = new Set();
+    const ids = new Set();
+    let objectSeq = 1;
+    for (const hd of data.hexes) {
+        if (!hd || !Array.isArray(hd.objects)) return null;
+        const { col, row, terrain } = hd;
+        if (!Number.isInteger(col) || col < 0 || col >= width ||
+            !Number.isInteger(row) || row < 0 || row >= height || coords.has(col * height + row)) return null;
+        coords.add(col * height + row);
+        if (!terrain || typeof terrain.name !== 'string' || !terrain.name.trim() ||
+            !['open', 'wooded', 'elevated', 'elevatedWooded', 'swamp'].includes(terrain.kind) ||
+            (terrain.elevTier != null && ![0, 1, 2, 3, 4].includes(terrain.elevTier)) ||
+            ['isOpen', 'isWooded', 'isElevated', 'isSwamp', 'isWater', 'isCanyon', 'ocean']
+                .some(k => terrain[k] != null && typeof terrain[k] !== 'boolean') ||
+            ['elevation', 'water'].some(k => terrain[k] != null && typeof terrain[k] !== 'string')) return null;
         const c = centerOf(col, row);
         const h = {
-            col: col, row: row, num: fmtMapHex(col, row),
+            col, row, num: fmtMapHex(col, row),
             x: c.x, y: c.y, path: createHexPath(c.x, c.y, HEX),
-            terrain: hd.terrain, objects: [], settlement: null, fineCells: [], subCount: 0, paintedCount: 0, manual: !!hd.manual
+            terrain, objects: [], settlement: null, manual: !!hd.manual
         };
-        (hd.objects || []).forEach(function (od) {
-            const rawKm = od.km != null ? Number(od.km) : (od.miles != null ? Number(od.miles) * MAP_KM / 6 : null);
+        for (const od of hd.objects) {
+            if (!validMapObject(od, version) || (od.id && ids.has(od.id))) return null;
+            if (od.id) ids.add(od.id);
+            const m = /^o(\d+)$/.exec(od.id);
+            if (m) objectSeq = Math.max(objectSeq, Number(m[1]) + 1);
             const o = {
-                id: od.id || newObjectId(), kind: od.kind || 'note', type: od.type,
+                id: od.id, kind: od.kind, type: od.type,
                 fort: od.fort || 'none', pop: od.pop || '', detail: od.detail || '',
                 name: od.name || null, castleNames: od.castleNames || [], note: od.note || '',
-                q: od.q == null ? null : parseInt(od.q, 10),
-                r: od.r == null ? null : parseInt(od.r, 10),
-                ox: Number(od.ox) || 0, oy: Number(od.oy) || 0,
-                u: Number(od.u) || 0, v: Number(od.v) || 0,
+                q: od.q, r: od.r, ox: od.ox || 0, oy: od.oy || 0,
                 edge: od.edge == null ? null : od.edge,
-                km: rawKm != null && Number.isFinite(rawKm) ? rawKm : null,
+                km: od.km != null ? od.km : (od.miles != null ? od.miles * MAP_KM / 6 : null),
                 manual: !!od.manual
             };
             h.objects.push(o);
             if (o.kind === 'settlement' && !h.settlement) h.settlement = o;
-        });
-        return h;
-    });
-    subhexOverrides = (version >= 3 && data.subhexOverrides && typeof data.subhexOverrides === 'object') ? data.subhexOverrides : {};
-    buildFineGrid();
-    hexes.forEach(function (h) {
-        h.objects.forEach(function (o) {
+        }
+        hexes.push(h);
+    }
+
+    const grid = buildFineGrid(hexes, subhexOverrides);
+    if (!grid || !Number.isSafeInteger(objectSeq)) return null;
+    for (const [i, h] of hexes.entries()) {
+        for (const [j, o] of h.objects.entries()) {
+            if (!o.id) o.id = 'o' + objectSeq++;
             if (version === 2) {
-                const x = h.x + o.u * HEX;
-                const y = h.y + o.v * HEX;
-                const cell = fineCellAtPoint(h, x, y) || nearestFineCell(h, x, y);
-                if (cell) { o.q = cell.q; o.r = cell.r; o.ox = 0; o.oy = 0; }
-            } else if (!fineCellForObject(o) || fineCellForObject(o).parent !== h) {
-                const cell = nearestFineCell(h, h.x, h.y);
-                if (cell) { o.q = cell.q; o.r = cell.r; o.ox = 0; o.oy = 0; }
+                const { u, v } = data.hexes[i].objects[j];
+                setObjectCell(o, fineCellAtPoint(h, h.x + u * HEX, h.y + v * HEX));
+            } else {
+                const cell = grid.fineCellByKey[o.q + '.' + o.r];
+                if (!cell || cell.parent !== h || !pointInFineHex(cell, cell.x + o.ox, cell.y + o.oy)) return null;
             }
-            delete o.u;
-            delete o.v;
-        });
-    });
-    mapFeatures = Array.isArray(data.features) ? data.features : [];
-    let maxSeq = 0;
-    hexes.forEach(function (h) {
-        h.objects.forEach(function (o) {
-            const m = /^o(\d+)$/.exec(o.id);
-            if (m) maxSeq = Math.max(maxSeq, parseInt(m[1], 10));
-        });
-    });
-    objectSeq = maxSeq + 1;
+        }
+    }
+    const mapMeta = { biome, ocean: !!meta.ocean, width, height, density: meta.density || defaultDensityForBiome(biome) };
+    return { mapMeta, hexes, ...grid, subhexOverrides, mapFeatures: features, objectSeq };
+}
+
+function applyMapState(data, source) {
+    const state = prepareMapState(data);
+    if (!state) return false;
+    if (source === 'import' && hasManualWork() &&
+        !confirm('Загрузить JSON вместо текущей карты? Несохранённые изменения будут потеряны.')) return null;
+
+    const version = data.version;
+    ({ mapMeta, hexes, fineCells, fineCellByKey, subhexOverrides, mapFeatures, objectSeq } = state);
+    mapSaveBlocked = false;
+    document.getElementById('biomeSelect').value = String(mapMeta.biome);
+    document.getElementById('oceanToggle').checked = mapMeta.ocean;
+    document.getElementById('oceanWrap').style.display = mapMeta.biome === 1 ? '' : 'none';
+    document.getElementById('mapSettleDensity').value = String(mapMeta.density);
+    document.getElementById('mapWidth').value = mapMeta.width;
+    document.getElementById('mapHeight').value = mapMeta.height;
+    document.getElementById('biomeDisplay').innerText = 'Биом: ' + biomeLabel(mapMeta.biome, mapMeta.ocean);
+
     detailMode = source === 'import' && !!data.detailMode;
     snapSubhex = data.snapSubhex !== false;
     document.getElementById('detailToggle').checked = detailMode;
@@ -3861,22 +3901,23 @@ function applyMapState(data, source) {
     else note = 'Карта восстановлена из автосохранения.';
     placementNote = note;
     document.getElementById('placementNote').textContent = note;
-    if (version < 4) saveMapState();
+    if (source === 'import' || version < 4) saveMapState();
     return true;
 }
 
 function restoreMapState() {
     try {
-        const raw = localStorage.getItem(MAP_STATE_KEY);
-        if (raw) return applyMapState(JSON.parse(raw), 'restore');
-        const old3 = localStorage.getItem(MAP_STATE_KEY_V3);
-        if (old3) return applyMapState(JSON.parse(old3), 'restore-v3');
-        const old2 = localStorage.getItem(MAP_STATE_KEY_V2);
-        if (old2) return applyMapState(JSON.parse(old2), 'restore-v2');
-        return false;
+        const raw = localStorage.getItem(MAP_STATE_KEY) ??
+            localStorage.getItem(MAP_STATE_KEY_V3) ?? localStorage.getItem(MAP_STATE_KEY_V2);
+        if (raw === null) return false;
+        if (applyMapState(JSON.parse(raw), 'restore')) return true;
     } catch (e) {
-        return false;
+        // При ошибке чтения тоже оставляем исходную запись нетронутой.
     }
+    mapSaveBlocked = true;
+    document.getElementById('mapSaveWarning').textContent =
+        'Не удалось прочитать сохранённую карту. Временная карта не сохраняется автоматически. Выгрузите её кнопкой «JSON».';
+    return false;
 }
 
 /* ================= MAP PANELS ================= */
@@ -4515,8 +4556,7 @@ function bindWindowUi() {
         }, 120);
     });
     window.addEventListener('beforeunload', function () {
-        if (saveTimer) clearTimeout(saveTimer);
-        saveMapState();
+        if (saveTimer || mapSaveFailed) saveMapState();
     });
 }
 
@@ -4704,21 +4744,23 @@ function exportJson() {
 }
 
 function importJsonFile(file) {
-    if (hasManualWork() && !confirm('Загрузить JSON вместо текущей карты? Несохранённые изменения будут потеряны.')) return;
     const reader = new FileReader();
+    function reportError() {
+        placementNote = 'Не удалось прочитать JSON карты. Текущая карта не изменена.';
+        document.getElementById('placementNote').textContent = placementNote;
+    }
+    reader.onerror = reportError;
     reader.onload = function () {
+        let data;
         try {
-            const data = JSON.parse(reader.result);
-            if (!applyMapState(data, 'import')) throw new Error('bad map');
-            saveMapState();
+            data = JSON.parse(reader.result);
         } catch (e) {
-            placementNote = 'Не удалось прочитать JSON карты.';
-            document.getElementById('placementNote').textContent = placementNote;
+            return reportError();
         }
+        if (applyMapState(data, 'import') === false) reportError();
     };
     reader.readAsText(file);
 }
-
 
 function encAdd(label, html) {
     return '<div class="enc-step"><div class="enc-label">' + label + '</div><div class="enc-val">' + html + '</div></div>';
@@ -9124,16 +9166,25 @@ function makeEntryHtml(n, res) {
         hexFactsHtml(res) + hexRollsHtml(res) + '</div></details>';
 }
 
+const historyWarning = document.getElementById('historyWarning');
+let pendingHistory = null;
+
 function loadHistory() {
-    let hist = [];
-    try { hist = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch (e) { hist = []; }
-    let counter = 0;
-    try { counter = parseInt(localStorage.getItem(COUNTER_KEY) || '0', 10) || 0; } catch (e) { counter = 0; }
-    return { hist: hist, counter: counter };
+    if (pendingHistory) return pendingHistory;
+    try {
+        const hist = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]');
+        if (!Array.isArray(hist) || !hist.every(entry => typeof entry === 'string')) throw new Error('history');
+        // Запись истории могла пройти, а обновление счётчика — нет.
+        const counter = Math.max(hist.length, parseInt(localStorage.getItem(COUNTER_KEY), 10) || 0);
+        return { hist, counter };
+    } catch (e) {
+        historyWarning.textContent = 'Не удалось прочитать историю. Новые гексы останутся только в этой вкладке.';
+        pendingHistory = { hist: [], counter: 0, unreadable: true };
+        return pendingHistory;
+    }
 }
 
-function renderHistory() {
-    const state = loadHistory();
+function renderHistory(state = loadHistory()) {
     document.getElementById('rollCounter').innerText = 'Гексов: ' + state.counter;
     document.getElementById('rollHistoryList').innerHTML = state.hist.length ? state.hist.join('') : '<p class="empty">История пуста.</p>';
 }
@@ -9145,25 +9196,37 @@ function rollOneHex() {
 
     const state = loadHistory();
     state.counter += 1;
-    const entryHtml = makeEntryHtml(state.counter, res);
-    state.hist.unshift(entryHtml);
+    state.hist.unshift(makeEntryHtml(state.counter, res));
 
-    try {
-        localStorage.setItem(HISTORY_KEY, JSON.stringify(state.hist));
-        localStorage.setItem(COUNTER_KEY, String(state.counter));
-    } catch (e) { }
+    if (!state.unreadable) {
+        try {
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(state.hist));
+            localStorage.setItem(COUNTER_KEY, String(state.counter));
+            pendingHistory = null;
+            historyWarning.textContent = '';
+        } catch (e) {
+            pendingHistory = state;
+            historyWarning.textContent = 'Не удалось сохранить историю или счётчик. До закрытия вкладки скопируйте нужные записи.';
+        }
+    }
 
-    document.getElementById('rollCounter').innerText = 'Гексов: ' + state.counter;
     document.getElementById('rollResult').innerHTML = '<h3 class="result-lead">' + fmtHex(state.counter) +
         ' <small>' + escHtml(res.biomeName) + '</small></h3>' + hexFactsHtml(res) + hexRollsHtml(res);
-    document.getElementById('rollHistoryList').innerHTML = state.hist.join('');
+    renderHistory(state);
 }
 
 function clearHistory() {
-    try { localStorage.removeItem(HISTORY_KEY); localStorage.removeItem(COUNTER_KEY); } catch (e) { }
-    document.getElementById('rollCounter').innerText = 'Гексов: 0';
+    try {
+        localStorage.removeItem(COUNTER_KEY);
+        localStorage.removeItem(HISTORY_KEY);
+    } catch (e) {
+        historyWarning.textContent = 'Не удалось очистить историю в браузере.';
+        return;
+    }
+    pendingHistory = null;
+    historyWarning.textContent = '';
     document.getElementById('rollResult').innerHTML = '<p class="empty">Нажмите «Бросить гекс», чтобы получить один гекс.</p>';
-    document.getElementById('rollHistoryList').innerHTML = '<p class="empty">История пуста.</p>';
+    renderHistory({ hist: [], counter: 0 });
 }
 
 function lairMembersHtml2(members) {
