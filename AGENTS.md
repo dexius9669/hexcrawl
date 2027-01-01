@@ -148,9 +148,12 @@ and agree on substantial UI changes with the author first.
   - Field bugbears replace unarmoured goblins. In a lair use both
     existing goblin groups, excluding bugbears and the king. Double
     bronze, royal gold and jewelry counts once before rolling each piece.
-  - Save dwarf field loot on the party and lair loot on the existing
-    tribe. Never add the encounter to the tribe or create a complex for
-    loot. Keep personal gear outside the table.
+  - Save dwarf field loot on the party without creating a complex.
+    A request for the whole tribe's loot uses the existing complex or
+    creates it once if the lair has not been opened yet. Reuse that
+    tribe when showing the lair. Only the encountered guard counts
+    toward the tribe, already included as its first squad. Keep personal
+    gear outside the table.
   - Use the original troll population, independent of hall visits.
     Keep the king’s personal share separate from other residents and
     the single lair treasury. Add lair awards to carried wealth.
@@ -507,7 +510,7 @@ separate from rendering so they can be tested with forced dice.
 - In `ledger2` combine all original and child caches, hoards and individual
   finds before rounding. Count one load unit per 200 coins of any metal
   and one per 12 loose gems, including flawed ones. Round each count up.
-  Use coin counts, never `coinEqBronze`. Exclude mounted stones, large
+  Use coin counts regardless of denomination. Exclude mounted stones, large
   stones and materials from loose gems. Add item load once, even without
   a price. Books take one unit. Documents depend on volume and jewelry on
   size. Add each identified normal-sized suit of magic armor once, even
@@ -521,7 +524,8 @@ separate from rendering so they can be tested with forced dice.
   the buyer’s share to the entire batch (½ / ¾ / full after delivery).
   A merchant or craftsperson can buy outside a city. For a local price,
   enter the adjusted appraisal in bronze before the buyer’s share in
-  «Выручка от продажи». Changing buyers or opening details never rolls dice.
+  «Выручка от продажи». Require a nonnegative amount and allow any
+  fraction (`step="any"`). Changing buyers or opening details never rolls dice.
 - Use «Свой вариант» for open ocean and any manual encounter. The referee
   selects the terrain for ambiguous hexes. The tab works without a map.
 - A road changes difficult terrain to broken terrain for both movement
@@ -588,6 +592,11 @@ separate from rendering so they can be tested with forced dice.
   parent per in-bounds coordinate. Reject invalid terrain, objects, lines
   and overrides without changing the controls, selection or saved map.
   Keep v2–v4 readable. Save an accepted import once as v4.
+- On each `input` in the object name or note, update the model, mark
+  the object and hex as edited and call `scheduleSave()`. Keep the city
+  population text in sync even when clearing the name. On name `change`,
+  refresh labels and canvas without replacing the editor or the object
+  list. Tab must move directly from the name to the note.
 - If the saved map is unreadable, keep the temporary map out of storage
   until the referee generates or imports a replacement. On write failure
   keep the map available for JSON export and show a separate warning.
@@ -627,7 +636,7 @@ separate from rendering so they can be tested with forced dice.
 
 ## No build / how to verify
 
-Iteration 10 covers desktop only. Check affected scenarios at 1366×768 and
+Iteration 11 covers desktop only. Check affected scenarios at 1366×768 and
 1920×1080 with 1280×720 and 2560×1440 as boundaries. Leave mobile layout
 and testing outside this iteration.
 

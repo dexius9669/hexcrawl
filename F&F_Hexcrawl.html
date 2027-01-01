@@ -1940,7 +1940,7 @@ ol.thing-groups:has(.find-action) { padding-left: 2.5rem; }
             <p class="hint" data-treasure-for="sale" hidden>Укажите стоимость до применения доли покупателя. Товары с разными условиями продажи считайте отдельно.</p>
             <div class="controls" data-treasure-for="sale" hidden>
                 <label>Местная оценка партии в бронзовых
-                    <input id="treasureAppraisal" type="number" min="0" step="0.5" value="0" required>
+                    <input id="treasureAppraisal" type="number" min="0" step="any" value="0" required>
                 </label>
                 <label>Покупатель
                     <select id="treasureBuyer"></select>
@@ -3873,6 +3873,10 @@ function updateHexPanel() {
     }).join('') + '</dl>';
 }
 
+function objectListLabel(o) {
+    return objectTypeLabel(o) + (o.name ? ' — ' + o.name : '');
+}
+
 function updateObjectPanel() {
     const list = document.getElementById('objectList');
     const editor = document.getElementById('objectEditor');
@@ -3894,11 +3898,10 @@ function updateObjectPanel() {
     } else {
         list.innerHTML = objects.map(function (o) {
             const selected = o === selectedObject ? ' selected' : '';
-            const name = o.name ? ' — ' + escHtml(o.name) : '';
             const color = o.kind === 'settlement' ? MAP_PALETTE.accentGold : (MAP_OBJECT_TYPES[o.kind] ? MAP_OBJECT_TYPES[o.kind].color : MAP_PALETTE.inkSoft);
             return '<div class="obj-row' + selected + '" data-obj-id="' + escHtml(o.id) + '">' +
                 '<span class="obj-dot" style="background:' + color + '"></span>' +
-                '<div class="obj-main"><span class="obj-name">' + escHtml(objectTypeLabel(o)) + name + '</span>' +
+                '<div class="obj-main"><span class="obj-name">' + escHtml(objectListLabel(o)) + '</span>' +
                 '<span class="obj-pos">' + escHtml(objectPositionText(h, o)) + '</span></div>' +
                 '<button class="obj-del" data-del-id="' + escHtml(o.id) + '" title="Удалить">×</button>' +
                 '</div>';
@@ -3910,7 +3913,7 @@ function updateObjectPanel() {
     }
     const o = selectedObject;
     let html = '<div class="obj-meta">' + escHtml(objectTypeLabel(o)) + ' · ' + escHtml(objectPositionText(h, o)) + '</div>';
-    if (o.kind === 'settlement') html += '<div class="obj-meta">' + escHtml(o.pop) + (o.detail ? '<br>' + escHtml(o.detail) : '') + '</div>';
+    if (o.kind === 'settlement') html += '<div class="obj-meta"><span id="objPopulation">' + escHtml(o.pop) + '</span>' + (o.detail ? '<br>' + escHtml(o.detail) : '') + '</div>';
     html += '<label>Название <input type="text" id="objNameInput" value="' + escHtml(o.name || '') + '" placeholder="без названия"></label>';
     html += '<label>Заметка <textarea id="objNoteInput" placeholder="что здесь находится, кто хозяин, что известно">' + escHtml(o.note || '') + '</textarea></label>';
     html += '<button class="btn-clear" id="deleteObjectButton" type="button">Удалить объект</button>';
@@ -4242,25 +4245,31 @@ function bindObjectPanelUi() {
             if (found) selectObject(found.h, found.o);
         }
     });
-    document.getElementById('objectEditor').addEventListener('change', function (e) {
+    const editor = document.getElementById('objectEditor');
+    editor.addEventListener('input', function (e) {
         if (!selectedObject) return;
         if (e.target.id === 'objNameInput') {
             selectedObject.name = e.target.value.trim() || null;
             syncCityName(selectedObject);
-            selectedObject.manual = true;
-            if (selectedHex) selectedHex.manual = true;
-            scheduleSave();
-            renderScreen();
-            updateHexPanel();
-            updateObjectPanel();
         } else if (e.target.id === 'objNoteInput') {
             selectedObject.note = e.target.value;
-            selectedObject.manual = true;
-            if (selectedHex) selectedHex.manual = true;
-            scheduleSave();
-        }
+        } else return;
+        selectedObject.manual = true;
+        if (selectedHex) selectedHex.manual = true;
+        scheduleSave();
     });
-    document.getElementById('objectEditor').addEventListener('click', function (e) {
+    editor.addEventListener('change', function (e) {
+        if (!selectedObject || e.target.id !== 'objNameInput') return;
+        // Не пересоздаём поля и строки списка при переходе Tab или щелчке по другому объекту.
+        e.target.value = selectedObject.name || '';
+        const label = document.querySelector('#objectList .selected .obj-name');
+        if (label) label.textContent = objectListLabel(selectedObject);
+        const population = document.getElementById('objPopulation');
+        if (population) population.textContent = selectedObject.pop;
+        updateHexPanel();
+        renderScreen();
+    });
+    editor.addEventListener('click', function (e) {
         if (e.target.closest('#deleteObjectButton') && selectedObject) deleteObject(selectedObject);
     });
 }
@@ -5932,14 +5941,11 @@ function summarizeJewelry2(items) {
 }
 
 function magicSummary2() {
-    return { count: 0, cats: {}, materials: [], traces: [], armorLoad: 0, shields: 0, unknownLoad: 0 };
+    return { count: 0, cats: {}, materials: [], armorLoad: 0, shields: 0, unknownLoad: 0 };
 }
 
 function addMagic2(summary, item) {
-    if (item.detail?.missing) {
-        summary.traces.push(item.detail.title);
-        return;
-    }
+    if (item.detail?.missing) return;
     if (item.cat === 'Природный материал') summary.materials.push(item);
     else if (item.detail?.armorLoad != null) summary.armorLoad += item.detail.armorLoad;
     else if (item.detail?.shield) summary.shields++;
@@ -5951,7 +5957,7 @@ function addMagic2(summary, item) {
 function ledger2(parts) {
     const L = {
         bronze: 0, silver: 0, gold: 0,
-        things: { count: 0, bronze: 0, unpriced: 0, load: 0, byVolume: 0, groups: new Map() },
+        things: { count: 0, bronze: 0, unpriced: 0, load: 0, byVolume: 0 },
         magic: magicSummary2(),
         valuables: [], appraisedBronze: 0
     };
@@ -5959,28 +5965,10 @@ function ledger2(parts) {
     function addCoins(c) { L.bronze += c.bronze; L.silver += c.silver; L.gold += c.gold; }
     function addThing(t) {
         L.things.count++;
-        const name = thingName2(t);
-        let group = L.things.groups.get(name);
-        if (!group) {
-            group = { count: 0, bronze: 0, load: 0, kind: t.kind, note: t.note, notes: new Map() };
-            L.things.groups.set(name, group);
-        }
-        group.count++;
-        if (t.finalBronze == null) {
-            L.things.unpriced++;
-            group.bronze = null;
-        } else {
-            L.things.bronze += t.finalBronze;
-            group.bronze += t.finalBronze;
-        }
-        if (t.load == null) {
-            L.things.byVolume++;
-            group.load = null;
-        } else {
-            L.things.load += t.load;
-            group.load += t.load;
-        }
-        if (t.magicNote) group.notes.set(t.magicNote, (group.notes.get(t.magicNote) || 0) + 1);
+        if (t.finalBronze == null) L.things.unpriced++;
+        else L.things.bronze += t.finalBronze;
+        if (t.load == null) L.things.byVolume++;
+        else L.things.load += t.load;
     }
     function walkCache(c) {
         if (c.looted) return;
@@ -6012,7 +6000,6 @@ function ledger2(parts) {
     L.coinLoad = Math.ceil((L.bronze + L.silver + L.gold) / 200);
     L.load = L.coinLoad + L.gems.load + L.things.load + L.magic.armorLoad;
     L.jewelry = summarizeJewelry2(jewelry);
-    L.coinEqBronze = L.bronze + 100 * L.silver + 10000 * L.gold;
     L.appraisedBronze += L.gems.bronze + L.things.bronze + L.jewelry.bronze;
     return L;
 }
