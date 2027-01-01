@@ -17,7 +17,7 @@ No build, test, lint, typecheck, or git hooks. Files:
   `VISUAL_REDESIGN_REPORT.md`, `TEST_REPORT.md`,
   `FUTURE_RULES_MIGRATION.md`, `screenshots/` (before/after, Chromium 1440).
 
-## Visual system (desktop, 10.4–10.6)
+## Visual system (desktop, 10.4–10.7)
 
 Use `docs/DESIGN_SYSTEM.md`. Reference: `fame-fortune_charsheet` at
 `e6d267e`, especially `src/main.tsx` and the final book rules in
@@ -154,8 +154,8 @@ and agree on substantial UI changes with the author first.
   - Use the original troll population, independent of hall visits.
     Keep the king’s personal share separate from other residents and
     the single lair treasury. Add lair awards to carried wealth.
-    Compute one load from both parts. In «Логова» show that total alongside
-    the two sections. Only the combined encounter ledger offers sale.
+    Show the residents, king and treasury separately. Pass all parts to
+    one combined ledger for appraisal and load. Only the encounter offers sale.
   - Fairies above rank 6 get a gem with −2 on the price die (minimum 1).
     The referee sets the base number of castle rolls.
 - **Creature loot** — 3.3.24 XIX, Appendix I articles, «Добыча с чудовищ»
@@ -464,6 +464,23 @@ separate from rendering so they can be tested with forced dice.
   a repeated "Ещё" in a child means a looted cache; at most three additional
   caches per original roll. Keep both letters of mixed cells and the child
   history visible. Zero coins do not cancel non-coin results.
+- Use `partsHtml2` and `contentsHtml2` to show the original finds by
+  source. Keep a single list per source and one `lootTotalHtml2` for the
+  whole batch. Never render a second inventory from ledger groups.
+  Show ghoul coins separately from the common hoard. Match each naga’s
+  forehead gem and palace hoard by number. Do not lose the owners of
+  pipes, sheep, hides, royal jewelry or the djinn lord’s hoard.
+  Keep empty and looted child caches in their original positions.
+  Use stable `data-loot-group` keys within each view to retain expanded
+  groups when a batch changes size. Do not roll on opening details.
+- Use `humanParts2` on both tabs. Display the actual number of carried
+  bronze coins. When the personal item is known, suppress both artifact
+  controls and skip the check. Home values never enter the carried batch.
+- Keep a known zero price distinct from a missing appraisal. Count
+  unpriced things, magic items (one per material find) and unpriced
+  article valuables. A named trace is not a find. Keep load explanations
+  even with no known numeric part. Use the same ledger for loose gems
+  and a handful. Start «Продажа» closed on eligible positive totals.
 - In `ledger2` combine all original and child caches, hoards and individual
   finds before rounding. Count one load unit per 200 coins of any metal
   and one per 12 loose gems, including flawed ones. Round each count up.
