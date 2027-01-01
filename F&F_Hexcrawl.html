@@ -2151,6 +2151,13 @@ function settlementTypeLabel(s) {
     return SETTLEMENT_TYPE_LABELS[s && s.type] || 'Поселение';
 }
 
+// В сохранённых картах имя города также входит в строку населения.
+function syncCityName(o) {
+    if (o.kind !== 'settlement' || (o.type !== 'city' && o.type !== 'cityLarge')) return;
+    o.pop = o.pop.replace(/^Огороженный город(?: «.*»)? (\([\d ]+ чел\.\))$/,
+        (_, population) => 'Огороженный город' + (o.name ? ' «' + o.name + '»' : '') + ' ' + population);
+}
+
 function fortLabel(fort) {
     if (fort === 'castle') return 'замок';
     if (fort === 'keep') return 'твердыня';
@@ -3736,6 +3743,7 @@ function prepareMapState(data) {
                 km: od.km != null ? od.km : (od.miles != null ? od.miles * MAP_KM / 6 : null),
                 manual: !!od.manual
             };
+            if (od.name !== undefined) syncCityName(o);
             h.objects.push(o);
             if (o.kind === 'settlement' && !h.settlement) h.settlement = o;
         }
@@ -4238,10 +4246,12 @@ function bindObjectPanelUi() {
         if (!selectedObject) return;
         if (e.target.id === 'objNameInput') {
             selectedObject.name = e.target.value.trim() || null;
+            syncCityName(selectedObject);
             selectedObject.manual = true;
             if (selectedHex) selectedHex.manual = true;
             scheduleSave();
             renderScreen();
+            updateHexPanel();
             updateObjectPanel();
         } else if (e.target.id === 'objNoteInput') {
             selectedObject.note = e.target.value;
@@ -9277,7 +9287,7 @@ function rollLineHtml(log, terrain, populated, settlement) {
     if (p) lines.push('<div class="rline">Населённость: <b>1к' + p.d + ' = ' + p.v + '</b> → ' + (populated ? 'заселён' : 'не заселён') + '</div>');
     if (settlement) {
         const s = log.find(function (x) { return x.k === 'settlement'; });
-        lines.push('<div class="rline">Поселение: <b>1к6 = ' + (s ? s.v : '?') + '</b> → ' + settlement.pop + (settlement.fort && settlement.fort !== 'none' ? ' [' + fortLabel(settlement.fort) + ']' : '') + '</div>');
+        lines.push('<div class="rline">Поселение: <b>1к' + (s ? s.d : '?') + ' = ' + (s ? s.v : '?') + '</b> → ' + settlement.pop + (settlement.fort && settlement.fort !== 'none' ? ' [' + fortLabel(settlement.fort) + ']' : '') + '</div>');
         if (settlement.detail) lines.push('<div class="rline muted">' + settlement.detail + '</div>');
         log.filter(function (x) { return x.k === 'sub'; }).forEach(function (x) {
             lines.push('<div class="rline muted">' + x.label + ': <b>' + x.d + 'к' + x.n + (x.mult > 1 ? '×' + x.mult : '') + ' = ' + x.v + '</b></div>');
