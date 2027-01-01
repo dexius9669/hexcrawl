@@ -1403,6 +1403,27 @@ div.enc-cache {
     border-top: 1px solid var(--rule-strong);
 }
 .loot-source + .loot-source { margin-top: var(--s3); }
+ol.thing-groups:has(.find-action) { padding-left: 2.5rem; }
+.sword-row {
+    display: grid;
+    grid-template-columns: 6rem 1fr;
+    align-items: baseline;
+}
+.sword-card { margin-block: var(--s2); }
+.sword-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1) var(--s4);
+    padding-block: var(--s1);
+    border-block: 1px solid var(--rule);
+}
+.sword-card > div + div, .find-action, .find-action > div:not(:empty) { margin-top: var(--s2); }
+.find-action > div:not(:empty) {
+    scroll-margin-block: var(--s3);
+    padding: var(--s2) var(--s3);
+    background: var(--paper-2);
+    border-left: 2px solid var(--rule-strong);
+}
 .loot-sale { margin-top: var(--s2); }
 .loot-sale label + span { display: block; }
 #treasureResult select[data-treasure-price] {
@@ -1932,6 +1953,10 @@ div.enc-cache {
                         <option value="relic">Форма для своей реликвии</option>
                     </select>
                 </label>
+            </div>
+            <div data-treasure-for="swordOwner" hidden>
+                Для найденного вне генератора меча при первой попытке завладеть им.
+                Семейный меч сразу признаёт наследника, сохраняя Волю и запрет.
             </div>
             <button class="action" id="treasureButton" type="submit">Открыть тайники</button>
             <details id="treasureAvailability" hidden>
@@ -5687,6 +5712,7 @@ function rollThing2() {
     } else if (kind === 'Скульптура' && (silver === 4500 || silver === 5000)) {
         const side = ['Свет', 'Свет', 'нейтральная', 'без принадлежности', 'Тьма', 'Тьма'][roll(6) - 1];
         const deity = silver === 5000;
+        t.statueSide = side;
         t.magicNote = 'Статуя ' + (deity ? 'божества' : 'малой силы') + ' (' + side + '). ';
         t.magicNote += side === 'без принадлежности'
             ? 'Ни на кого не действует.'
@@ -5994,25 +6020,20 @@ const SWORD2_GIFTS = [
     ['Пронзание камня', 'Дважды в день при касании разрушает до 0,28 м³ камня за минуту.'],
     ['Расщепление стрел', 'Автоматически уничтожает направленные во владельца стрелы, болты и другие метательные снаряды, включая Эльфийские стрелы. Мечом можно сражаться как обычно.'],
     ['Меч смерти', 'Особое пробитие. После попадания, не предотвращённого БЗ, жертва делает спасбросок 8+. При провале погибает, при успехе ранений нет.', 3],
-    ['Меч заклинаний', 'Заклинателю даёт отдельный запас Напряжения для известных Чар колдовства — половину личного Предела с округлением вверх. Запас восстанавливается после полноценного отдыха, смена владельца его не пополняет. −1 к спасброскам против Чар владельца. Носитель без колдовства получает только +1 к спасброскам против Чар.'],
-    ['Спаситель жизни', 'При достижении или превышении положительного предела ранений владелец жив, но недееспособен. Новое ранение или утрата меча убивают его. От иных непосредственных причин смерти меч не спасает. Естественное заживление вдвое быстрее.'],
-    ['Рассеиватель магии', 'При завершении враждебных Чар, Песни или Руны против владельца исполнитель делает спасбросок 8+. При провале воздействие рассеивается. С Чесноком не совмещается. Касание вещи — Рассеивание магии за основное действие без Напряжения. Последствия неудачи испытывает владелец.'],
-    ['Воскрешение мёртвых', 'Раз в день касанием возвращает к жизни погибшего не более минуты назад с одним ранением в запасе. При гибели владельца действует автоматически. Ограничения см. в статье «Воскрешение мёртвых».', 1],
-    ['Рассекатель душ', 'Особое пробитие. После попадания, не предотвращённого БЗ, жертва делает спасбросок 8+. При провале теряет душу и погибает, при успехе получает обычные ранения. Каждая душа даёт +10% исходной Силы на 6 раундов. Сумму прибавок округлите вверх. Обнажённый меч требует жертвы вопреки запрету. Если врагов нет, обращается против союзника или владельца.', 3]
+    ['Меч заклинаний', 'Заклинателю даёт отдельный запас Напряжения для известных Чар колдовства — половину личного Предела с округлением вверх. Запас восстанавливается после полноценного отдыха, при смене владельца накопленное Напряжение сохраняется. −1 к спасброскам против Чар владельца. Носитель без колдовства получает только +1 к спасброскам против Чар.'],
+    ['Спаситель жизни', 'При достижении или превышении положительного предела ранений владелец жив, но недееспособен, пока меч при нём. Новое ранение или утрата меча убивают его. От иных непосредственных причин смерти меч не спасает. Естественное заживление вдвое быстрее.'],
+    ['Рассеиватель магии', 'Защита автоматическая. При завершении враждебных Чар, Песни или Руны против владельца исполнитель делает спасбросок 8+. При провале воздействие рассеивается. Против одного воздействия с Чесноком не совмещается. Касание зачарованной вещи клинком — Рассеивание магии за основное действие без Напряжения. Последствия неудачи испытывает владелец.'],
+    ['Воскрешение мёртвых', 'Раз в день касанием возвращает к жизни погибшего не более минуты назад с одним ранением в запасе. При гибели владельца действует автоматически. Не восстанавливает утраченные жизненно важные части тела и предел ранений, не освобождает удерживаемую иной силой душу.', 1],
+    ['Рассекатель душ', 'Особое пробитие. После попадания, не предотвращённого БЗ, жертва делает спасбросок 8+. При провале теряет душу и погибает, при успехе получает обычные ранения. Каждая душа даёт +10% исходной Силы на 6 раундов. Сумму прибавок округлите вверх. Сила может стать сверхъестественной. Обнажённый меч требует жертвы вопреки запрету. Если врагов нет, обращается против союзника или владельца.', 3]
 ];
 
 function rollSword2({ nonferrous = false } = {}) {
-    const lines = [];
     const bonusDie = roll(6);
     let bonus = bonusDie <= 3 ? 0 : bonusDie <= 5 ? 1 : 2;
     if (bonusDie === 6 && roll(6) === 6) bonus = 3;
-    lines.push('Боевая прибавка (Б): <b>+' + bonus + ' к ранениям при попадании</b>.');
     const mind = rollSum(2, 6);
     const intellect = mind <= 7 ? 1 : mind <= 9 ? 2 : mind - 7;
-    lines.push('Интеллект: <b>' + intellect + '</b>.');
-    lines.push(nonferrous || roll(6) <= 2
-        ? 'Цветной металл. Два таких меча занимают один предмет Нагрузки.'
-        : 'Сталь.');
+    nonferrous = nonferrous || roll(6) <= 2;
     let giftId = 0;
     if (roll(6) >= 4) {
         const giftRoll = rollSum(2, 6);
@@ -6022,9 +6043,7 @@ function rollSword2({ nonferrous = false } = {}) {
             giftId = giftRoll <= 8 ? giftRoll - 1 : giftRoll + 1;
         }
     }
-    const [giftName, giftEffect, fixedSide] = SWORD2_GIFTS[giftId];
-    lines.push('<b>' + giftName + '</b>' + (giftEffect ? ' · ' + giftEffect : '.'));
-
+    const fixedSide = SWORD2_GIFTS[giftId][2];
     let restriction;
     do {
         restriction = Math.min(12, rollSum(2, 6) + (giftId ? 2 : 0));
@@ -6032,10 +6051,10 @@ function rollSword2({ nonferrous = false } = {}) {
     const target = restriction === 10 || restriction === 11 ? roll(6) : null;
     const side = fixedSide ?? d3_2();
     const restrictions = {
-        9: 'Попытка ударить друга, союзника или приверженца своей стороны обращает Б против владельца даже при промахе. До конца владения цель при попадании получает обычные ранения, а владелец — Б ранений.',
+        9: 'При попытке ударить союзника, друга или приверженца своей стороны Б обращается против владельца до конца владения, даже если первый удар не попал. При каждом попадании цель получает обычные ранения, а владелец — Б ранений.',
         12: 'Б действует только против разумных существ.'
     };
-    let rule = restrictions[restriction] || 'Без запрета.';
+    let rule = restrictions[restriction];
     if (restriction === 7 || restriction === 8) {
         rule = 'Меч не выходит из ножен против приверженца своей стороны.';
     } else if (restriction === 10) {
@@ -6044,14 +6063,28 @@ function rollSword2({ nonferrous = false } = {}) {
         const against = target <= 3 ? 1 : 3;
         if (side !== against) rule = 'Б действует только против приверженцев ' + (against === 1 ? 'Света' : 'Тьмы') + '. Прочим меч наносит обычные ранения.';
     }
-    lines.push(rule);
-    lines.push('Принадлежность: <b>' + TREASURE2_SIDES[side - 1] + '</b>.');
     const sideMod = side === 1 ? -10 : side === 3 ? 5 : 0;
     const will = bonus * intellect + giftId + sideMod;
-    lines.push('Воля: <b>' + will + '</b>.');
-    lines.push('Задайте имя, прежнего владельца и цель. При разногласии Сопротивление 7, при конфликте цели с обетом или пережитым — 9. Если Воля выше на 1–9, нужен спасбросок по особой таблице защиты. При частичной защите можно отказаться, выпустив меч. При провале или превышении на 10 и более меч навязывает действие.');
-    lines.push('Для найденного меча при первой попытке завладеть им — «Как клинок встречает носителя».');
-    return { title: 'Магический меч', lines };
+    return { title: 'Магический меч', bonus, intellect, will, side, nonferrous, giftId, rule };
+}
+
+function swordCard2(sword, finds, title = sword.title) {
+    const [gift, effect] = SWORD2_GIFTS[sword.giftId];
+    const metal = sword.nonferrous
+        ? '<b>Цветной металл</b> · Нагрузка — два таких меча занимают один предмет.'
+        : '<b>Сталь</b> · Нагрузка — 1 предмет. Основное оружие в личную Нагрузку не входит.';
+    return '<div class="sword-card"><div class="enc-label">' + title + '</div>' +
+        '<div class="sword-stats"><span>Б <b>' + (sword.bonus ? '+' + sword.bonus : '0') + '</b> к ранениям при попадании</span>' +
+        '<span>Интеллект <b>' + sword.intellect + '</b></span><span>Воля <b>' + sword.will + '</b></span>' +
+        '<span>Принадлежность — <b>' + TREASURE2_SIDES[sword.side - 1] + '</b></span></div>' +
+        '<div>' + metal + '</div><div><b>Дар</b> — ' + (effect ? '<b>' + gift + '.</b> ' + effect : 'нет.') + '</div>' +
+        '<div>' + (sword.rule ? '<b>Запрет.</b> ' + sword.rule : '<b>Запрета нет.</b>') + '</div>' +
+        '<details><summary>Спор с носителем</summary>' +
+        '<div>Задайте имя меча, прежнего владельца и цель. Меч принуждает только при разногласии. В остальное время его можно оставить или передать, если позволяет свойство клинка.</div>' +
+        '<div>Сопротивление носителя — 7, при конфликте цели с его обетом или пережитыми событиями — 9. Если Воля не выше Сопротивления, решает носитель.</div>' +
+        '<div>При превышении на 1–9 нужен спасбросок по особой таблице защиты. При частичной защите можно отказаться, выпустив меч. При провале или превышении на 10 и более меч навязывает одно действие, приближающее его к цели.</div></details>' +
+        '<div>Реакцию определите при первой попытке завладеть мечом. Семейный меч сразу признаёт наследника, сохраняя Волю и запрет.</div>' +
+        findAction2(sword, finds) + '</div>';
 }
 
 function rollSwordOwner2() {
@@ -6059,7 +6092,7 @@ function rollSwordOwner2() {
     const lines = [];
     if (face === 1) lines.push('Клинок нельзя сдвинуть. При касании — спасбросок 9+, провал означает гибель. Чтобы взять меч, нужно снять или исполнить его обет.');
     else if (face <= 3) lines.push('Доступна только Б. В начале каждой схватки бросьте к6. На 1 меч отказывается бить, остаётся в руке до конца боя и даёт −1 к БЗ.');
-    else if (face <= 5) lines.push('Доступны все свойства. Призрак прежнего владельца вернётся за мечом. Срок: <b>' + rollSum(2, 6) + '</b> мес.');
+    else if (face <= 5) lines.push('Доступны все свойства. Призрак прежнего владельца заберёт меч через <b>' + rollSum(2, 6) + '</b> мес.');
     else lines.push('Клинок признаёт носителя как наследника.');
     return { title: 'Как клинок встречает носителя', lines: lines };
 }
@@ -6278,11 +6311,47 @@ const TREASURE2_BUTTONS = {
     talisman: 'Найти талисман', relic: 'Определить форму', artifact: 'Найти артефакт'
 };
 
+// Ключ — сама находка, в том числе при изменении размера партии.
+// Номер кнопки нужен лишь для привязки в пределах одного вывода HTML.
+const findResults2 = new WeakMap();
+
+function findAction2(item, finds) {
+    const index = finds.push(item) - 1;
+    return '<div class="find-action"><button type="button" data-find="' + index +
+        '"></button><div role="status"></div></div>';
+}
+
+function showFinds2(root, html, finds) {
+    root.innerHTML = html;
+    bindFinds2(root, finds);
+}
+
+function bindFinds2(root, finds) {
+    for (const button of root.querySelectorAll('[data-find]')) {
+        const item = finds[button.dataset.find];
+        const statue = !!item.statueSide;
+        function display(result) {
+            button.textContent = statue
+                ? (result ? 'Следующий пострадавший' : 'Действие статуи')
+                : (result ? 'Другой носитель / изменились обстоятельства' : 'Определить реакцию клинка');
+            button.nextElementSibling.innerHTML = result ? result.lines.join('<br>') : '';
+        }
+        display(findResults2.get(item));
+        button.onclick = () => {
+            const result = statue ? rollStatueEffect2() : rollSwordOwner2();
+            findResults2.set(item, result);
+            display(result);
+            button.nextElementSibling.scrollIntoView({ block: 'nearest' });
+        };
+    }
+}
+
 function treasureCard2(result) {
     const body = result.lines.map(function (line) { return '<div class="rline">' + line + '</div>'; }).join('');
     return '<div class="enc-step"><div class="enc-label">' + result.title + '</div>' + (body ? '<div>' + body + '</div>' : '') + '</div>';
 }
-function fullMagicHtml2(item) {
+function fullMagicHtml2(item, finds) {
+    if (item.cat === 'Меч') return swordCard2(item.detail, finds);
     return treasureCard2(item.detail);
 }
 
@@ -6340,7 +6409,7 @@ function initTreasure2() {
         el('Button').textContent = TREASURE2_BUTTONS[kind];
     }
 
-    function generate() {
+    function generate(finds) {
         const kind = el('Kind').value;
         // Остаток общий для этой партии, включая дочерние тайники. Настройки формы сохраняются.
         const remaining = new Map();
@@ -6351,17 +6420,17 @@ function initTreasure2() {
         case 'cache': {
             const count = el('CacheCount').valueAsNumber;
             const caches = Array.from({ length: count }, function () { return rollCache2(0, magic); });
-            return treasureBatchHtml2(caches.map(data => ({ kind: 'cache', data })));
+            return treasureBatchHtml2(caches.map(data => ({ kind: 'cache', data })), finds);
         }
         case 'gems': {
             const gems = el('GemCount').value === 'handful' ? rollGemHandful2() : [rollGem2()];
-            return treasureBatchHtml2([{ kind: 'gems', data: gems }]);
+            return treasureBatchHtml2([{ kind: 'gems', data: gems }], finds);
         }
-        case 'thing': return treasureBatchHtml2([{ kind: 'thing', data: rollThing2() }]);
+        case 'thing': return treasureBatchHtml2([{ kind: 'thing', data: rollThing2() }], finds);
         case 'barrel': {
             const barrel = rollBarrel2();
             const data = { kind: 'Бочонок', goods: barrel.goods, load: THING2_LOAD['Бочонок'], finalBronze: barrel.bronze };
-            return treasureBatchHtml2([{ kind: 'thing', data }]);
+            return treasureBatchHtml2([{ kind: 'thing', data }], finds);
         }
         case 'statue': return treasureCard2(rollStatueEffect2());
         case 'human': {
@@ -6374,15 +6443,15 @@ function initTreasure2() {
             const itemKnown = el('KnownMagic').checked;
             const item = itemKnown ? null : humanMagic2(tier, magic);
             const parts = humanParts2(money, item);
-            return humanHtml2(money, item, tier) + (itemKnown ? '<br>Магический предмет указан в описании.' : '') +
+            return humanHtml2(money, item, tier, finds) + (itemKnown ? '<br>Магический предмет указан в описании.' : '') +
                 (parts.length ? lootTotalHtml2(ledger2(parts)) : '');
         }
         case 'sale': {
             const buyer = BUYERS2.find(function (b) { return b.id === el('Buyer').value; });
             return treasureCard2({ title: 'Выручка от продажи', lines: [treasureSaleAmount2(el('Appraisal').valueAsNumber, buyer)] });
         }
-        case 'magic': return fullMagicHtml2(rollMagicFind2(magic));
-        case 'sword': return treasureCard2(rollSword2());
+        case 'magic': return fullMagicHtml2(rollMagicFind2(magic), finds);
+        case 'sword': return swordCard2(rollSword2(), finds);
         case 'swordOwner': return treasureCard2(rollSwordOwner2());
         case 'armor': return treasureCard2(rollArmor2());
         case 'amulet': return treasureCard2(rollCharm2(true));
@@ -6392,13 +6461,11 @@ function initTreasure2() {
         }
     }
 
-    form.addEventListener('change', function (event) {
-        if (event.target === el('Kind')) result.textContent = '';
-        sync();
-    });
+    form.addEventListener('change', sync);
     form.addEventListener('submit', function (event) {
         event.preventDefault();
-        result.innerHTML = generate();
+        const finds = [];
+        showFinds2(result, generate(finds), finds);
     });
     result.addEventListener('change', function (event) {
         const price = event.target.dataset.treasurePrice;
@@ -6648,7 +6715,7 @@ function thingName2(t) {
     return t.kind + (detail ? ' (' + detail + ')' : '');
 }
 
-function thingLine2(t, single = false) {
+function thingLine2(t, finds, single = false) {
     let html = '<b>' + thingName2(t) + '</b>';
     if (!single) {
         const price = t.finalBronze == null ? 'без оценки' : fmtBronze2(t.finalBronze);
@@ -6659,6 +6726,7 @@ function thingLine2(t, single = false) {
     for (const note of [t.note, t.magicNote]) {
         if (note) html += '<br><span class="muted">' + note + '</span>';
     }
+    if (t.statueSide && t.statueSide !== 'без принадлежности') html += findAction2(t, finds);
     return html;
 }
 
@@ -6690,18 +6758,21 @@ function ledgerLoad2(L) {
     return 'Нагрузка — <b>' + loadItems2(L.load) + '</b>' + (pending.length ? ' + ' + pending.join(', ') : '');
 }
 
-function magicLine2(m) {
-    if (m.detail?.missing) return fullMagicHtml2(m);
+function magicLine2(m, finds) {
+    if (m.cat === 'Меч') return m.detail
+        ? swordCard2(m.detail, finds, m.detail.title + ' · без оценки')
+        : '<b>Меч</b> · без оценки' + findAction2(m, finds);
+    if (m.detail?.missing) return fullMagicHtml2(m, finds);
     if (m.detail) return treasureCard2({ ...m.detail, title: m.detail.title + ' · без оценки' });
     return 'Магический предмет — <b>' + m.cat + '</b> · без оценки';
 }
 
-function cacheHtml2(c, idx, single) {
+function cacheHtml2(c, idx, finds, single) {
     const title = single && !c.children.length ? 'Тайник' : 'Тайник ' + idx;
     if (c.looted) return '<div class="enc-cache">' + title + ' — разграблен</div>';
     const key = 'cache-' + idx;
-    const children = c.children.map((child, i) => cacheHtml2(child, idx + '.' + (i + 1))).join('');
-    const contents = contentsHtml2(c, key) + children;
+    const children = c.children.map((child, i) => cacheHtml2(child, idx + '.' + (i + 1), finds)).join('');
+    const contents = contentsHtml2(c, key, finds) + children;
     if (!contents) return '<div class="enc-cache">' + title + ' — пуст</div>';
     if (single && !children) return sourceHtml2(title, contents);
     return lootGroup2(key, title, contents, single);
@@ -6716,9 +6787,9 @@ function coinList2(coins) {
 }
 
 // Показываем находки из исходной партии. Группы разных владельцев не смешиваются.
-function thingsHtml2(items, key) {
+function thingsHtml2(items, key, finds) {
     const list = group => '<ol class="thing-groups">' +
-        group.map(t => '<li>' + thingLine2(t) + '</li>').join('') + '</ol>';
+        group.map(t => '<li>' + thingLine2(t, finds) + '</li>').join('') + '</ol>';
     if (items.length <= 12) return list(items);
     const groups = new Map();
     for (const item of items) {
@@ -6730,7 +6801,7 @@ function thingsHtml2(items, key) {
         lootGroup2(key + '-' + kind, kind + ' · ' + group.length, list(group))).join('');
 }
 
-function contentsHtml2(source, key) {
+function contentsHtml2(source, key, finds) {
     const { gems = [], jewelry = [], books = [], things = [], magic = [], valuables = [] } = source;
     const coins = coinList2(source.coins || source);
     let html = coins.length ? '<div>Монеты — <b>' + coins.join(', ') + '</b></div>' : '';
@@ -6739,17 +6810,20 @@ function contentsHtml2(source, key) {
     for (const [label, items] of [['Книги', books], ['Прочие сокровища', things]]) {
         if (!items.length) continue;
         const id = key + (items === books ? '-books' : '-things');
-        html += items.length === 1 && !source.mult ? '<div>' + thingLine2(items[0]) + '</div>' :
-            lootGroup2(id, label + ' · <b>' + items.length + '</b>', thingsHtml2(items, id));
+        html += items.length === 1 && !source.mult ? '<div>' + thingLine2(items[0], finds) + '</div>' :
+            lootGroup2(id, label + ' · <b>' + items.length + '</b>', thingsHtml2(items, id, finds));
     }
     if (magic.some(item => item.detail) || (magic.length === 1 && !source.mult)) {
-        html += magic.map(item => '<div>' + magicLine2(item) + '</div>').join('');
+        html += magic.map(item => '<div>' + magicLine2(item, finds) + '</div>').join('');
     } else if (magic.length) {
         const summary = magicSummary2();
         magic.forEach(item => addMagic2(summary, item));
         const cats = Object.entries(summary.cats).map(([name, count]) => name + ' — ' + count);
+        const swords = magic.filter(item => item.cat === 'Меч');
+        const actions = swords.map((item, i) => '<div class="sword-row"><b>Меч № ' + (i + 1) +
+            '</b>' + findAction2(item, finds) + '</div>').join('');
         html += lootGroup2(key + '-magic', 'Магические предметы · <b>' + summary.count +
-            '</b> без оценки', '<div>' + cats.join(' · ') + '</div>');
+            '</b> без оценки', '<div>' + cats.join(' · ') + '</div>' + actions);
     }
     if (valuables.length) {
         const rows = valuables.map(v => '<div>' + v.txt[0].toUpperCase() + v.txt.slice(1) + ' — <b>' +
@@ -6765,7 +6839,7 @@ function sourceHtml2(title, body) {
     return '<div class="loot-source">' + (title ? '<b>' + title + '</b>' : '') + body + '</div>';
 }
 
-function partsHtml2(parts, owner, title = '', key = 'personal') {
+function partsHtml2(parts, finds, owner, title = '', key = 'personal') {
     const caches = parts.filter(p => p.kind === 'cache');
     const hoards = parts.filter(p => p.kind === 'hoard');
     const loose = { owner, gems: [], jewelry: [], things: [], magic: [], valuables: [] };
@@ -6775,7 +6849,7 @@ function partsHtml2(parts, owner, title = '', key = 'personal') {
             if (owner === 'Гоблин' && p.data.gold) {
                 html += '<div>У гоблинов — <b>' + fmtNum(p.data.bronze) + ' бронз.</b></div>' +
                     '<div>У короля — <b>' + fmtNum(p.data.gold) + ' зол.</b></div>';
-            } else html += contentsHtml2(p.data, key);
+            } else html += contentsHtml2(p.data, key, finds);
         } else if (p.kind === 'gems' || p.kind === 'jewelry') loose[p.kind].push(...p.data);
         else if (p.kind === 'thing') loose.things.push(p.data);
         else if (p.kind === 'magic') loose.magic.push(p.data);
@@ -6787,9 +6861,9 @@ function partsHtml2(parts, owner, title = '', key = 'personal') {
         loose.valuables = [];
     }
     if (owner === 'Гуль') title = 'Личные деньги гулей';
-    html += contentsHtml2(loose, key);
+    html += contentsHtml2(loose, key, finds);
     if (html) html = sourceHtml2(title, html);
-    html += caches.map((p, i) => cacheHtml2(p.data, i + 1, caches.length === 1)).join('');
+    html += caches.map((p, i) => cacheHtml2(p.data, i + 1, finds, caches.length === 1)).join('');
     hoards.forEach(({ data }, i) => {
         const id = 'hoard-' + i;
         let label = 'Клад джинна';
@@ -6800,7 +6874,7 @@ function partsHtml2(parts, owner, title = '', key = 'personal') {
         else if (owner === 'Вирм') label = 'Клад вирма · ' + data.mult + '-я ступень';
         else if (data.maximum) label = 'Клад повелителя джиннов';
         else if (hoards.length > 1) label += ' №' + (i + 1);
-        const body = contentsHtml2(data, id);
+        const body = contentsHtml2(data, id, finds);
         html += hoards.length > 1 ? lootGroup2(id, label, body) : sourceHtml2(label, body);
     });
     return html;
@@ -6813,7 +6887,7 @@ function humanParts2(money, magic) {
     return parts;
 }
 
-function humanHtml2(m, magic, tier) {
+function humanHtml2(m, magic, tier, finds) {
     const lines = ['Положение: <b>' + tier.who.toLowerCase() + '</b>. Месячный доход: <b>' +
         fmtNum(m.monthly / 100).replace('.', ',') + ' сер.</b>'];
     if (m.home != null) {
@@ -6823,7 +6897,7 @@ function humanHtml2(m, magic, tier) {
     if (m.travel != null) lines.push('При себе — <b>' + fmtNum(m.travel) + ' ' +
         plural(m.travel, ['бронзовая монета', 'бронзовые монеты', 'бронзовых монет']) + '</b>');
     if (m.homeAfter != null) lines.push('Остаётся дома: <b>' + fmtBronze2(m.homeAfter) + '</b>');
-    if (magic?.ok) lines.push(magicLine2(magic.item));
+    if (magic?.ok) lines.push(magicLine2(magic.item, finds));
     else if (magic) lines.push('Магического предмета нет.');
     return lines.join('<br>');
 }
@@ -6854,9 +6928,9 @@ function lootTotalHtml2(L, sale = false) {
         (sale ? treasureSaleHtml2(L.appraisedBronze, sale === 'encounter') : '');
 }
 
-function treasureBatchHtml2(parts) {
+function treasureBatchHtml2(parts, finds) {
     const single = parts.length === 1 && parts[0].kind === 'thing';
-    const list = single ? thingLine2(parts[0].data, true) : partsHtml2(parts);
+    const list = single ? thingLine2(parts[0].data, finds, true) : partsHtml2(parts, finds);
     return list + lootTotalHtml2(ledger2(parts), 'treasure');
 }
 
@@ -7225,7 +7299,7 @@ function faeParty2(key) {
         const mounted = rollSum(2, 6) <= 7 ? 'Отряд конный.' : 'До 10 гексов от замка пешком, дальше верхом.';
         return {
             value: party.count,
-            equipment: elfEquipmentHtml2(party),
+            equipment: rollElfEquipment2(party),
             hint: (castle ? 'Найден замок. ' : 'Вне замка. ') + party.rowName + '. ' + mounted,
             composition: 'В том числе ' + mage + ' — ' + party.mages +
                 (party.princes ? ', принцы — ' + party.princes : '') +
@@ -8132,7 +8206,7 @@ function enc2RenderStep1() {
     }
     out.replaceChildren();
     enc2El('encTitle').innerHTML = title;
-    enc2El('encParty').innerHTML = encounterSteps2(st);
+    showEncounterParty2(st);
     const ctx = st.encounter.lairContext;
     const choose = ctx?.kind === 'choice';
     enc2El('encMore').innerHTML = (st.town ? townActions2(st) : '') + (st.dragon ? dragonCard2(st.dragon) : '') +
@@ -8154,7 +8228,7 @@ function enc2GoblinLair(cave) {
 function enc2RefreshParty() {
     const st = enc2State;
     if (!st?.info) return;
-    enc2El('encParty').innerHTML = encounterSteps2(st);
+    showEncounterParty2(st);
     enc2RefreshLair2(st);
     enc2LootActions();
     enc2LootNotice();
@@ -8195,7 +8269,8 @@ function enc2RefreshLair2(st) {
     const regular = enc2El('encRegular');
     lair.before(regular);
     const opened = [...lair.querySelectorAll('details')].map(d => d.open);
-    lair.innerHTML = enc2LairInlineHtml2(st, encounterCount2());
+    const finds = [];
+    showFinds2(lair, enc2LairInlineHtml2(st, encounterCount2(), finds), finds);
     lair.querySelectorAll('details').forEach((d, i) => { d.open = !!opened[i]; });
     if (!lair.hidden) lair.querySelector('[data-lair-actions]')?.append(regular);
 }
@@ -8224,7 +8299,12 @@ function enc2King(checked) {
     enc2RefreshParty();
 }
 
-function encounterSteps2(st) {
+function showEncounterParty2(st) {
+    const finds = [];
+    showFinds2(enc2El('encParty'), encounterSteps2(st, finds), finds);
+}
+
+function encounterSteps2(st, finds) {
     const p = st.encounter;
     const n = encounterCount2();
     if (st.info.kind === 'human') return humanCard2(st, n);
@@ -8237,7 +8317,7 @@ function encounterSteps2(st) {
     }
     if (n !== null && p.mayHaveKing && enc2El('encTrollKing').checked) lines.push('Король — 1.');
     if (st.info.kind === 'creature') lines.push(creatureCard2(st, n));
-    if (!changed && p.equipment) lines.push(p.equipment);
+    if (!changed && p.equipment) lines.push(elfEquipmentHtml2(p.equipment, finds));
     return lines.filter(Boolean).map(line => '<div>' + line + '</div>').join('');
 }
 
@@ -8763,7 +8843,7 @@ function ogreTrauLoot2(key, count) {
 }
 
 // Добыча встреченного отряда. Число носителей берётся из того же броска состава.
-function partyTreasure2(st, count, parts) {
+function partyTreasure2(st, count, parts, finds) {
     const party = st.encounter;
     const key = st.info.key;
     if (key === 'Огр' || key === 'Трау') {
@@ -8790,7 +8870,7 @@ function partyTreasure2(st, count, parts) {
     if (key === 'Тролль') {
         if (changed && !party.personal) return unknown;
         const king = party.mayHaveKing && enc2El('encTrollKing').checked;
-        return trollLootHtml2(party, lair, king, parts);
+        return trollLootHtml2(party, lair, king, parts, finds);
     }
     if (party.members && changed) return unknown;
     let group = party;
@@ -8931,13 +9011,13 @@ function encounterLair2(p) {
     return complex;
 }
 
-function enc2LairInlineHtml2(st, n) {
+function enc2LairInlineHtml2(st, n, finds) {
     const ctx = st.encounter.lairContext;
     if (!ctx || ctx.kind === 'choice') return '';
     if (ctx.kind === 'camp') return goblinKingHtml2();
     const lair = st.inlineLair ??= encounterLair2(st.encounter);
     const original = n !== null && (st.numValue === '' || n === st.numValue);
-    if (ctx.kind === 'card') return lairCardHtml2(lair, { inline: true, original });
+    if (ctx.kind === 'card') return lairCardHtml2(lair, { inline: true, original, finds });
     // Из встреченных дварфов только стража входит в состав племени.
     if (!original && (ctx.key !== 'Дварф' || ctx.guard)) return lairEntriesHtml2(lair, false);
     let complex = lair;
@@ -8958,7 +9038,8 @@ function enc2ShowLair() {
     const out = enc2El('encLair');
     const button = enc2El('encLairButton');
     if (!out.childElementCount) {
-        out.innerHTML = enc2LairInlineHtml2(st, encounterCount2());
+        const finds = [];
+        showFinds2(out, enc2LairInlineHtml2(st, encounterCount2(), finds), finds);
         out.hidden = false;
     } else out.hidden = !out.hidden;
     // Переносим готовый узел с добычей, не копируя находки, раскрытия и выбор покупателя.
@@ -8975,6 +9056,8 @@ function enc2ShowLoot(result) {
         st.result = result;
         const out = enc2El('encLoot');
         out.textContent = '';
+        // У двух вариантов состава троллей одни и те же вещи в казне.
+        bindFinds2(result.view, result.finds);
         out.append(result.view);
     }
     enc2LootNotice();
@@ -9005,6 +9088,7 @@ function enc2Continue(fresh = false) {
     if (saved && !request.update) return enc2ShowLoot(saved);
     if (key === 'tribe') st.inlineLair ??= encounterLair2(st.encounter);
     const parts = [];
+    const finds = [];
     const stock = saved?.stock || [];
     let save = true;
     let treasureHtml = '', note = '', title = '';
@@ -9018,7 +9102,7 @@ function enc2Continue(fresh = false) {
         parts.push({ kind: 'valuable', txt: 'шкура ' + e.tr.animal, bronze });
         note = 'Цена за одну уже снятую шкуру.';
     } else if (basis === 'party') {
-        const description = partyTreasure2(st, n, parts);
+        const description = partyTreasure2(st, n, parts, finds);
         if (owner === 'Тролль' && parts.length) treasureHtml = description;
         else note = description;
         if (owner === 'Дварф') title = key === 'tribe' ? 'Имущество всего племени' : 'Имущество встреченного отряда';
@@ -9042,7 +9126,7 @@ function enc2Continue(fresh = false) {
         const monthly = income.value === '' ? tier.monthly : income.valueAsNumber;
         const m = humanMoney2(monthly, enc2El('encMoneyCtx').value);
         const magic = human && st.encounter.caster ? null : humanMagic2(tier);
-        treasureHtml = humanHtml2(m, magic, tier);
+        treasureHtml = humanHtml2(m, magic, tier, finds);
         parts.push(...humanParts2(m, magic));
     } else if (basis === 'article') {
         const tr = e.tr;
@@ -9090,7 +9174,7 @@ function enc2Continue(fresh = false) {
     // Не закрепляем подсказку о неизвестном составе как готовую добычу.
     if (basis === 'party' && !parts.length) save = false;
     const ledger = parts.length ? ledger2(parts) : null;
-    if (!treasureHtml) treasureHtml = partsHtml2(parts, owner, title);
+    if (!treasureHtml) treasureHtml = partsHtml2(parts, finds, owner, title);
     if (note) treasureHtml += '<div>' + note.trim() + '</div>';
     if (!treasureHtml) treasureHtml = 'Добычи нет.';
     const view = document.createElement('div');
@@ -9105,7 +9189,7 @@ function enc2Continue(fresh = false) {
             if (expanded.has(el.dataset.lootGroup)) el.open = expanded.get(el.dataset.lootGroup);
         }
     }
-    const result = { key, parts, ledger, view, step, size, cash, stock, unknownSatyrs, buyer: saved?.buyer };
+    const result = { key, parts, ledger, view, finds, step, size, cash, stock, unknownSatyrs, buyer: saved?.buyer };
     if (request.needsCount && ledger) {
         result.count = st.info.key === 'Тролль' || (satyrs && !unknownSatyrs) ? st.numValue : n;
     }
@@ -9464,7 +9548,7 @@ function personalLoot2(source, key, lair, members = source.members) {
     return source.personal;
 }
 
-function trollLootHtml2(party, lair, king, parts) {
+function trollLootHtml2(party, lair, king, parts, finds) {
     // Отметка короля меняет только его долю. Исходный состав не зависит от осмотра пещер.
     const residents = personalLoot2(party, 'Тролль', lair);
     if (king && !party.royal) {
@@ -9472,10 +9556,10 @@ function trollLootHtml2(party, lair, king, parts) {
         appendPartyTreasure2(party.royal, 'Тролль', 1, {}, { lair, hasKing: true });
     }
     parts.push(...residents);
-    let html = partsHtml2(residents, '', lair ? 'Личное имущество обитателей' : 'Имущество отряда');
+    let html = partsHtml2(residents, finds, '', lair ? 'Личное имущество обитателей' : 'Имущество отряда');
     if (king) {
         parts.push(...party.royal);
-        html += partsHtml2(party.royal, '', 'Личное имущество короля', 'king');
+        html += partsHtml2(party.royal, finds, '', 'Личное имущество короля', 'king');
     }
     if (!lair) {
         if (party.members['владыки']) html += '<div>Серебро владыки несёт рядовой тролль.' +
@@ -9484,16 +9568,16 @@ function trollLootHtml2(party, lair, king, parts) {
     }
     const treasury = party.treasury ??= rollTrollTreasury2();
     parts.push(...treasury);
-    return html + partsHtml2(treasury, '', 'Общий клад племени', 'treasury') +
+    return html + partsHtml2(treasury, finds, '', 'Общий клад племени', 'treasury') +
         '<div>Личные сокровища лежат в комнатах и тайниках, общий клад — в кладовой племени.</div>';
 }
 
-function rollLairLoot2(complex) {
+function rollLairLoot2(complex, finds) {
     const { key, population } = complex;
     const troll = key === 'Тролль';
     const parts = troll ? [] : personalLoot2(population, key, true);
-    const html = troll ? trollLootHtml2(population, true, Boolean(population.members['король']), parts)
-        : partsHtml2(parts, key, key === 'Дварф' ? 'Имущество всего племени' : 'Личное имущество обитателей');
+    const html = troll ? trollLootHtml2(population, true, Boolean(population.members['король']), parts, finds)
+        : partsHtml2(parts, finds, key, key === 'Дварф' ? 'Имущество всего племени' : 'Личное имущество обитателей');
     return (html || 'Добычи нет.') + lootTotalHtml2(ledger2(parts));
 }
 
@@ -9510,6 +9594,8 @@ function lairCard2(opts) {
         search: opts.search,
         lootSummary: opts.lootSummary || '',
         lines: opts.lines || [],
+        equipment: opts.equipment,
+        sword: opts.sword,
         ...(opts.populationLines && { populationLines: opts.populationLines }),
         loot: opts.loot || null,
         lootTitle: opts.lootTitle || 'Добыча',
@@ -9541,6 +9627,7 @@ function rollAnakimLair2(context) {
         const bonus = roll(6);
         weaponBonus = bonus <= 3 ? 0 : bonus <= 5 ? 1 : roll(6) === 6 ? 3 : 2;
     }
+    const sword = weaponEnchanted && weapon === 'двуручный меч' ? { bonus: weaponBonus } : null;
     const armor = ARMORS2[roll(ARMORS2.length) - 1];
     const armorCheck = armorEnchanted ? rollDiceExpr2(2, 6, 1, armor.mod) : null;
     const griffons = rollDiceExpr2(2, 6);
@@ -9559,6 +9646,7 @@ function rollAnakimLair2(context) {
     return lairCard2({
         key: 'Анаким',
         title: 'Замок анакима',
+        sword,
         members: { 'грифоны': griffons.value },
         lines,
         populationLines: [!context?.inline && 'Число анакимов определяет Рефери.',
@@ -9918,21 +10006,25 @@ function rollDjinnLair2(context) {
 }
 
 
-function elfNobleEquipment2(label, master) {
-    const sword = rollSword2({ nonferrous: true });
-    const armor = rollArmor2(true);
-    let text = '<b>' + label + '.</b> Зачарованный меч эльфийской работы. ' + sword.lines.join(' ') +
-        '<br>' + armor.title + ' из цветных металлов. ' + armor.lines.join(' ');
-    if (master) text += '<br>Ещё два магических предмета эльфийской работы. Их вид определяет Рефери.';
-    return text;
+function rollElfEquipment2(party) {
+    const equipment = [];
+    function equip(label, master = false) {
+        equipment.push({ label, master, sword: rollSword2({ nonferrous: true }), armor: rollArmor2(true) });
+    }
+    for (let i = 1; i <= party.princes; i++) equip('Принц ' + i);
+    if (party.master) equip('Мастер', true);
+    return equipment;
 }
 
-function elfEquipmentHtml2(party) {
-    const equipment = [];
-    for (let i = 1; i <= party.princes; i++) equipment.push(elfNobleEquipment2('Принц ' + i, false));
-    if (party.master) equipment.push(elfNobleEquipment2('Мастер', true));
-    return equipment.length ? '<details class="enc-cache"><summary>Снаряжение знатных эльфов · ' + equipment.length +
-        '</summary><div>' + equipment.join('<br>') + '</div></details>' : '';
+function elfEquipmentHtml2(equipment, finds) {
+    if (!equipment.length) return '';
+    const body = equipment.map(({ label, master, sword, armor }) =>
+        swordCard2(sword, finds, label + ' · Зачарованный меч эльфийской работы') +
+        '<div>' + armor.title + ' из цветных металлов. ' + armor.lines.join(' ') + '</div>' +
+        (master ? '<div>Ещё два магических предмета эльфийской работы. Их вид определяет Рефери.</div>' : '')
+    ).join('');
+    return '<details class="enc-cache"><summary>Снаряжение знатных эльфов · ' + equipment.length +
+        '</summary>' + body + '</details>';
 }
 
 function rollElfCastleLair2(context) {
@@ -9941,10 +10033,10 @@ function rollElfCastleLair2(context) {
     return lairCard2({
         key: 'Эльф',
         title: 'Эльфийский замок',
+        equipment: context?.inline ? null : rollElfEquipment2(party),
         members: { 'эльфы': party.count },
         populationLines: context?.inline ? [] : [party.rowName + '. В том числе ' + lairMembersHtml2(ranks) + '.'],
         lines: ['Гарнизон здесь, если эльфы ещё не выступили в поход.',
-            !context?.inline && elfEquipmentHtml2(party),
             'Сокровища замка — по Приложению III. Число тайников определяет Рефери.']
     });
 }
@@ -10005,7 +10097,7 @@ function rollLairCard2(key, variant, context) {
     return build(context);
 }
 
-function lairCardHtml2(card, { inline = false, original = true } = {}) {
+function lairCardHtml2(card, { inline = false, original = true, finds } = {}) {
     let html = '<h3 class="result-lead">' + card.title + '</h3>';
     if (!inline && card.key !== 'Анаким' && !(card.key === 'Рух' && !card.loot)) {
         const members = card.residents;
@@ -10019,16 +10111,18 @@ function lairCardHtml2(card, { inline = false, original = true } = {}) {
     if (population?.length && (original || card.key === 'Анаким')) html += '<div>' + population.join('<br>') + '</div>';
     if (inline) html += '<div data-lair-actions></div>';
     else if (card.loot) html += '<div class="lair-action">' + lairLootButton2(true) + '</div>';
+    if (!inline && card.equipment) html += elfEquipmentHtml2(card.equipment, finds);
     for (const line of card.lines.filter(Boolean)) html += '<div>' + line + '</div>';
+    if (card.sword) html += findAction2(card.sword, finds);
     if (!inline && card.lootNote) html += '<div>' + card.lootNote + '</div>';
     return html;
 }
 
-function rollLairCardLoot2(card) {
+function rollLairCardLoot2(card, finds) {
     if (card.search && !card.search.found) return 'Ценностей в логове нет.';
     const parts = card.loot();
     const note = card.lootSummary ? '<div>' + card.lootSummary + '</div>' : '';
-    const body = partsHtml2(parts, card.key, card.lootTitle);
+    const body = partsHtml2(parts, finds, card.key, card.lootTitle);
     return note + (body || (note ? '' : 'Добычи нет.')) + lootTotalHtml2(ledger2(parts));
 }
 
@@ -10069,7 +10163,8 @@ function initLairs2() {
         const card = !!LAIR_CARD_BUILDERS2[selected.type];
         const data = card ? rollLairCard2(selected.type, selected.variantName) : rollLairComplex2(selected.type, selected);
         current = { card, data, selection: selected };
-        result.innerHTML = card ? lairCardHtml2(data) : lairOverviewHtml2(data);
+        const finds = [];
+        showFinds2(result, card ? lairCardHtml2(data, { finds }) : lairOverviewHtml2(data), finds);
         markPrevious();
     });
     enc2El('encLair').addEventListener('click', event => lairPlanClick2(event, enc2State?.inlineLair));
@@ -10078,7 +10173,9 @@ function initLairs2() {
         const button = event.target.closest('[data-lair-loot], [data-lair-card-loot]');
         if (!button) return lairPlanClick2(event, current.data);
         if (button.disabled) return;
-        button.nextElementSibling.innerHTML = current.card ? rollLairCardLoot2(current.data) : rollLairLoot2(current.data);
+        const finds = [];
+        const html = current.card ? rollLairCardLoot2(current.data, finds) : rollLairLoot2(current.data, finds);
+        showFinds2(button.nextElementSibling, html, finds);
         button.disabled = true;
     });
 }

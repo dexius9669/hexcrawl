@@ -17,7 +17,7 @@ No build, test, lint, typecheck, or git hooks. Files:
   `VISUAL_REDESIGN_REPORT.md`, `TEST_REPORT.md`,
   `FUTURE_RULES_MIGRATION.md`, `screenshots/` (before/after, Chromium 1440).
 
-## Visual system (desktop, 10.4–10.7)
+## Visual system (desktop, 10.4–10.8)
 
 Use `docs/DESIGN_SYSTEM.md`. Reference: `fame-fortune_charsheet` at
 `e6d267e`, especially `src/main.tsx` and the final book rules in
@@ -198,9 +198,32 @@ and agree on substantial UI changes with the author first.
   For 11 roll the target before any random allegiance, then ignore a conflict
   with the final allegiance. Even М = 0 allows defense against special
   penetration unless the hit is critical. Use the better М, never the sum.
+- **Sword and statue actions (10.8)** — 3.3.24 XIX, Appendix III,
+  «Мечи» and «Волшебные находки». Keep the original objects through
+  grouping. Pass the same local `finds` array through each render,
+  including child caches. `data-find` only locates a button in that
+  view. `findResults2` keys the latest answer by object identity. Rebind
+  saved encounter views on return because the troll treasury can appear
+  with or without the king. Never key by name, price or position.
+  - Only explicit requests call `rollSwordOwner2` or `rollStatueEffect2`.
+    Update just the button and its adjacent result. A new carrier, changed
+    circumstances or another victim replaces that one answer. Never
+    reroll on redraw or on opening a group. Changing the procedure keeps
+    the current result until submission. Keep standalone procedures.
+  - A family blade recognizes its heir immediately and retains its will
+    and restriction. No inheritance generator. Keep restrictions, miss
+    consequences, duration and gift conditions visible. Fold the dispute
+    rules only. Show steel as one carried item with the primary weapon
+    exception and two nonferrous swords as one item. Keep ledger math.
+  - A category-only sword has a reaction but gets no property rolls.
+    Preserve the special rules of the Blood Sword artifact. Only the
+    enchanted two-handed sword among anakim weapons gets a reaction.
+    Ordinary sculptures and unaffiliated statues have no action. Use
+    `statueSide`, never the wording of a note. Leave saves to the referee.
 - **Noble elf and anakim gear** — Appendix I, «Эльф» and «Анаким».
   Use `rollSword2({ nonferrous: true })` and body armor for each prince and
   master. Roll gear once with the elf party, including outside a castle.
+  Keep the original swords and armor in `rollElfEquipment2` for redraws.
   Inline castles reuse the encounter display. Standalone castles roll
   their own gear. The referee chooses the master's two extra items. Check anakim
   weapon and armor enchantments separately. Keep gear out of cache rolls
